@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { getMe, signOut, type CurrentUser } from '../lib/api';
 import { useEffect, useState } from 'react';
 import { useTranslation, type Locale } from '../lib/i18n';
@@ -74,6 +75,7 @@ export function Shell({
   wide?: boolean;
 }) {
   const { t } = useTranslation();
+  const pathname = usePathname();
   const displayName = user.name ?? user.userId.slice(0, 8) + '…';
   return (
     <div
@@ -87,14 +89,19 @@ export function Shell({
       <header
         style={{
           borderBottom: '1px solid var(--border)',
-          padding: '0 24px',
-          height: 56,
+          padding: '8px 24px',
+          minHeight: 56,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          gap: 12,
+          flexWrap: 'wrap',
           flexShrink: 0,
         }}
       >
+        <a href="#main-content" className="os-skip-link">
+          {t.shell.skipToContent}
+        </a>
         <div style={{ display: 'flex', alignItems: 'center', gap: 20, minWidth: 0 }}>
           <Link
             href="/profile"
@@ -108,14 +115,19 @@ export function Shell({
           >
             ✦ OurSpace
           </Link>
-          <nav style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+          <nav className="os-nav" aria-label="Main">
             {[
               ['/profile', t.shell.profile],
               ['/edit', t.shell.content],
               ['/editor', t.shell.editor],
               ['/design', t.shell.code],
             ].map(([href, text]) => (
-              <Link key={href} href={href} style={navLink}>
+              <Link
+                key={href}
+                href={href}
+                className="os-nav-link"
+                aria-current={pathname === href ? 'page' : undefined}
+              >
                 {text}
               </Link>
             ))}
@@ -141,6 +153,8 @@ export function Shell({
         </div>
       </header>
       <main
+        id="main-content"
+        tabIndex={-1}
         style={{
           flex: 1,
           maxWidth: wide ? 1240 : 580,
@@ -180,6 +194,7 @@ export function Spinner() {
 export function ErrorBanner({ message }: { message: string }) {
   return (
     <div
+      role="alert"
       style={{
         background: 'var(--error-bg)',
         border: '1px solid var(--error-border)',
@@ -216,14 +231,6 @@ export const accentBtn: CSSProperties = {
   textDecoration: 'none',
   cursor: 'pointer',
   transition: 'background 0.15s',
-};
-
-const navLink: CSSProperties = {
-  fontSize: 13,
-  color: 'var(--text-muted)',
-  textDecoration: 'none',
-  padding: '5px 9px',
-  borderRadius: 6,
 };
 
 export const ghostBtn: CSSProperties = {

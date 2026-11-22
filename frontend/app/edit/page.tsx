@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import {
   getMyProfile,
   getProfileContent,
+  rebuildLatest,
   updateProfileContent,
   VersionConflictError,
   type Profile,
@@ -60,6 +61,7 @@ export default function EditPage() {
         initial={loaded.content}
         initialVersion={loaded.version}
         onCancel={() => router.push('/profile')}
+        onViewPage={() => router.push('/profile')}
       />
     </Shell>
   );
@@ -74,11 +76,13 @@ function ContentForm({
   initial,
   initialVersion,
   onCancel,
+  onViewPage,
 }: {
   profileId: string;
   initial: ProfileContent;
   initialVersion: number;
   onCancel: () => void;
+  onViewPage: () => void;
 }) {
   const { t } = useTranslation();
   const e = t.edit;
@@ -147,6 +151,27 @@ function ContentForm({
     }
   }
 
+  async function rebuildAndView(): Promise<void> {
+    setLoading(true);
+    setError('');
+    try {
+      const job = await rebuildLatest(profileId);
+      if (!job) {
+        setError(t.profile.noRevision);
+        return;
+      }
+      if (job.status !== 'succeeded') {
+        setError(job.diagnostics[0]?.message ?? e.fallbackError);
+        return;
+      }
+      onViewPage();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : e.fallbackError);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <div>
       <h2 style={{ fontSize: 26, fontWeight: 800, marginBottom: 8 }}>{e.title}</h2>
@@ -156,9 +181,23 @@ function ContentForm({
 
       {error && <ErrorBanner message={error} />}
       {saved && !error && (
-        <p role="status" style={{ color: 'var(--text-muted)', fontSize: 14, marginBottom: 16 }}>
-          {e.saved}
-        </p>
+        <div
+          role="status"
+          style={{
+            display: 'flex',
+            gap: 10,
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            color: 'var(--text-muted)',
+            fontSize: 14,
+            marginBottom: 16,
+          }}
+        >
+          <span>{e.saved}</span>
+          <button type="button" onClick={() => void rebuildAndView()} style={ghostBtn}>
+            {t.profile.rebuild}
+          </button>
+        </div>
       )}
 
       <form

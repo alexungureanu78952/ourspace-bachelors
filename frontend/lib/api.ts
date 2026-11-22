@@ -236,8 +236,40 @@ export function createRevision(
   });
 }
 
+export type CurrentPage = {
+  artifactId: string;
+  revisionId: string;
+  builtAt: string;
+  url: string;
+  expiresAt: string;
+};
+
+export async function getCurrentPage(profileId: string): Promise<CurrentPage | null> {
+  const res = await fetch(`/bff/profiles/${profileId}/page`, { cache: 'no-store' });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Loading the profile page failed: ${res.status}`);
+  return res.json() as Promise<CurrentPage>;
+}
+
 export function startBuild(profileId: string, revisionId: string): Promise<BuildJob> {
   return postJson<BuildJob>(`/bff/profiles/${profileId}/revisions/${revisionId}/build-jobs`);
+}
+
+/** Rebuilds the latest revision, for example after content changed. Returns null when there is no revision. */
+export async function rebuildLatest(
+  profileId: string,
+  onUpdate?: (job: BuildJob) => void,
+): Promise<BuildJob | null> {
+  const latest = await getLatestRevision(profileId);
+  if (!latest) return null;
+  let job = await startBuild(profileId, latest.id);
+  onUpdate?.(job);
+  for (let i = 0; i < 120 && (job.status === 'queued' || job.status === 'running'); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    job = await getBuild(job.id);
+    onUpdate?.(job);
+  }
+  return job;
 }
 
 export async function getBuild(jobId: string): Promise<BuildJob> {

@@ -123,6 +123,7 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
         artifact.Property(a => a.Metadata).HasColumnType("jsonb");
         artifact.HasIndex(a => a.BuildAttemptId).IsUnique();
         artifact.HasIndex(a => a.RevisionId);
+        artifact.HasIndex(a => new { a.ProfileId, a.CreatedAt });
         artifact.HasOne<ProfileRevision>().WithMany().HasForeignKey(a => a.RevisionId).OnDelete(DeleteBehavior.Restrict);
         artifact.HasOne<BuildAttempt>().WithMany().HasForeignKey(a => a.BuildAttemptId).OnDelete(DeleteBehavior.Restrict);
 

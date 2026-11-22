@@ -152,6 +152,8 @@ api.MapPut("/profiles/me", async (UpdateProfileRequest input, HttpContext contex
     await Forward(await profiles.UpdateMyAsync(context, input), context.RequestAborted));
 api.MapGet("/profiles/{id:guid}", async (Guid id, HttpContext context, ProfilesBackend profiles) =>
     await Forward(await profiles.GetAsync(context, id), context.RequestAborted));
+api.MapGet("/profiles/{id:guid}/page", async (Guid id, HttpContext context, ProfilesBackend profiles) =>
+    await Forward(await profiles.SendBodylessAsync(context, HttpMethod.Get, $"/api/v1/profiles/{id}/page"), context.RequestAborted));
 api.MapGet("/profiles/{id:guid}/content", async (Guid id, HttpContext context, ProfilesBackend profiles) =>
     await Forward(await profiles.SendBodylessAsync(context, HttpMethod.Get, $"/api/v1/profiles/{id}/content"), context.RequestAborted));
 api.MapPut("/profiles/{id:guid}/content", async (Guid id, HttpContext context, ProfilesBackend profiles) =>

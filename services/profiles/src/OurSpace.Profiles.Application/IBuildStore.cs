@@ -24,6 +24,8 @@ public interface IBuildStore
     Task SaveAsync(BuildJob job, ProfileArtifact? artifact, CancellationToken cancellationToken);
 
     Task<ProfileArtifact?> FindArtifactAsync(Guid artifactId, CancellationToken cancellationToken);
+    /// <summary>The most recently built artifact for a profile, or null before the first successful build.</summary>
+    Task<ProfileArtifact?> FindLatestArtifactAsync(Guid profileId, CancellationToken cancellationToken);
     Task AddPreviewSessionAsync(PreviewSession session, CancellationToken cancellationToken);
     Task<(PreviewSession Session, ProfileArtifact Artifact)?> FindPreviewAsync(string tokenHash, CancellationToken cancellationToken);
 }

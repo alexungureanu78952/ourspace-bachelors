@@ -25,6 +25,8 @@ public sealed class BuildApiTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Accepted, scheduled.StatusCode);
         var job = await scheduled.Content.ReadFromJsonAsync<BuildJobResponse>();
         Assert.Equal("queued", job!.Status);
+        using var notBuilt = await owner.GetAsync($"/api/v1/profiles/{profileId}/page");
+        Assert.Equal(HttpStatusCode.NotFound, notBuilt.StatusCode);
 
         using var worker = Worker(factory);
         var claim = await ClaimAsync(worker);
@@ -47,6 +49,13 @@ public sealed class BuildApiTests(PostgresFixture postgres)
         Assert.Equal("succeeded", finished!.Status);
         Assert.NotNull(finished.ArtifactId);
 
+        using var current = await owner.GetAsync($"/api/v1/profiles/{profileId}/page");
+        Assert.Equal(HttpStatusCode.OK, current.StatusCode);
+        var page = await current.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(finished.ArtifactId, page.GetProperty("artifactId").GetGuid());
+        Assert.Equal(revision.Id, page.GetProperty("revisionId").GetGuid());
+        Assert.Equal("content.example.test", new Uri(page.GetProperty("url").GetString()!).Host);
+
         using var session = await owner.PostAsync($"/api/v1/artifacts/{finished.ArtifactId}/preview-sessions", null);
         Assert.Equal(HttpStatusCode.Created, session.StatusCode);
         var url = new Uri((await session.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("url").GetString()!);
@@ -61,6 +70,8 @@ public sealed class BuildApiTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NotFound, guessed.StatusCode);
 
         using var stranger = User(factory);
+        using var foreignPage = await stranger.GetAsync($"/api/v1/profiles/{profileId}/page");
+        Assert.Equal(HttpStatusCode.NotFound, foreignPage.StatusCode);
         using var foreignPreview = await stranger.PostAsync($"/api/v1/artifacts/{finished.ArtifactId}/preview-sessions", null);
         Assert.Equal(HttpStatusCode.NotFound, foreignPreview.StatusCode);
         using var foreignJob = await stranger.GetAsync($"/api/v1/build-jobs/{job.Id}");

@@ -450,7 +450,7 @@ function Editor({
         </div>
       </section>
 
-      <div style={columns}>
+      <div className="os-editor-grid">
         <section aria-label={e.preview} style={{ ...panel, minWidth: 0 }}>
           <h3 style={heading}>{e.preview}</h3>
           {compiled.error && <ErrorBanner message={compiled.error} />}
@@ -508,6 +508,7 @@ function Editor({
           {(Object.keys(document.theme.palette) as (keyof Theme['palette'])[]).map((key) => (
             <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
               <input
+                aria-label={`${e.palette}: ${key}`}
                 type="color"
                 value={document.theme.palette[key]}
                 onChange={(event) =>
@@ -581,6 +582,7 @@ function Editor({
               {document.theme.background.stops.map((stop, index) => (
                 <div key={index} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                   <input
+                    aria-label={`${e.stops} ${index + 1}`}
                     type="color"
                     value={stop.color}
                     onChange={(event) => {
@@ -842,7 +844,14 @@ function Editor({
         <button onClick={() => void save()} disabled={busy} style={accentBtn}>
           {busy ? e.saving : e.save}
         </button>
-        {saved && <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{e.saved}</span>}
+        {saved && (
+          <>
+            <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{e.saved}</span>
+            <button onClick={() => router.push('/profile')} style={ghostBtn}>
+              {e.viewProfile}
+            </button>
+          </>
+        )}
         {job && <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{job.status}</span>}
       </div>
     </div>
@@ -1060,7 +1069,12 @@ function Choice({
   return (
     <div style={{ minWidth: 0 }}>
       <label style={label}>{text}</label>
-      <select value={value} onChange={(event) => onChange(event.target.value)} style={input}>
+      <select
+        aria-label={text}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        style={input}
+      >
         {options.map((option) => (
           <option key={option}>{option}</option>
         ))}
@@ -1082,6 +1096,7 @@ function Field({
     <div style={{ marginTop: 8 }}>
       <label style={label}>{text}</label>
       <input
+        aria-label={text}
         value={value}
         maxLength={80}
         onChange={(event) => onChange(event.target.value)}
@@ -1109,7 +1124,12 @@ function ContentChoice({
   return (
     <div style={{ marginTop: 8 }}>
       <label style={label}>{text}</label>
-      <select value={value} onChange={(event) => onChange(event.target.value)} style={input}>
+      <select
+        aria-label={text}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        style={input}
+      >
         {items.map((item) => (
           <option key={item.id} value={item.id}>
             {item.id}
@@ -1147,12 +1167,6 @@ const panel: CSSProperties = {
   padding: '16px 18px',
 };
 const heading: CSSProperties = { fontSize: 15, fontWeight: 700, marginBottom: 10 };
-const columns: CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'minmax(0, 3fr) minmax(16rem, 2fr)',
-  gap: 16,
-  alignItems: 'start',
-};
 const two: CSSProperties = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fit, minmax(9rem, 1fr))',

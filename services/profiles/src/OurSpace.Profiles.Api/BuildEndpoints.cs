@@ -41,6 +41,20 @@ internal static class BuildEndpoints
             await operations.GetAsync(jobId, cancellationToken) is { } job ? Results.Ok(job) : Results.NotFound());
         api.MapPost("/build-jobs/{jobId:guid}/cancellation", async (Guid jobId, BuildOperations operations, CancellationToken cancellationToken) =>
             await operations.CancelAsync(jobId, cancellationToken) is { } job ? Results.Ok(job) : Results.NotFound());
+        api.MapGet("/profiles/{profileId:guid}/page", async (Guid profileId, BuildOperations operations, IOptions<PreviewSettings> settings, CancellationToken cancellationToken) =>
+        {
+            var page = await operations.GetCurrentPageAsync(profileId, cancellationToken);
+            return page is null
+                ? Results.NotFound()
+                : Results.Ok(new
+                {
+                    page.ArtifactId,
+                    page.RevisionId,
+                    page.BuiltAt,
+                    url = settings.Value.ContentOrigin + "/preview/" + page.Token,
+                    page.ExpiresAt,
+                });
+        });
         api.MapPost("/artifacts/{artifactId:guid}/preview-sessions", async (Guid artifactId, BuildOperations operations, IOptions<PreviewSettings> settings, CancellationToken cancellationToken) =>
         {
             var session = await operations.CreatePreviewAsync(artifactId, cancellationToken);

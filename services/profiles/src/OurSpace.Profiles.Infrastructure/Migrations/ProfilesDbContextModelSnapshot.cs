@@ -492,6 +492,8 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
 
                     b.HasIndex("RevisionId");
 
+                    b.HasIndex("ProfileId", "CreatedAt");
+
                     b.ToTable("ProfileArtifacts", (string)null);
                 });
 

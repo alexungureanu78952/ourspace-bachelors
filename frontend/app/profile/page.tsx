@@ -1,10 +1,33 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { getMyProfile, getProfileContent, type Profile, type ProfileContent } from '../../lib/api';
-import { useAuth, Shell, Spinner, ghostBtn } from '../../components/shared';
+import {
+  cancelGeneration,
+  getCurrentPage,
+  getGeneration,
+  getLatestRevision,
+  getMyProfile,
+  getProfileContent,
+  rebuildLatest,
+  startGeneration,
+  type CurrentPage,
+  type GenerationRun,
+  type Profile,
+  type ProfileContent,
+} from '../../lib/api';
+import {
+  useAuth,
+  Shell,
+  Spinner,
+  ErrorBanner,
+  accentBtn,
+  ghostBtn,
+  input,
+} from '../../components/shared';
 import { useTranslation, dateLocaleMap } from '../../lib/i18n';
+
+const ACTIVE_RUN = new Set<GenerationRun['status']>(['queued', 'generating', 'building']);
 
 export default function ProfilePage() {
   const auth = useAuth();
@@ -13,148 +36,346 @@ export default function ProfilePage() {
   const p = t.profile;
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const [content, setContent] = useState<ProfileContent | null>(null);
+  const [page, setPage] = useState<CurrentPage | null>(null);
+  const [latestRevisionId, setLatestRevisionId] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [description, setDescription] = useState('');
+  const [run, setRun] = useState<GenerationRun | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const loadPage = useCallback(async (profileId: string) => {
+    const [current, latest] = await Promise.all([
+      getCurrentPage(profileId),
+      getLatestRevision(profileId),
+    ]);
+    setPage(current);
+    setLatestRevisionId(latest?.id ?? null);
+  }, []);
 
   useEffect(() => {
     if (auth.kind !== 'ready') return;
-    getMyProfile()
-      .then(async (prof) => {
-        setProfile(prof);
-        if (!prof) {
-          router.replace('/create');
-          return;
-        }
-        const loaded = await getProfileContent(prof.id);
-        setContent(loaded.content);
-      })
-      .catch(() => {
-        setProfile(null);
-        router.replace('/');
-      });
-  }, [auth.kind, router]);
+    (async () => {
+      const loaded = await getMyProfile();
+      if (!loaded) {
+        router.replace('/create');
+        return;
+      }
+      setProfile(loaded);
+      const [loadedContent, current, latest] = await Promise.all([
+        getProfileContent(loaded.id),
+        getCurrentPage(loaded.id),
+        getLatestRevision(loaded.id),
+      ]);
+      setContent(loadedContent.content);
+      setPage(current);
+      setLatestRevisionId(latest?.id ?? null);
+    })().catch((caught) => {
+      setProfile(null);
+      setError(caught instanceof Error ? caught.message : p.loadError);
+    });
+  }, [auth.kind, router, p.loadError]);
 
   if (auth.kind === 'loading') return <Spinner />;
   if (auth.kind !== 'ready') return null;
-  if (profile === undefined) return <Spinner />;
-  if (profile === null) return null;
+  if (profile === undefined || (profile && !content)) return <Spinner />;
+  if (profile === null || !content) return <ErrorBanner message={error || p.loadError} />;
 
+  const runActive = run !== null && ACTIVE_RUN.has(run.status);
   const createdAt = new Date(profile.createdAt).toLocaleDateString(dateLocaleMap[locale], {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
   });
 
+  async function generate(): Promise<void> {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      let current = await startGeneration(profile!.id, description, latestRevisionId);
+      setRun(current);
+      for (let i = 0; i < 400 && ACTIVE_RUN.has(current.status); i++) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        current = await getGeneration(current.id);
+        setRun(current);
+      }
+      if (current.status === 'succeeded') {
+        setNotice(p.aiDone);
+        await loadPage(profile!.id);
+      } else if (current.currentRevisionId) {
+        setNotice(p.aiDone);
+        await loadPage(profile!.id);
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t.design.fallbackError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function stop(): Promise<void> {
+    if (!run) return;
+    try {
+      setRun(await cancelGeneration(run.id));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t.design.fallbackError);
+    }
+  }
+
+  async function refreshPage(): Promise<void> {
+    try {
+      await loadPage(profile!.id);
+      setNotice('');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : p.loadError);
+    }
+  }
+
+  async function rebuild(): Promise<void> {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const job = await rebuildLatest(profile!.id);
+      if (!job) {
+        setNotice(p.noRevision);
+        return;
+      }
+      if (job.status === 'succeeded') {
+        setNotice(p.rebuilt);
+        await loadPage(profile!.id);
+      } else {
+        setError(job.diagnostics[0]?.message ?? t.design.failed);
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t.design.fallbackError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <Shell user={auth.user}>
-      <div>
-        <div
+    <Shell user={auth.user} wide>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <header
           style={{
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'flex-start',
-            marginBottom: 32,
+            gap: 16,
             flexWrap: 'wrap',
-            gap: 8,
           }}
         >
           <div>
-            <h2 style={{ fontSize: 26, fontWeight: 800 }}>{p.title}</h2>
+            <h1 style={{ fontSize: 28, fontWeight: 800 }}>{p.yourPage}</h1>
             <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 4 }}>
-              {p.created} {createdAt}
+              {profile.displayName}
+              {content.tagline ? ' · ' + content.tagline : ''} · {p.created} {createdAt}
             </p>
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button onClick={() => router.push('/editor')} style={ghostBtn}>
-              {t.editor.open}
-            </button>
-            <button onClick={() => router.push('/design')} style={ghostBtn}>
-              {t.design.open}
-            </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button onClick={() => router.push('/edit')} style={ghostBtn}>
-              {p.edit}
+              {p.editContent}
+            </button>
+            <button onClick={() => router.push('/editor')} style={accentBtn}>
+              {p.openEditor}
             </button>
           </div>
-        </div>
+        </header>
 
-        <div
-          style={{
-            background: 'var(--surface)',
-            border: '1px solid var(--border)',
-            borderRadius: 14,
-            padding: '22px 24px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 16,
-          }}
-        >
-          <Field label={p.displayName} value={profile.displayName} large />
-          {content?.tagline && <Field label={t.edit.tagline} value={content.tagline} />}
-          {content?.mood && <Field label={t.edit.mood} value={content.mood} />}
-          {profile.bio && <Field label={p.bio} value={profile.bio} />}
-          {content?.sections.map((section) => (
-            <Field key={section.id} label={section.heading} value={section.body || '—'} />
-          ))}
-          {content?.lists.map((list) => (
-            <Field key={list.id} label={list.title} value={list.items.join(' · ')} />
-          ))}
-          {content?.facts.map((group) => (
-            <div key={group.id}>
-              {group.title && (
+        <div className="os-dashboard-grid">
+          <section style={panel}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                gap: 10,
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                marginBottom: 12,
+              }}
+            >
+              <h2 style={heading}>{p.yourPage}</h2>
+              {page && (
                 <span
                   style={{
-                    fontSize: 11,
-                    fontWeight: 600,
-                    letterSpacing: '0.1em',
-                    textTransform: 'uppercase',
                     color: 'var(--text-muted)',
+                    fontSize: 12,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    flexWrap: 'wrap',
                   }}
                 >
-                  {group.title}
+                  {p.lastBuilt} {new Date(page.builtAt).toLocaleString(dateLocaleMap[locale])}
+                  <button onClick={() => void refreshPage()} style={ghostBtn}>
+                    {p.refresh}
+                  </button>
+                  <a href={page.url} target="_blank" rel="noreferrer">
+                    {p.viewFull}
+                  </a>
                 </span>
               )}
-              <dl style={{ marginTop: 6, display: 'grid', gap: 6 }}>
-                {group.items.map((item, index) => (
-                  <div key={index} style={{ display: 'flex', gap: 10 }}>
-                    <dt style={{ fontSize: 13, color: 'var(--text-muted)', minWidth: 90 }}>
-                      {item.label}
-                    </dt>
-                    <dd style={{ margin: 0, fontSize: 15 }}>{item.value}</dd>
-                  </div>
-                ))}
-              </dl>
             </div>
-          ))}
+
+            {page ? (
+              <>
+                <iframe
+                  key={page.artifactId + page.url}
+                  title={p.yourPage}
+                  sandbox="allow-scripts"
+                  src={page.url}
+                  className="os-preview-frame"
+                />
+                <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 8 }}>
+                  {p.privatePreview}
+                </p>
+                {latestRevisionId && page && latestRevisionId !== page.revisionId && (
+                  <p
+                    role="status"
+                    style={{
+                      color: 'var(--text-muted)',
+                      fontSize: 13,
+                      marginTop: 6,
+                      display: 'flex',
+                      gap: 8,
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    {p.draftNewer}
+                    <button onClick={() => void rebuild()} style={ghostBtn}>
+                      {p.rebuild}
+                    </button>
+                  </p>
+                )}
+              </>
+            ) : (
+              <div
+                style={{
+                  border: '1px dashed var(--border)',
+                  borderRadius: 12,
+                  padding: '56px 24px',
+                  textAlign: 'center',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 10,
+                }}
+              >
+                <h3 style={{ fontSize: 18, fontWeight: 700 }}>{p.emptyTitle}</h3>
+                <p style={{ color: 'var(--text-muted)', fontSize: 14, maxWidth: 460 }}>
+                  {p.emptyBody}
+                </p>
+                <button onClick={() => router.push('/editor')} style={accentBtn}>
+                  {p.openEditor}
+                </button>
+              </div>
+            )}
+          </section>
+
+          <aside style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <section style={panel}>
+              <h2 style={heading}>{p.aiTitle}</h2>
+              <p style={{ color: 'var(--text-muted)', fontSize: 13, lineHeight: 1.5 }}>
+                {p.aiHint}
+              </p>
+              <textarea
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                rows={4}
+                maxLength={2000}
+                placeholder={p.aiPlaceholder}
+                style={{ ...input, resize: 'vertical', marginTop: 4 }}
+              />
+              <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+                <button
+                  onClick={() => void generate()}
+                  disabled={busy || runActive || description.trim().length === 0}
+                  style={accentBtn}
+                >
+                  {t.design.ai.generate}
+                </button>
+                {runActive && (
+                  <button onClick={() => void stop()} style={ghostBtn}>
+                    {t.design.ai.cancel}
+                  </button>
+                )}
+              </div>
+              {run && (
+                <p
+                  aria-live="polite"
+                  style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 10 }}
+                >
+                  {runActive &&
+                    run.modelCalls > 0 &&
+                    `${t.design.ai.attempt} ${run.modelCalls}/${run.maxModelCalls} · `}
+                  {t.design.ai[run.status]}
+                  {run.status === 'exhausted' && run.diagnostics[0]
+                    ? ` ${run.diagnostics[0].message}`
+                    : ''}
+                </p>
+              )}
+              {run && !runActive && run.currentRevisionId && (
+                <button
+                  onClick={() => router.push('/editor')}
+                  style={{ ...ghostBtn, marginTop: 10 }}
+                >
+                  {p.openEditor}
+                </button>
+              )}
+            </section>
+
+            <section style={panel}>
+              <h2 style={heading}>{p.editContent}</h2>
+              <div style={{ display: 'grid', gap: 8, fontSize: 14 }}>
+                <Row label={p.displayName} value={profile.displayName} />
+                {content.tagline && <Row label={t.edit.tagline} value={content.tagline} />}
+                {content.mood && <Row label={t.edit.mood} value={content.mood} />}
+                <Row label={t.edit.sections} value={String(content.sections.length)} muted />
+                <Row label={t.edit.lists} value={String(content.lists.length)} muted />
+                <Row label={t.edit.facts} value={String(content.facts.length)} muted />
+              </div>
+              <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
+                <button onClick={() => router.push('/edit')} style={ghostBtn}>
+                  {p.editContent}
+                </button>
+                <button onClick={() => void rebuild()} disabled={busy} style={ghostBtn}>
+                  {p.rebuild}
+                </button>
+              </div>
+            </section>
+          </aside>
         </div>
+
+        {error && <ErrorBanner message={error} />}
+        {notice && (
+          <p role="status" style={{ color: 'var(--text-muted)', fontSize: 14 }}>
+            {notice}
+          </p>
+        )}
       </div>
     </Shell>
   );
 }
 
-function Field({ label, value, large }: { label: string; value: string; large?: boolean }) {
+function Row({ label, value, muted }: { label: string; value: string; muted?: boolean }) {
   return (
-    <div>
-      <span
-        style={{
-          fontSize: 11,
-          fontWeight: 600,
-          letterSpacing: '0.1em',
-          textTransform: 'uppercase',
-          color: 'var(--text-muted)',
-        }}
-      >
-        {label}
-      </span>
-      <p
-        style={{
-          marginTop: 5,
-          fontSize: large ? 20 : 15,
-          fontWeight: large ? 700 : 400,
-          color: 'var(--text)',
-          lineHeight: 1.55,
-          whiteSpace: 'pre-wrap',
-        }}
-      >
+    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+      <span style={{ color: 'var(--text-muted)' }}>{label}</span>
+      <span style={{ color: muted ? 'var(--text-muted)' : 'var(--text)', textAlign: 'right' }}>
         {value}
-      </p>
+      </span>
     </div>
   );
 }
+
+const panel = {
+  background: 'var(--surface)',
+  border: '1px solid var(--border)',
+  borderRadius: 14,
+  padding: '16px 18px',
+} satisfies React.CSSProperties;
+
+const heading = { fontSize: 15, fontWeight: 700, marginBottom: 8 } satisfies React.CSSProperties;

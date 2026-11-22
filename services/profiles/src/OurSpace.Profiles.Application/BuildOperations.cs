@@ -17,6 +17,9 @@ public sealed record PreviewSessionResponse(string Token, DateTimeOffset Expires
 
 public sealed record PreviewContent(string Html, IReadOnlyDictionary<string, string> Headers);
 
+/// <summary>The owner's latest successfully built page, reachable through a short-lived preview capability.</summary>
+public sealed record CurrentPageResponse(Guid ArtifactId, Guid RevisionId, DateTimeOffset BuiltAt, string Token, DateTimeOffset ExpiresAt);
+
 /// <summary>Creator-facing build, cancellation and preview operations. Ownership always resolves through <see cref="ProfileAccess"/>.</summary>
 public sealed class BuildOperations(IProfileStore profiles, IRevisionStore revisions, IBuildStore builds, ICurrentUser currentUser, TimeProvider clock)
 {
@@ -71,6 +74,24 @@ public sealed class BuildOperations(IProfileStore profiles, IRevisionStore revis
         var session = PreviewSession.Create(Guid.NewGuid(), artifact, userId, CanonicalJson.Sha256Hex(token), clock.GetUtcNow());
         await builds.AddPreviewSessionAsync(session, cancellationToken);
         return new PreviewSessionResponse(token, session.ExpiresAt);
+    }
+
+    /// <summary>
+    /// Resolves the latest successfully built artifact through the ownership check and issues a fresh preview
+    /// capability. The artifact itself is still served only by the separate content origin.
+    /// </summary>
+    public async Task<CurrentPageResponse?> GetCurrentPageAsync(Guid profileId, CancellationToken cancellationToken)
+    {
+        var userId = access.RequireUser();
+        var (_, profile) = await access.FindOwnedAsync(profileId, cancellationToken);
+        if (profile is null) return null;
+        var artifact = await builds.FindLatestArtifactAsync(profile.Id, cancellationToken);
+        if (artifact is null) return null;
+
+        var token = Base64Url(RandomNumberGenerator.GetBytes(32));
+        var session = PreviewSession.Create(Guid.NewGuid(), artifact, userId, CanonicalJson.Sha256Hex(token), clock.GetUtcNow());
+        await builds.AddPreviewSessionAsync(session, cancellationToken);
+        return new CurrentPageResponse(artifact.Id, artifact.RevisionId, artifact.CreatedAt, token, session.ExpiresAt);
     }
 
     /// <summary>Anonymous by design: the unguessable, expiring token is the authorization, and no credential reaches the artifact.</summary>

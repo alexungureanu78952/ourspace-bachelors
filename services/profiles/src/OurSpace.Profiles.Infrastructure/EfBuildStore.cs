@@ -63,6 +63,12 @@ public sealed class EfBuildStore(ProfilesDbContext database) : IBuildStore
     public Task<ProfileArtifact?> FindArtifactAsync(Guid artifactId, CancellationToken cancellationToken) =>
         database.Artifacts.AsNoTracking().SingleOrDefaultAsync(a => a.Id == artifactId, cancellationToken);
 
+    public Task<ProfileArtifact?> FindLatestArtifactAsync(Guid profileId, CancellationToken cancellationToken) =>
+        database.Artifacts.AsNoTracking()
+            .Where(a => a.ProfileId == profileId)
+            .OrderByDescending(a => a.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
     public async Task AddPreviewSessionAsync(PreviewSession session, CancellationToken cancellationToken)
     {
         database.PreviewSessions.Add(session);

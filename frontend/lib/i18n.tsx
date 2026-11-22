@@ -20,6 +20,24 @@ export type Translations = {
     displayName: string;
     bio: string;
     previewTitle: string;
+    yourPage: string;
+    lastBuilt: string;
+    viewFull: string;
+    privatePreview: string;
+    refresh: string;
+    draftNewer: string;
+    emptyTitle: string;
+    emptyBody: string;
+    openEditor: string;
+    editContent: string;
+    aiTitle: string;
+    aiHint: string;
+    aiPlaceholder: string;
+    aiDone: string;
+    rebuild: string;
+    rebuilt: string;
+    noRevision: string;
+    loadError: string;
   };
   create: {
     title: string;
@@ -72,6 +90,7 @@ export type Translations = {
     content: string;
     editor: string;
     code: string;
+    skipToContent: string;
   };
   editor: {
     open: string;
@@ -126,6 +145,7 @@ export type Translations = {
     fromTemplate: string;
     fromCurrent: string;
     back: string;
+    viewProfile: string;
     fallbackError: string;
   };
   design: {
@@ -183,6 +203,27 @@ const translations: Record<Locale, Translations> = {
       displayName: 'Display name',
       bio: 'Bio',
       previewTitle: 'Profile preview',
+      yourPage: 'Your page',
+      lastBuilt: 'Last built',
+      viewFull: 'Open full page',
+      privatePreview: 'Private preview — only you can see this until publishing is available.',
+      refresh: 'Refresh',
+      draftNewer:
+        'A newer draft has not built successfully yet. The page below is the last successful build.',
+      emptyTitle: 'Your page is not built yet',
+      emptyBody:
+        'Design it visually or describe it to AI. Every save is validated and compiled into the page shown here.',
+      openEditor: 'Open visual editor',
+      editContent: 'Edit content',
+      aiTitle: 'Design with AI',
+      aiHint:
+        'Describe the look you want. Your name, bio and content are never sent; only the description and the layout.',
+      aiPlaceholder: 'A calm, green, nature-inspired page with large serif headings',
+      aiDone: 'Your new page is ready.',
+      rebuild: 'Rebuild with current content',
+      rebuilt: 'Page rebuilt.',
+      noRevision: 'There is no layout to build yet. Open the visual editor first.',
+      loadError: 'Could not load your page.',
     },
     create: {
       title: 'Create your profile',
@@ -236,6 +277,7 @@ const translations: Record<Locale, Translations> = {
       content: 'Content',
       editor: 'Visual editor',
       code: 'Code',
+      skipToContent: 'Skip to content',
     },
     editor: {
       open: 'Visual editor',
@@ -291,6 +333,7 @@ const translations: Record<Locale, Translations> = {
       fromTemplate: 'Started from a template; your current revision is code.',
       fromCurrent: 'Started from your current layout.',
       back: 'Back to profile',
+      viewProfile: 'View my page',
       fallbackError: 'Something went wrong.',
     },
     design: {
@@ -349,6 +392,27 @@ const translations: Record<Locale, Translations> = {
       displayName: 'Nume afișat',
       bio: 'Bio',
       previewTitle: 'Previzualizare profil',
+      yourPage: 'Pagina ta',
+      lastBuilt: 'Ultima compilare',
+      viewFull: 'Deschide pagina completă',
+      privatePreview: 'Previzualizare privată — doar tu o poți vedea până la publicare.',
+      refresh: 'Reîncarcă',
+      draftNewer:
+        'O schiță mai nouă nu a fost încă compilată cu succes. Pagina de mai jos este ultima compilare reușită.',
+      emptyTitle: 'Pagina ta nu este încă generată',
+      emptyBody:
+        'Proiectează pagina vizual sau descrie-o AI-ului. Fiecare salvare este validată și compilată în pagina afișată aici.',
+      openEditor: 'Deschide editorul vizual',
+      editContent: 'Editează conținutul',
+      aiTitle: 'Proiectează cu AI',
+      aiHint:
+        'Descrie aspectul dorit. Numele, bio-ul și conținutul nu sunt trimise niciodată; doar descrierea și aspectul.',
+      aiPlaceholder: 'O pagină calmă, verde, inspirată din natură, cu titluri mari serif',
+      aiDone: 'Noua pagină este gata.',
+      rebuild: 'Recompilează cu conținutul actual',
+      rebuilt: 'Pagina a fost recompilată.',
+      noRevision: 'Nu există încă un aspect de compilat. Deschide editorul vizual.',
+      loadError: 'Pagina nu a putut fi încărcată.',
     },
     create: {
       title: 'Creează-ți profilul',
@@ -403,6 +467,7 @@ const translations: Record<Locale, Translations> = {
       content: 'Conținut',
       editor: 'Editor vizual',
       code: 'Cod',
+      skipToContent: 'Sari la conținut',
     },
     editor: {
       open: 'Editor vizual',
@@ -458,6 +523,7 @@ const translations: Record<Locale, Translations> = {
       fromTemplate: 'Pornit de la un șablon; revizia actuală este cod.',
       fromCurrent: 'Pornit de la aspectul actual.',
       back: 'Înapoi la profil',
+      viewProfile: 'Vezi pagina mea',
       fallbackError: 'Ceva nu a mers greșit.',
     },
     design: {

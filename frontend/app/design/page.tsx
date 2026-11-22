@@ -321,6 +321,11 @@ function Designer({
             {status}
           </p>
         )}
+        {job?.status === 'succeeded' && (
+          <button onClick={() => router.push('/profile')} style={ghostBtn}>
+            {t.editor.viewProfile}
+          </button>
+        )}
       </div>
 
       {error && <ErrorBanner message={error} />}

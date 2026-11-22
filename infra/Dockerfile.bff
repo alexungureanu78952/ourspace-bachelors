@@ -6,6 +6,11 @@ COPY runtime/ ./runtime/
 RUN node_modules/.bin/tsc && node .build/runtime/profile-v1/build.js
 
 FROM node:24-alpine AS frontend-build
+# The editor imports the pure runtime modules, and their dependencies resolve from the root install.
+WORKDIR /src
+COPY package*.json tsconfig.json ./
+RUN npm ci --ignore-scripts
+COPY runtime/ ./runtime/
 WORKDIR /src/frontend
 COPY frontend/package*.json ./
 RUN npm install

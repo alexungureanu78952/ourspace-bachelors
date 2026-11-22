@@ -1,6 +1,7 @@
 'use client';
 
 import type { CSSProperties } from 'react';
+import Link from 'next/link';
 import { getMe, signOut, type CurrentUser } from '../lib/api';
 import { useEffect, useState } from 'react';
 import { useTranslation, type Locale } from '../lib/i18n';
@@ -63,7 +64,15 @@ export function LanguageSwitcher() {
 
 // ── Shell ─────────────────────────────────────────────────────────────────────
 
-export function Shell({ user, children }: { user: CurrentUser; children: React.ReactNode }) {
+export function Shell({
+  user,
+  children,
+  wide = false,
+}: {
+  user: CurrentUser;
+  children: React.ReactNode;
+  wide?: boolean;
+}) {
   const { t } = useTranslation();
   const displayName = user.name ?? user.userId.slice(0, 8) + '…';
   return (
@@ -86,11 +95,32 @@ export function Shell({ user, children }: { user: CurrentUser; children: React.R
           flexShrink: 0,
         }}
       >
-        <span
-          style={{ fontSize: 14, fontWeight: 700, color: 'var(--accent)', letterSpacing: '0.06em' }}
-        >
-          ✦ OurSpace
-        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 20, minWidth: 0 }}>
+          <Link
+            href="/profile"
+            style={{
+              fontSize: 14,
+              fontWeight: 700,
+              color: 'var(--accent)',
+              letterSpacing: '0.06em',
+              textDecoration: 'none',
+            }}
+          >
+            ✦ OurSpace
+          </Link>
+          <nav style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+            {[
+              ['/profile', t.shell.profile],
+              ['/edit', t.shell.content],
+              ['/editor', t.shell.editor],
+              ['/design', t.shell.code],
+            ].map(([href, text]) => (
+              <Link key={href} href={href} style={navLink}>
+                {text}
+              </Link>
+            ))}
+          </nav>
+        </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <LanguageSwitcher />
           <span
@@ -113,10 +143,10 @@ export function Shell({ user, children }: { user: CurrentUser; children: React.R
       <main
         style={{
           flex: 1,
-          maxWidth: 580,
+          maxWidth: wide ? 1240 : 580,
           width: '100%',
           margin: '0 auto',
-          padding: '48px 20px',
+          padding: wide ? '28px 20px' : '48px 20px',
           animation: 'fadeIn 0.2s ease',
         }}
       >
@@ -186,6 +216,14 @@ export const accentBtn: CSSProperties = {
   textDecoration: 'none',
   cursor: 'pointer',
   transition: 'background 0.15s',
+};
+
+const navLink: CSSProperties = {
+  fontSize: 13,
+  color: 'var(--text-muted)',
+  textDecoration: 'none',
+  padding: '5px 9px',
+  borderRadius: 6,
 };
 
 export const ghostBtn: CSSProperties = {

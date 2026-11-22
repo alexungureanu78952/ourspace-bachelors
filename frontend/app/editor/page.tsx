@@ -175,7 +175,7 @@ export default function EditorPage() {
     return <ErrorBanner message={error || 'Could not load the editor.'} />;
 
   return (
-    <Shell user={auth.user}>
+    <Shell user={auth.user} wide>
       <Editor
         profile={profile}
         content={content}

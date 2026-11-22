@@ -68,6 +68,10 @@ export type Translations = {
   };
   shell: {
     signOut: string;
+    profile: string;
+    content: string;
+    editor: string;
+    code: string;
   };
   editor: {
     open: string;
@@ -228,6 +232,10 @@ const translations: Record<Locale, Translations> = {
     },
     shell: {
       signOut: 'Sign out',
+      profile: 'Profile',
+      content: 'Content',
+      editor: 'Visual editor',
+      code: 'Code',
     },
     editor: {
       open: 'Visual editor',
@@ -391,6 +399,10 @@ const translations: Record<Locale, Translations> = {
     },
     shell: {
       signOut: 'Deconectare',
+      profile: 'Profil',
+      content: 'Conținut',
+      editor: 'Editor vizual',
+      code: 'Cod',
     },
     editor: {
       open: 'Editor vizual',

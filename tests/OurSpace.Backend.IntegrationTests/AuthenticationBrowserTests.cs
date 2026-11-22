@@ -61,6 +61,7 @@ public sealed class AuthenticationBrowserTests(PostgresFixture postgres) : IClas
                 ["Identity:Issuer"] = identityBridge.Origin,
                 ["Identity:BffOrigin"] = bffBridge.Origin,
                 ["Identity:ClientSecret"] = secret,
+                ["Identity:WorkerClientSecret"] = "test-only-worker-client-secret-not-for-deployment",
             }));
             builder.ConfigureTestServices(services =>
             {
@@ -107,6 +108,7 @@ public sealed class AuthenticationBrowserTests(PostgresFixture postgres) : IClas
                 ["Bff:Authority"] = identityBridge.Origin,
                 ["Bff:ClientSecret"] = secret,
                 ["Bff:ProfilesOrigin"] = profilesBridge.Origin,
+                ["Bff:ContentOrigin"] = "https://content.example.test",
             }));
             builder.ConfigureTestServices(services =>
             {

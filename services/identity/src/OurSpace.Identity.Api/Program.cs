@@ -27,6 +27,8 @@ builder.Services.AddOptions<IdentityProtocolSettings>().BindConfiguration("Ident
     .Validate(settings => Uri.TryCreate(settings.Issuer, UriKind.Absolute, out var issuer) && issuer.Scheme == "https" && issuer.Query.Length == 0 && issuer.Fragment.Length == 0 && issuer.UserInfo.Length == 0, "Identity:Issuer must be an HTTPS URL.")
     .Validate(settings => Uri.TryCreate(settings.BffOrigin, UriKind.Absolute, out var origin) && origin.Scheme == "https" && origin.Origin() == settings.BffOrigin && origin.UserInfo.Length == 0, "Identity:BffOrigin must be an exact HTTPS origin.")
     .Validate(settings => settings.ClientSecret.Length >= 32, "A confidential client secret of at least 32 characters is required.")
+    .Validate(settings => settings.WorkerClientSecret.Length >= 32 && settings.WorkerClientSecret != settings.ClientSecret,
+        "A distinct build-worker client secret of at least 32 characters is required.")
     .ValidateOnStart();
 builder.Services.AddIdentityFoundation((services, options) =>
 {
@@ -64,9 +66,9 @@ builder.Services.AddOpenIddict()
         options.SetAuthorizationEndpointUris("/connect/authorize");
         options.SetTokenEndpointUris("/connect/token");
         options.SetEndSessionEndpointUris("/connect/logout");
-        options.AllowAuthorizationCodeFlow().AllowRefreshTokenFlow();
+        options.AllowAuthorizationCodeFlow().AllowRefreshTokenFlow().AllowClientCredentialsFlow();
         options.RequireProofKeyForCodeExchange();
-        options.RegisterScopes("openid", "profile", "offline_access", IdentityProtocolSettings.ProfilesScope);
+        options.RegisterScopes("openid", "profile", "offline_access", IdentityProtocolSettings.ProfilesScope, IdentityProtocolSettings.WorkerScope);
         options.DisableAccessTokenEncryption();
         options.SetAccessTokenLifetime(TimeSpan.FromMinutes(5));
         options.SetIdentityTokenLifetime(TimeSpan.FromMinutes(5));

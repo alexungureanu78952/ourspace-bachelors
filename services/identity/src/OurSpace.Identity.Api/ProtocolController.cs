@@ -58,6 +58,22 @@ public sealed class ProtocolController(
     [HttpPost("/connect/token"), IgnoreAntiforgeryToken]
     public async Task<IActionResult> Exchange()
     {
+        var request = HttpContext.GetOpenIddictServerRequest() ?? throw new InvalidOperationException("Missing validated token request.");
+        if (request.IsClientCredentialsGrantType())
+        {
+            // OpenIddict has authenticated the client and checked its grant and scope permissions. The token names
+            // the client, never a user, and is audience-restricted to the Profiles API.
+            if (request.ClientId != IdentityProtocolSettings.WorkerClientId) return Deny(Errors.UnauthorizedClient);
+            var service = new ClaimsIdentity(TokenValidationParameters.DefaultAuthenticationType, Claims.Name, Claims.Role);
+            service.SetClaim(Claims.Subject, request.ClientId);
+            service.SetClaim(Claims.ClientId, request.ClientId);
+            var client = new ClaimsPrincipal(service);
+            client.SetScopes(request.GetScopes().Intersect([IdentityProtocolSettings.WorkerScope], StringComparer.Ordinal));
+            client.SetResources(IdentityProtocolSettings.ProfilesScope);
+            foreach (var claim in client.Claims) claim.SetDestinations(Destinations.AccessToken);
+            return SignIn(client, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+        }
+
         var result = await HttpContext.AuthenticateAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         var principal = result.Principal;
         var account = principal is null ? null : await users.FindByIdAsync(principal.GetClaim(Claims.Subject)!);

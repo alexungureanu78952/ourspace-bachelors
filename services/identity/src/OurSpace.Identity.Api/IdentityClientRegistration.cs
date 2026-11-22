@@ -28,7 +28,26 @@ public sealed class IdentityClientRegistration(IServiceProvider services) : IHos
             Permissions.Prefixes.Scope + IdentityProtocolSettings.ProfilesScope,
         ]);
         descriptor.Requirements.Add(Requirements.Features.ProofKeyForCodeExchange);
-        var existing = await manager.FindByClientIdAsync(descriptor.ClientId, cancellationToken);
+        await UpsertAsync(manager, descriptor, cancellationToken);
+
+        // Service client for the build worker: token endpoint and client credentials only, one scope, no user flows.
+        var worker = new OpenIddictApplicationDescriptor
+        {
+            ClientId = IdentityProtocolSettings.WorkerClientId,
+            ClientSecret = settings.WorkerClientSecret,
+            ClientType = ClientTypes.Confidential,
+            DisplayName = "OurSpace build worker",
+        };
+        worker.Permissions.UnionWith([
+            Permissions.Endpoints.Token, Permissions.GrantTypes.ClientCredentials,
+            Permissions.Prefixes.Scope + IdentityProtocolSettings.WorkerScope,
+        ]);
+        await UpsertAsync(manager, worker, cancellationToken);
+    }
+
+    private static async Task UpsertAsync(IOpenIddictApplicationManager manager, OpenIddictApplicationDescriptor descriptor, CancellationToken cancellationToken)
+    {
+        var existing = await manager.FindByClientIdAsync(descriptor.ClientId!, cancellationToken);
         if (existing is null)
         {
             await manager.CreateAsync(descriptor, cancellationToken);

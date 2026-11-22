@@ -71,6 +71,10 @@ public sealed class EfBuildStore(ProfilesDbContext database) : IBuildStore
 
     public async Task AddPreviewSessionAsync(PreviewSession session, CancellationToken cancellationToken)
     {
+        // Expired capabilities are useless; drop them while the preview index is hot.
+        await database.PreviewSessions
+            .Where(p => p.ExpiresAt < session.CreatedAt)
+            .ExecuteDeleteAsync(cancellationToken);
         database.PreviewSessions.Add(session);
         await database.SaveChangesAsync(cancellationToken);
     }

@@ -282,6 +282,7 @@ export default function ProfilePage() {
                 {p.aiHint}
               </p>
               <textarea
+                aria-label={p.aiTitle}
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
                 rows={4}

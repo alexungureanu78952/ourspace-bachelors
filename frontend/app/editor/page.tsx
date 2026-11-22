@@ -422,6 +422,7 @@ function Editor({
 
       <section aria-label="AI" style={panel}>
         <textarea
+          aria-label={t.design.ai.title}
           value={description}
           onChange={(event) => setDescription(event.target.value)}
           rows={2}
@@ -481,6 +482,7 @@ function Editor({
           <h3 style={heading}>{e.theme}</h3>
           <label style={label}>{e.layout}</label>
           <select
+            aria-label={e.layout}
             value={document.layout.kind}
             onChange={(event) => {
               const kind = event.target.value as ProfileDocument['layout']['kind'];
@@ -522,6 +524,7 @@ function Editor({
 
           <label style={{ ...label, marginTop: 12 }}>{e.backgroundKind}</label>
           <select
+            aria-label={e.backgroundKind}
             value={document.theme.background.kind}
             onChange={(event) => {
               const kind = event.target.value as Theme['background']['kind'];
@@ -840,7 +843,20 @@ function Editor({
         </section>
       )}
 
-      <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+      <div
+        style={{
+          position: 'sticky',
+          bottom: 0,
+          zIndex: 10,
+          display: 'flex',
+          gap: 12,
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          padding: '12px 0',
+          background: 'var(--bg)',
+          borderTop: '1px solid var(--border)',
+        }}
+      >
         <button onClick={() => void save()} disabled={busy} style={accentBtn}>
           {busy ? e.saving : e.save}
         </button>

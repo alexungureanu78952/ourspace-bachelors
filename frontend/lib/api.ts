@@ -79,3 +79,101 @@ export async function signOut(): Promise<void> {
   document.body.appendChild(form);
   form.submit();
 }
+
+// ── Profile source revisions, builds and previews ────────────────────────────
+
+export type SourceFiles = { 'Profile.tsx': string; 'styles.css': string };
+
+export type Revision = {
+  id: string;
+  profileId: string;
+  parentRevisionId: string | null;
+  origin: 'manual' | 'ai' | 'repair';
+  sourceDigest: string;
+  createdAt: string;
+  source: {
+    manifest: Record<string, string>;
+    files: SourceFiles;
+  };
+};
+
+export type RevisionSummary = Omit<Revision, 'source'>;
+
+export type BuildDiagnostic = {
+  code: string;
+  severity: 'error' | 'warning';
+  message: string;
+  path: string;
+  recommendation: string | null;
+};
+
+export type BuildJob = {
+  id: string;
+  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'rejected' | 'cancelled';
+  attemptCount: number;
+  artifactId: string | null;
+  diagnostics: BuildDiagnostic[];
+};
+
+export const SOURCE_MANIFEST = {
+  schemaVersion: 'profile-source-v1',
+  runtimeVersion: 'profile-runtime-v1',
+  policyVersion: 'profile-policy-v1',
+  entryPoint: 'Profile.tsx',
+} as const;
+
+async function postJson<T>(path: string, body?: unknown): Promise<T> {
+  const csrf = await getCsrf();
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: {
+      'X-CSRF-TOKEN': csrf,
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { detail?: string; title?: string };
+    throw new Error(err.detail ?? err.title ?? `Request failed (${res.status}).`);
+  }
+  return res.json() as Promise<T>;
+}
+
+export async function getLatestRevision(profileId: string): Promise<Revision | null> {
+  const res = await fetch(`/bff/profiles/${profileId}/revisions?limit=1`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`Loading revisions failed: ${res.status}`);
+  const page = (await res.json()) as { items: RevisionSummary[] };
+  const latest = page.items[0];
+  if (!latest) return null;
+  const full = await fetch(`/bff/profiles/${profileId}/revisions/${latest.id}`, {
+    cache: 'no-store',
+  });
+  if (!full.ok) throw new Error(`Loading revision failed: ${full.status}`);
+  return full.json() as Promise<Revision>;
+}
+
+export function createRevision(
+  profileId: string,
+  files: SourceFiles,
+  parentRevisionId: string | null,
+): Promise<Revision> {
+  return postJson<Revision>(`/bff/profiles/${profileId}/revisions`, {
+    parentRevisionId,
+    source: { manifest: SOURCE_MANIFEST, files },
+  });
+}
+
+export function startBuild(profileId: string, revisionId: string): Promise<BuildJob> {
+  return postJson<BuildJob>(`/bff/profiles/${profileId}/revisions/${revisionId}/build-jobs`);
+}
+
+export async function getBuild(jobId: string): Promise<BuildJob> {
+  const res = await fetch(`/bff/build-jobs/${jobId}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`Loading build failed: ${res.status}`);
+  return res.json() as Promise<BuildJob>;
+}
+
+export function createPreview(artifactId: string): Promise<{ url: string; expiresAt: string }> {
+  return postJson(`/bff/artifacts/${artifactId}/preview-sessions`);
+}

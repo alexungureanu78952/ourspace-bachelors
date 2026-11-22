@@ -19,6 +19,7 @@ builder.Services.AddDataProtection().SetApplicationName("OurSpace.Bff");
 builder.Services.AddOptions<BffSettings>().BindConfiguration("Bff")
     .Validate(settings => SecureOrigin(settings.Authority), "Bff:Authority must be an HTTPS origin.")
     .Validate(settings => SecureOrigin(settings.ProfilesOrigin), "Bff:ProfilesOrigin must be an HTTPS origin.")
+    .Validate(settings => SecureOrigin(settings.ContentOrigin), "Bff:ContentOrigin must be an HTTPS origin.")
     .Validate(settings => settings.ClientSecret.Length >= 32, "Bff:ClientSecret must contain at least 32 characters.").ValidateOnStart();
 builder.Services.AddDbContextFactory<SessionDbContext>((services, options) =>
 {
@@ -106,8 +107,8 @@ app.Use(async (context, next) =>
     context.Response.Headers.CacheControl = "no-store";
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
-    var authority = context.RequestServices.GetRequiredService<IOptions<BffSettings>>().Value.Authority;
-    context.Response.Headers.ContentSecurityPolicy = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; form-action 'self' " + authority + "; frame-ancestors 'none'; base-uri 'none'";
+    var bffSettings = context.RequestServices.GetRequiredService<IOptions<BffSettings>>().Value;
+    context.Response.Headers.ContentSecurityPolicy = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; frame-src " + bffSettings.ContentOrigin + "; form-action 'self' " + bffSettings.Authority + "; frame-ancestors 'none'; base-uri 'none'";
     await next(context);
 });
 app.UseDefaultFiles();
@@ -151,6 +152,34 @@ api.MapPut("/profiles/me", async (UpdateProfileRequest input, HttpContext contex
     await Forward(await profiles.UpdateMyAsync(context, input), context.RequestAborted));
 api.MapGet("/profiles/{id:guid}", async (Guid id, HttpContext context, ProfilesBackend profiles) =>
     await Forward(await profiles.GetAsync(context, id), context.RequestAborted));
+api.MapPost("/profiles/{id:guid}/revisions", async (Guid id, HttpContext context, ProfilesBackend profiles) =>
+{
+    const int maxBytes = 128 * 1024; // Same bound as the Profiles API; rejects oversize bodies before forwarding.
+    if (!context.Request.HasJsonContentType()) return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+    if (context.Request.ContentLength > maxBytes) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+    using var buffer = new MemoryStream();
+    var chunk = new byte[16 * 1024];
+    int read;
+    while ((read = await context.Request.Body.ReadAsync(chunk, context.RequestAborted)) > 0)
+    {
+        if (buffer.Length + read > maxBytes) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        buffer.Write(chunk, 0, read);
+    }
+
+    return await Forward(await profiles.CreateRevisionAsync(context, id, buffer.ToArray()), context.RequestAborted);
+});
+api.MapGet("/profiles/{id:guid}/revisions", async (Guid id, string? cursor, int? limit, HttpContext context, ProfilesBackend profiles) =>
+    await Forward(await profiles.ListRevisionsAsync(context, id, cursor, limit), context.RequestAborted));
+api.MapGet("/profiles/{id:guid}/revisions/{revisionId:guid}", async (Guid id, Guid revisionId, HttpContext context, ProfilesBackend profiles) =>
+    await Forward(await profiles.GetRevisionAsync(context, id, revisionId), context.RequestAborted));
+api.MapPost("/profiles/{id:guid}/revisions/{revisionId:guid}/build-jobs", async (Guid id, Guid revisionId, HttpContext context, ProfilesBackend profiles) =>
+    await Forward(await profiles.SendBodylessAsync(context, HttpMethod.Post, $"/api/v1/profiles/{id}/revisions/{revisionId}/build-jobs"), context.RequestAborted));
+api.MapGet("/build-jobs/{jobId:guid}", async (Guid jobId, HttpContext context, ProfilesBackend profiles) =>
+    await Forward(await profiles.SendBodylessAsync(context, HttpMethod.Get, $"/api/v1/build-jobs/{jobId}"), context.RequestAborted));
+api.MapPost("/build-jobs/{jobId:guid}/cancellation", async (Guid jobId, HttpContext context, ProfilesBackend profiles) =>
+    await Forward(await profiles.SendBodylessAsync(context, HttpMethod.Post, $"/api/v1/build-jobs/{jobId}/cancellation"), context.RequestAborted));
+api.MapPost("/artifacts/{artifactId:guid}/preview-sessions", async (Guid artifactId, HttpContext context, ProfilesBackend profiles) =>
+    await Forward(await profiles.SendBodylessAsync(context, HttpMethod.Post, $"/api/v1/artifacts/{artifactId}/preview-sessions"), context.RequestAborted));
 var webRoot = app.Environment.WebRootPath ?? string.Empty;
 app.MapFallback(async (HttpContext ctx) =>
 {

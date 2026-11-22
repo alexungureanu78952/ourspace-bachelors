@@ -49,6 +49,26 @@ export type Translations = {
   shell: {
     signOut: string;
   };
+  design: {
+    open: string;
+    title: string;
+    subtitle: string;
+    source: string;
+    styles: string;
+    build: string;
+    saving: string;
+    queued: string;
+    running: string;
+    succeeded: string;
+    rejected: string;
+    failed: string;
+    cancelled: string;
+    preview: string;
+    previewEmpty: string;
+    diagnostics: string;
+    back: string;
+    fallbackError: string;
+  };
 };
 
 const translations: Record<Locale, Translations> = {
@@ -97,6 +117,27 @@ const translations: Record<Locale, Translations> = {
     shell: {
       signOut: 'Sign out',
     },
+    design: {
+      open: 'Design layout',
+      title: 'Design your layout',
+      subtitle:
+        'Edit the layout (a limited JSX subset) and its CSS. Every save creates a new revision that is validated before you can preview it.',
+      source: 'Layout — Profile.tsx',
+      styles: 'Styles — styles.css',
+      build: 'Save and validate',
+      saving: 'Saving…',
+      queued: 'Waiting for the validator…',
+      running: 'Validating…',
+      succeeded: 'Valid. Preview updated.',
+      rejected: 'This layout uses something that is not supported yet:',
+      failed: 'Validation could not finish:',
+      cancelled: 'Validation was cancelled.',
+      preview: 'Sandboxed preview',
+      previewEmpty: 'Save and validate to see a preview.',
+      diagnostics: 'Problems',
+      back: 'Back to profile',
+      fallbackError: 'Something went wrong.',
+    },
   },
   ro: {
     landing: {
@@ -143,6 +184,27 @@ const translations: Record<Locale, Translations> = {
     },
     shell: {
       signOut: 'Deconectare',
+    },
+    design: {
+      open: 'Design aspect',
+      title: 'Designul profilului',
+      subtitle:
+        'Editează aspectul (un subset limitat de JSX) și CSS-ul. Fiecare salvare creează o revizie nouă, validată înainte de previzualizare.',
+      source: 'Aspect — Profile.tsx',
+      styles: 'Stiluri — styles.css',
+      build: 'Salvează și validează',
+      saving: 'Se salvează…',
+      queued: 'Se așteaptă validatorul…',
+      running: 'Se validează…',
+      succeeded: 'Valid. Previzualizarea a fost actualizată.',
+      rejected: 'Aspectul folosește ceva ce nu este încă suportat:',
+      failed: 'Validarea nu s-a putut finaliza:',
+      cancelled: 'Validarea a fost anulată.',
+      preview: 'Previzualizare izolată',
+      previewEmpty: 'Salvează și validează pentru a vedea o previzualizare.',
+      diagnostics: 'Probleme',
+      back: 'Înapoi la profil',
+      fallbackError: 'Ceva nu a mers bine.',
     },
   },
 };

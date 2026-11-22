@@ -56,26 +56,14 @@ export default function ProfilePage() {
               {p.created} {createdAt}
             </p>
           </div>
-          <button onClick={() => router.push('/edit')} style={ghostBtn}>
-            {p.edit}
-          </button>
-        </div>
-
-        <div
-          style={{
-            background: 'var(--surface)',
-            border: '1px solid var(--border)',
-            borderRadius: 14,
-            overflow: 'hidden',
-            marginBottom: 20,
-          }}
-        >
-          <iframe
-            src={`/bff/profiles/${profile.id}/view`}
-            sandbox="allow-scripts"
-            title={p.previewTitle}
-            style={{ width: '100%', height: 440, border: 'none', display: 'block' }}
-          />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button onClick={() => router.push('/design')} style={ghostBtn}>
+              {t.design.open}
+            </button>
+            <button onClick={() => router.push('/edit')} style={ghostBtn}>
+              {p.edit}
+            </button>
+          </div>
         </div>
 
         <div

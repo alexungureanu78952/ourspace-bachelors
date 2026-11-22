@@ -19,6 +19,27 @@ public sealed class ProfilesBackend(BackendTokens tokens, IHttpClientFactory cli
     public Task<HttpResponseMessage?> UpdateMyAsync(HttpContext context, UpdateProfileRequest input) =>
         SendAsync(context, HttpMethod.Put, "/api/v1/profiles/me", input);
 
+    /// <summary>Forwards a request without a body to a fixed, server-built Profiles path.</summary>
+    public Task<HttpResponseMessage?> SendBodylessAsync(HttpContext context, HttpMethod method, string path) =>
+        SendAsync(context, method, path, null);
+
+    /// <summary>Relays the JSON document unchanged; the Profiles API owns the revision schema and its validation.</summary>
+    public Task<HttpResponseMessage?> CreateRevisionAsync(HttpContext context, Guid profileId, byte[] json) =>
+        SendAsync(context, HttpMethod.Post, $"/api/v1/profiles/{profileId}/revisions",
+            new ByteArrayContent(json) { Headers = { ContentType = new MediaTypeHeaderValue("application/json") } });
+
+    public Task<HttpResponseMessage?> ListRevisionsAsync(HttpContext context, Guid profileId, string? cursor, int? limit)
+    {
+        var query = new List<string>(2);
+        if (cursor is not null) query.Add("cursor=" + Uri.EscapeDataString(cursor));
+        if (limit is { } value) query.Add("limit=" + value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var suffix = query.Count == 0 ? string.Empty : "?" + string.Join('&', query);
+        return SendAsync(context, HttpMethod.Get, $"/api/v1/profiles/{profileId}/revisions{suffix}", null);
+    }
+
+    public Task<HttpResponseMessage?> GetRevisionAsync(HttpContext context, Guid profileId, Guid revisionId) =>
+        SendAsync(context, HttpMethod.Get, $"/api/v1/profiles/{profileId}/revisions/{revisionId}", null);
+
     private async Task<HttpResponseMessage?> SendAsync(HttpContext context, HttpMethod method, string path, object? input)
     {
         var token = await tokens.GetAsync(context);
@@ -29,7 +50,12 @@ public sealed class ProfilesBackend(BackendTokens tokens, IHttpClientFactory cli
         }
         using var request = new HttpRequestMessage(method, settings.Value.ProfilesOrigin + path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        if (input is not null) request.Content = JsonContent.Create(input, input.GetType());
+        request.Content = input switch
+        {
+            null => null,
+            HttpContent content => content,
+            _ => JsonContent.Create(input, input.GetType()),
+        };
         return await clients.CreateClient("profiles").SendAsync(request, context.RequestAborted);
     }
 }

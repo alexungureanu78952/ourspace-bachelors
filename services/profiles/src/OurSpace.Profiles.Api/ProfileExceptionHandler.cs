@@ -9,7 +9,9 @@ public sealed class ProfileExceptionHandler(IProblemDetailsService problems) : I
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
-        if (exception is not (ProfileValidationException or UnauthorizedAccessException or ProfileAlreadyExistsException))
+        if (exception is not (ProfileValidationException or UnauthorizedAccessException or ProfileAlreadyExistsException
+            or RevisionRejectedException or InvalidCursorException or StaleLeaseException or InvalidWorkerResultException
+            or ArtifactRejectedException or ConcurrentUpdateException))
         {
             return false;
         }
@@ -18,19 +20,23 @@ public sealed class ProfileExceptionHandler(IProblemDetailsService problems) : I
         {
             ProfileValidationException => (StatusCodes.Status400BadRequest, "Invalid profile"),
             ProfileAlreadyExistsException => (StatusCodes.Status409Conflict, "Profile already exists"),
+            RevisionRejectedException => (StatusCodes.Status422UnprocessableEntity, "Revision rejected"),
+            InvalidCursorException => (StatusCodes.Status400BadRequest, "Invalid cursor"),
+            StaleLeaseException => (StatusCodes.Status409Conflict, "Lease not held"),
+            ConcurrentUpdateException => (StatusCodes.Status409Conflict, "Concurrent update"),
+            InvalidWorkerResultException => (StatusCodes.Status400BadRequest, "Malformed worker result"),
+            ArtifactRejectedException => (StatusCodes.Status422UnprocessableEntity, "Artifact rejected"),
             _ => (StatusCodes.Status401Unauthorized, "Authentication required"),
         };
         httpContext.Response.StatusCode = status;
-        return await problems.TryWriteAsync(new ProblemDetailsContext
+        var details = new ProblemDetails
         {
-            HttpContext = httpContext,
-            ProblemDetails = new ProblemDetails
-            {
-                Status = httpContext.Response.StatusCode,
-                Title = title,
-                Detail = exception.Message,
-                Extensions = { ["correlationId"] = httpContext.TraceIdentifier },
-            },
-        });
+            Status = status,
+            Title = title,
+            Detail = exception.Message,
+            Extensions = { ["correlationId"] = httpContext.TraceIdentifier },
+        };
+        if (exception is RevisionRejectedException rejected) details.Extensions["code"] = rejected.Code;
+        return await problems.TryWriteAsync(new ProblemDetailsContext { HttpContext = httpContext, ProblemDetails = details });
     }
 }

@@ -6,6 +6,8 @@ public sealed record ProfileResponse(Guid Id, Guid OwnerId, string DisplayName, 
 
 public sealed class ProfileOperations(IProfileStore store, ICurrentUser currentUser, TimeProvider clock)
 {
+    private readonly ProfileAccess access = new(currentUser, store);
+
     public async Task<ProfileResponse> CreateAsync(string displayName, string bio, CancellationToken cancellationToken)
     {
         var ownerId = RequireUser();
@@ -16,9 +18,8 @@ public sealed class ProfileOperations(IProfileStore store, ICurrentUser currentU
 
     public async Task<ProfileResponse?> GetAsync(Guid profileId, CancellationToken cancellationToken)
     {
-        var ownerId = RequireUser();
-        var profile = await store.FindAsync(profileId, cancellationToken);
-        return profile is not null && profile.IsOwnedBy(ownerId) ? ToResponse(profile) : null;
+        var (_, profile) = await access.FindOwnedAsync(profileId, cancellationToken);
+        return profile is null ? null : ToResponse(profile);
     }
 
     public async Task<ProfileResponse?> GetMyAsync(CancellationToken cancellationToken)
@@ -38,10 +39,7 @@ public sealed class ProfileOperations(IProfileStore store, ICurrentUser currentU
         return ToResponse(profile);
     }
 
-    private Guid RequireUser() =>
-        currentUser.UserId is { } id && id != Guid.Empty
-            ? id
-            : throw new UnauthorizedAccessException("An authenticated user with a stable identifier is required.");
+    private Guid RequireUser() => access.RequireUser();
 
     private static ProfileResponse ToResponse(Profile profile) =>
         new(profile.Id, profile.OwnerId, profile.DisplayName, profile.Bio, profile.CreatedAt);

@@ -16,13 +16,23 @@ internal sealed class TestAuthenticationHandler(
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
+        var client = Request.Headers["X-Test-Client"].ToString();
+        if (!string.IsNullOrEmpty(client))
+        {
+            // Shape of an OpenIddict client-credentials access token: subject and client_id are the client.
+            var service = new ClaimsIdentity(
+                [new Claim("sub", client), new Claim("client_id", client), new Claim("scope", Request.Headers["X-Test-Scope"].ToString())],
+                SchemeName);
+            return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(service), SchemeName)));
+        }
+
         var subject = Request.Headers["X-Test-User"].ToString();
         if (string.IsNullOrEmpty(subject))
         {
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        var identity = new ClaimsIdentity([new Claim("sub", subject)], SchemeName);
+        var identity = new ClaimsIdentity([new Claim("sub", subject), new Claim("scope", "ourspace.profiles")], SchemeName);
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
     }
 }

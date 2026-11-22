@@ -18,6 +18,18 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
 builder.Services.AddScoped<IProfileStore, EfProfileStore>();
 builder.Services.AddScoped<ProfileOperations>();
+builder.Services.AddScoped<IRevisionStore, EfRevisionStore>();
+builder.Services.AddScoped<RevisionOperations>();
+builder.Services.AddScoped<IBuildStore, EfBuildStore>();
+builder.Services.AddScoped<BuildOperations>();
+builder.Services.AddScoped<WorkerOperations>();
+builder.Services.AddOptions<PreviewSettings>()
+    .BindConfiguration("Preview")
+    .Validate(settings => Uri.TryCreate(settings.ContentOrigin, UriKind.Absolute, out var origin) &&
+        origin.GetLeftPart(UriPartial.Authority) == settings.ContentOrigin && string.IsNullOrEmpty(origin.UserInfo) &&
+        (origin.Scheme == Uri.UriSchemeHttps || builder.Environment.IsEnvironment("Testing")),
+        "Preview:ContentOrigin must be an exact HTTPS origin separate from the application origin.")
+    .ValidateOnStart();
 builder.Services.AddDbContext<ProfilesDbContext>((services, options) =>
 {
     var configuration = services.GetRequiredService<IConfiguration>();
@@ -51,11 +63,22 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
         options.TokenValidationParameters.ValidateIssuerSigningKey = true;
         options.TokenValidationParameters.ClockSkew = TimeSpan.FromSeconds(30);
     });
+var workerClientId = builder.Configuration["Authentication:WorkerClientId"] is { Length: > 0 } configuredWorker
+    ? configuredWorker
+    : "ourspace-worker";
 builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser().Build())
     .AddPolicy("StableUser", policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
-        Guid.TryParse(context.User.FindFirst("sub")?.Value, out var id) && id != Guid.Empty));
+        Guid.TryParse(context.User.FindFirst("sub")?.Value, out var id) && id != Guid.Empty))
+    // Client-credentials token of the build worker: its own scope and client, never a user subject.
+    .AddPolicy(BuildEndpoints.WorkerPolicy, policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
+    {
+        var scopes = context.User.FindAll("scope").SelectMany(claim => claim.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return scopes.Contains(BuildEndpoints.WorkerScope, StringComparer.Ordinal) &&
+            context.User.FindFirst("client_id")?.Value == workerClientId &&
+            !Guid.TryParse(context.User.FindFirst("sub")?.Value, out _);
+    }));
 
 var app = builder.Build();
 app.UseForwardedHeaders();
@@ -99,6 +122,41 @@ profiles.MapGet("/{profileId:guid}", async (Guid profileId, ProfileOperations op
     var profile = await operations.GetAsync(profileId, cancellationToken);
     return profile is null ? Results.NotFound() : Results.Ok(profile);
 });
+profiles.MapPost("/{profileId:guid}/revisions", async (Guid profileId, HttpContext context, RevisionOperations operations, CancellationToken cancellationToken) =>
+{
+    var (request, error) = await BoundedJson.ReadAsync<CreateRevisionRequest>(context, BoundedJson.RevisionRequestBytes);
+    if (error is not null) return error;
+    var manifest = request!.Source?.Manifest;
+    var files = request.Source?.Files;
+    var missing = new Dictionary<string, string[]>();
+    if (manifest?.SchemaVersion is null) missing["source.manifest.schemaVersion"] = ["Required."];
+    if (manifest?.RuntimeVersion is null) missing["source.manifest.runtimeVersion"] = ["Required."];
+    if (manifest?.PolicyVersion is null) missing["source.manifest.policyVersion"] = ["Required."];
+    if (manifest?.EntryPoint is null) missing["source.manifest.entryPoint"] = ["Required."];
+    if (files?.ProfileTsx is null) missing["source.files.Profile.tsx"] = ["Required."];
+    if (files?.StylesCss is null) missing["source.files.styles.css"] = ["Required."];
+    if (missing.Count > 0) return Results.ValidationProblem(missing);
+
+    var revision = await operations.CreateManualAsync(profileId, request.ParentRevisionId,
+        new SourceManifestDto(manifest!.SchemaVersion!, manifest.RuntimeVersion!, manifest.PolicyVersion!, manifest.EntryPoint!),
+        files!.ProfileTsx!, files.StylesCss!, cancellationToken);
+    return revision is null
+        ? Results.NotFound()
+        : Results.Created($"/api/v1/profiles/{profileId}/revisions/{revision.Id}", revision);
+});
+profiles.MapGet("/{profileId:guid}/revisions", async (Guid profileId, string? cursor, int? limit, RevisionOperations operations, CancellationToken cancellationToken) =>
+{
+    var page = await operations.ListAsync(profileId, cursor, limit, cancellationToken);
+    return page is null ? Results.NotFound() : Results.Ok(page);
+});
+profiles.MapGet("/{profileId:guid}/revisions/{revisionId:guid}", async (Guid profileId, Guid revisionId, RevisionOperations operations, CancellationToken cancellationToken) =>
+{
+    var revision = await operations.GetAsync(profileId, revisionId, cancellationToken);
+    return revision is null ? Results.NotFound() : Results.Ok(revision);
+});
+app.MapGroup("/api/v1").RequireAuthorization("StableUser").MapCreatorBuildEndpoints();
+app.MapGroup("/internal/v1/build-jobs").RequireAuthorization(BuildEndpoints.WorkerPolicy).MapWorkerEndpoints();
+app.MapPreviewContent();
 app.Run();
 
 #pragma warning disable CA1050 // Top-level entry-point hook for the ASP.NET Core test host.

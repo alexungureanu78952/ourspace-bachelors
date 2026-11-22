@@ -8,7 +8,7 @@ import { hostname } from 'node:os';
 import { buildRuntime, buildRuntimeV2 } from '../../profile-v1/runtime.js';
 import { ClientCredentialsTokenSource, ProfilesWorkerClient } from './client.js';
 import { runGenerationWorker } from './generation/loop.js';
-import { providerFromEnvironment } from './llm/config.js';
+import { generationTarget, providerFromEnvironment } from './llm/config.js';
 import { runWorker } from './worker.js';
 
 function required(name: string): string {
@@ -57,11 +57,14 @@ if (mode === 'generation') {
       }),
     );
   } else {
-    log(`generation worker started; provider ${provider.name}, model ${provider.model}`);
+    const target = generationTarget();
+    log(
+      `generation worker started; provider ${provider.name}, model ${provider.model}, target ${target}`,
+    );
     await runGenerationWorker(
       client,
       provider,
-      { workerId, heartbeatMs: 30_000, idleDelayMs: 1_000, maxIdleDelayMs: 5_000, log },
+      { workerId, target, heartbeatMs: 30_000, idleDelayMs: 1_000, maxIdleDelayMs: 5_000, log },
       shutdown.signal,
     );
   }

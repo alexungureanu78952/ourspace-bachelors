@@ -89,6 +89,76 @@ public sealed class GenerationApiTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task DocumentCandidateCarriesTheContentCatalogAndCreatesAV2Revision()
+    {
+        var (factory, connection) = await FreshFactoryAsync();
+        await using var _ = factory;
+        using var owner = User(factory);
+        var profileId = await CreateProfileAsync(owner);
+        using var worker = Worker(factory);
+
+        var update = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/profiles/{profileId}/content")
+        {
+            Content = JsonContent.Create(new ProfileContent(
+                "profile-data-v2", "Alex", "", "", "Hi",
+                [new ProfileContentSection("about-me", "About me", "Text")],
+                [new ProfileContentList("music", "Music", ["Jazz"])],
+                [])),
+        };
+        update.Headers.TryAddWithoutValidation("If-Match", "\"1\"");
+        using var updated = await owner.SendAsync(update);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+
+        using var started = await owner.PostAsJsonAsync($"/api/v1/profiles/{profileId}/generation-runs", new { prompt = "A calm profile" });
+        var run = (await started.Content.ReadFromJsonAsync<GenerationRunResponse>())!;
+        var claim = await ClaimGenerationAsync(worker);
+        Assert.Contains(claim.GetProperty("content").EnumerateArray(), item =>
+            item.GetProperty("type").GetString() == "list" && item.GetProperty("id").GetString() == "music");
+
+        var document = """{"schemaVersion":"profile-document-v1"}""";
+        using var reported = await worker.PostAsJsonAsync($"/internal/v1/generation-runs/{run.Id}/steps", new
+        {
+            fencingToken = claim.GetProperty("fencingToken").GetInt64(),
+            outcome = "candidate",
+            transient = false,
+            provider = "scripted",
+            model = "test-model",
+            promptVersion = "profile-prompt-v3",
+            inputTokens = 10,
+            outputTokens = 20,
+            latencyMs = 5,
+            diagnostics = Array.Empty<object>(),
+            authoring = "document",
+            files = new Dictionary<string, string> { ["profile.json"] = document },
+        });
+        Assert.Equal(HttpStatusCode.OK, reported.StatusCode);
+
+        var build = await ClaimBuildAsync(worker);
+        Assert.Equal("profile-source-v2", build.GetProperty("source").GetProperty("manifest").GetProperty("schemaVersion").GetString());
+        Assert.Equal(document, build.GetProperty("source").GetProperty("files").GetProperty("profile.json").GetString());
+        Assert.Equal("profile-data-v2", build.GetProperty("data").GetProperty("schemaVersion").GetString());
+        Assert.Equal("music", build.GetProperty("data").GetProperty("lists")[0].GetProperty("id").GetString());
+
+        using var rejected = await worker.PostAsJsonAsync($"/internal/v1/build-jobs/{build.GetProperty("jobId").GetGuid()}/completion", new
+        {
+            fencingToken = build.GetProperty("fencingToken").GetInt64(),
+            outcome = "rejected",
+            transient = false,
+            diagnostics = new[] { new { code = "DOCUMENT_INVALID", severity = "error", message = "Bad theme.", path = "/theme", recommendation = "Fix it." } },
+        });
+        Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+
+        var repair = await ClaimGenerationAsync(worker);
+        Assert.Equal("repair", repair.GetProperty("kind").GetString());
+        Assert.Equal(document, repair.GetProperty("previousSource").GetProperty("files").GetProperty("profile.json").GetString());
+
+        await using var database = new ProfilesDbContext(new DbContextOptionsBuilder<ProfilesDbContext>().UseNpgsql(connection).Options);
+        var revision = await database.Revisions.SingleAsync(r => r.ProfileId == profileId);
+        Assert.Equal("document", revision.Authoring);
+        Assert.Equal(document, revision.DocumentJson);
+    }
+
+    [Fact]
     public async Task UnusableOutputAndRepeatedReportsAreHandled()
     {
         var (factory, _) = await FreshFactoryAsync();

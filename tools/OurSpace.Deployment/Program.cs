@@ -160,6 +160,14 @@ static void Upgrade(string directory)
             # LLM_MODEL=claude-opus-5-5
             # LLM_EFFORT=medium
 
+            # OpenCode Go with DeepSeek V4.1 Flash (the key is a Go personal API key):
+            # LLM_PROVIDER=openai-compatible
+            # LLM_API_KEY_FILE=/run/secrets/llm-api-key
+            # LLM_BASE_URL=https://opencode.ai/inference/go/openai/v1
+            # LLM_MODEL=deepseek-v4.1-flash
+            # LLM_STRUCTURED_OUTPUT=json_object
+            # GENERATION_TARGET=document
+
             # Any OpenAI-compatible API (OpenAI, OpenRouter, Mistral, Groq, a local Ollama or vLLM server):
             # LLM_PROVIDER=openai-compatible
             # LLM_API_KEY_FILE=/run/secrets/llm-api-key
@@ -167,6 +175,7 @@ static void Upgrade(string directory)
             # LLM_MODEL=<model id>
             # LLM_STRUCTURED_OUTPUT=json_schema
             # LLM_MAX_TOKENS_PARAM=max_completion_tokens
+            # LLM_JSON_STRICT=off for schemas with optional fields (document target)
 
             """.Replace("\r\n", "\n", StringComparison.Ordinal));
     }

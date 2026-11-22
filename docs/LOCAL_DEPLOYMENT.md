@@ -44,6 +44,20 @@ The generator service is disabled until a provider is configured. Initialize cre
 
 1. Put the API key, and nothing else, in llm-api-key.
 2. Edit llm.env: set LLM_PROVIDER and uncomment the matching block. For Anthropic, LLM_PROVIDER=anthropic and LLM_API_KEY_FILE=/run/secrets/llm-api-key; LLM_MODEL defaults to claude-opus-5-5. For an OpenAI-compatible API, also set LLM_BASE_URL and LLM_MODEL. A local Ollama server needs no key: LLM_BASE_URL=http://host.docker.internal:11434/v1.
+
+   OpenCode Go with DeepSeek V4.1 Flash uses the Go personal API key and the Go gateway:
+
+   ```dotenv
+   LLM_PROVIDER=openai-compatible
+   LLM_API_KEY_FILE=/run/secrets/llm-api-key
+   LLM_BASE_URL=https://opencode.ai/inference/go/openai/v1
+   LLM_MODEL=deepseek-v4.1-flash
+   LLM_STRUCTURED_OUTPUT=json_object
+   GENERATION_TARGET=document
+   ```
+
+   `GENERATION_TARGET=document` (the default) makes the generator produce profile-document-v1 JSON that the visual editor can open. Set it to `code` only to compare the older JSX target. With `json_schema` mode, set `LLM_JSON_STRICT=off` because the document schema has optional fields. Go requests carry `x-opencode-session` derived from the generation run id, so usage is attributed to a conversation.
+
 3. Run docker compose -f infra/compose.yml up -d --force-recreate generator. Its log reports the provider and model, or the configuration error.
 
 The same variables drive npm run benchmark (for example, set LLM_API_KEY_FILE=.local/deployment/llm-api-key in the shell). Without --yes it only prints the worst-case number of calls. Reports are written to .local/benchmarks.

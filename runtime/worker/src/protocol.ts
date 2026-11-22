@@ -57,6 +57,11 @@ export interface Completion {
   artifact?: SubmittedArtifact;
 }
 
+export interface GenerationContentItem {
+  type: 'section' | 'list' | 'facts';
+  id: string;
+}
+
 /** Response of POST /internal/v1/generation-runs/claim. */
 export interface GenerationClaim {
   runId: string;
@@ -65,7 +70,9 @@ export interface GenerationClaim {
   fencingToken: number;
   leaseExpiresAt: string;
   prompt: string;
-  previousSource: { files: { 'Profile.tsx': string; 'styles.css': string } } | null;
+  previousSource: { manifest: Record<string, string>; files: Record<string, string> } | null;
+  /** Only identifiers and collection types, never the text of a content item. */
+  content: GenerationContentItem[];
   feedback: WorkerDiagnostic[];
   remainingTokens: number;
 }
@@ -81,5 +88,6 @@ export interface GenerationReport {
   outputTokens: number;
   latencyMs: number;
   diagnostics: WorkerDiagnostic[];
-  files?: { 'Profile.tsx': string; 'styles.css': string };
+  authoring?: 'document' | 'code';
+  files?: { 'Profile.tsx'?: string; 'styles.css'?: string; 'profile.json'?: string };
 }

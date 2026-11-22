@@ -15,6 +15,8 @@ export interface OpenAiCompatibleOptions {
   structuredOutput: 'json_schema' | 'json_object' | 'none';
   /** Name of the reply-length field; newer OpenAI models expect max_completion_tokens. */
   maxTokensParam: 'max_tokens' | 'max_completion_tokens';
+  /** strict schemas require every property; set false for schemas with optional fields. Default true. */
+  jsonStrict?: boolean;
   fetcher?: typeof fetch;
 }
 
@@ -49,7 +51,7 @@ export class OpenAiCompatibleProvider implements ModelProvider {
               json_schema: {
                 name: request.output.name,
                 schema: request.output.schema,
-                strict: true,
+                strict: this.options.jsonStrict ?? true,
               },
             },
           }
@@ -65,6 +67,7 @@ export class OpenAiCompatibleProvider implements ModelProvider {
           headers: {
             'Content-Type': 'application/json',
             ...(this.options.apiKey ? { Authorization: 'Bearer ' + this.options.apiKey } : {}),
+            ...(request.sessionId ? { 'x-opencode-session': request.sessionId } : {}),
           },
           body: JSON.stringify({
             model: this.model,

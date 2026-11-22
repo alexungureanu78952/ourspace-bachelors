@@ -1,11 +1,13 @@
 import { StaleLeaseError } from '../client.js';
 import type { ProfilesWorkerClient } from '../client.js';
+import type { GenerationTarget } from '../llm/config.js';
 import type { ModelProvider } from '../llm/provider.js';
 import type { GenerationClaim } from '../protocol.js';
 import { generateStep } from './generate.js';
 
 export interface GenerationLoopOptions {
   workerId: string;
+  target: GenerationTarget;
   heartbeatMs: number;
   idleDelayMs: number;
   maxIdleDelayMs: number;
@@ -17,7 +19,7 @@ export async function processGenerationClaim(
   client: ProfilesWorkerClient,
   provider: ModelProvider,
   claim: GenerationClaim,
-  options: Pick<GenerationLoopOptions, 'heartbeatMs'>,
+  options: Pick<GenerationLoopOptions, 'heartbeatMs' | 'target'>,
 ): Promise<'reported' | 'lost'> {
   const call = new AbortController();
   let lost = false;
@@ -37,7 +39,7 @@ export async function processGenerationClaim(
 
   let report;
   try {
-    report = await generateStep(provider, claim, call.signal);
+    report = await generateStep(provider, claim, call.signal, options.target);
   } finally {
     clearInterval(heartbeat);
   }

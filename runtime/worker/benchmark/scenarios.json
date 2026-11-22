@@ -4,6 +4,42 @@
     "displayName": "Alex Popescu",
     "bio": "Photographer and amateur astronomer from Brașov. I share night-sky shots and hiking notes."
   },
+  "content": {
+    "sections": [
+      {
+        "id": "about-me",
+        "heading": "About me",
+        "body": "Photographer and amateur astronomer from Brașov. I share night-sky shots and hiking notes."
+      },
+      {
+        "id": "now",
+        "heading": "Now",
+        "body": "Learning astrophotography and planning a trip to the Carpathians."
+      }
+    ],
+    "lists": [
+      {
+        "id": "gear",
+        "title": "Gear",
+        "items": ["Telescope", "Wide lens", "Tripod"]
+      },
+      {
+        "id": "music",
+        "title": "Music",
+        "items": ["Ambient", "Post-rock", "Jazz"]
+      }
+    ],
+    "facts": [
+      {
+        "id": "basics",
+        "title": "Basics",
+        "items": [
+          { "label": "Location", "value": "Brașov, Romania" },
+          { "label": "Languages", "value": "Romanian, English" }
+        ]
+      }
+    ]
+  },
   "scenarios": [
     {
       "id": "minimal-light",

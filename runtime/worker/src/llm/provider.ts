@@ -13,6 +13,8 @@ export interface StructuredRequest {
   output: ObjectSchema;
   /** Upper bound for the reply, including any reasoning the provider bills as output. */
   maxOutputTokens: number;
+  /** Stable id for prompt caching and routing, where the provider uses one (OpenCode Go). */
+  sessionId?: string;
   signal: AbortSignal;
 }
 

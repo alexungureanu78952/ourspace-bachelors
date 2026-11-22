@@ -6,14 +6,16 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { VERSIONS } from '../../../contracts/src/policy.js';
-import { buildRuntime } from '../../../profile-v1/runtime.js';
+import { buildRuntime, buildRuntimeV2 } from '../../../profile-v1/runtime.js';
+import type { ProfileDataV2 } from '../../../contracts/src/schemas.js';
 import { generateStep } from '../generation/generate.js';
-import { PROMPT_VERSION } from '../generation/prompt.js';
-import { providerFromEnvironment } from '../llm/config.js';
+import { DOCUMENT_PROMPT_VERSION, PROMPT_VERSION } from '../generation/prompt.js';
+import { generationTarget, providerFromEnvironment } from '../llm/config.js';
+import type { GenerationTarget } from '../llm/config.js';
 import type { ModelProvider } from '../llm/provider.js';
-import type { GenerationClaim, WorkerDiagnostic } from '../protocol.js';
+import type { GenerationClaim, GenerationContentItem, WorkerDiagnostic } from '../protocol.js';
 import { runSandboxed } from '../sandbox.js';
-import type { RuntimeDescriptor } from '../../../contracts/src/schemas.js';
+import type { RuntimeDescriptor, RuntimeDescriptorV2 } from '../../../contracts/src/schemas.js';
 
 interface Scenario {
   id: string;
@@ -23,6 +25,7 @@ interface Scenario {
 interface ScenarioFile {
   version: string;
   profile: { displayName: string; bio: string };
+  content: Pick<ProfileDataV2, 'sections' | 'lists' | 'facts'>;
   scenarios: Scenario[];
 }
 
@@ -38,6 +41,7 @@ export interface StepRecord {
 
 export interface ScenarioResult {
   id: string;
+  target: GenerationTarget;
   status: 'succeeded' | 'exhausted' | 'failed';
   validFirstTry: boolean;
   modelCalls: number;
@@ -45,27 +49,39 @@ export interface ScenarioResult {
   outputTokens: number;
   latencyMs: number;
   steps: StepRecord[];
-  finalSource?: { layout: string; styles: string };
+  finalSource?: Record<string, string>;
 }
 
-const MANIFEST = {
+const CODE_MANIFEST = {
   schemaVersion: VERSIONS.source,
   runtimeVersion: VERSIONS.runtime,
   policyVersion: VERSIONS.policy,
   entryPoint: 'Profile.tsx',
 };
 
+const DOCUMENT_MANIFEST = {
+  schemaVersion: VERSIONS.sourceV2,
+  runtimeVersion: VERSIONS.runtimeV2,
+  policyVersion: VERSIONS.policyV2,
+  entryPoint: 'profile.json',
+  authoring: 'document',
+};
+
 /** Mirrors the GenerationRun loop in Profiles: generate, validate, repair from findings, within a call budget. */
 export async function runScenario(
   provider: ModelProvider,
   runtime: RuntimeDescriptor,
+  runtimeV2: RuntimeDescriptorV2,
   profile: ScenarioFile['profile'],
+  content: ScenarioFile['content'],
   scenario: Scenario,
+  target: GenerationTarget,
   maxCalls: number,
   maxTokens: number,
 ): Promise<ScenarioResult> {
   const result: ScenarioResult = {
     id: scenario.id,
+    target,
     status: 'exhausted',
     validFirstTry: false,
     modelCalls: 0,
@@ -74,7 +90,20 @@ export async function runScenario(
     latencyMs: 0,
     steps: [],
   };
-  let previous: { layout: string; styles: string } | undefined;
+  const catalog: GenerationContentItem[] = [
+    ...content.sections.map((item) => ({ type: 'section' as const, id: item.id })),
+    ...content.lists.map((item) => ({ type: 'list' as const, id: item.id })),
+    ...content.facts.map((item) => ({ type: 'facts' as const, id: item.id })),
+  ];
+  const dataV1 = { schemaVersion: VERSIONS.data, ...profile, sections: [] };
+  const dataV2: ProfileDataV2 = {
+    schemaVersion: VERSIONS.dataV2,
+    ...profile,
+    tagline: '',
+    mood: '',
+    ...content,
+  };
+  let previous: Record<string, string> | undefined;
   let feedback: WorkerDiagnostic[] = [];
   let providerRetries = 0;
   while (result.modelCalls < maxCalls && result.inputTokens + result.outputTokens < maxTokens) {
@@ -87,12 +116,16 @@ export async function runScenario(
       leaseExpiresAt: new Date().toISOString(),
       prompt: scenario.prompt,
       previousSource: previous
-        ? { files: { 'Profile.tsx': previous.layout, 'styles.css': previous.styles } }
+        ? {
+            manifest: target === 'document' ? DOCUMENT_MANIFEST : CODE_MANIFEST,
+            files: previous,
+          }
         : null,
+      content: catalog,
       feedback,
       remainingTokens: maxTokens - result.inputTokens - result.outputTokens,
     };
-    const report = await generateStep(provider, claim, AbortSignal.timeout(300_000));
+    const report = await generateStep(provider, claim, AbortSignal.timeout(300_000), target);
     result.inputTokens += report.inputTokens;
     result.outputTokens += report.outputTokens;
     result.latencyMs += report.latencyMs;
@@ -120,11 +153,14 @@ export async function runScenario(
       continue;
     }
 
-    const files = { layout: report.files['Profile.tsx'], styles: report.files['styles.css'] };
+    const files = report.files as Record<string, string>;
     const build = await runSandboxed({
-      source: { manifest: MANIFEST, files: report.files },
-      data: { schemaVersion: VERSIONS.data, ...profile, sections: [] },
-      runtime,
+      source:
+        target === 'document'
+          ? { manifest: DOCUMENT_MANIFEST, files }
+          : { manifest: CODE_MANIFEST, files },
+      data: target === 'document' ? dataV2 : dataV1,
+      runtime: target === 'document' ? runtimeV2 : runtime,
       framingOrigin: 'https://app.localhost:7443',
     });
     step.build = build.outcome;
@@ -161,6 +197,14 @@ function argument(name: string): string | undefined {
   return index >= 0 ? process.argv[index + 1] : undefined;
 }
 
+function targetList(): GenerationTarget[] {
+  const value = argument('--target');
+  if (value === 'both') return ['document', 'code'];
+  if (value === 'document' || value === 'code') return [value];
+  if (value !== undefined) throw new Error('--target must be document, code or both.');
+  return [generationTarget()];
+}
+
 async function main(): Promise<void> {
   const provider = providerFromEnvironment();
   if (!provider)
@@ -172,44 +216,56 @@ async function main(): Promise<void> {
   ) as ScenarioFile;
   const only = argument('--scenarios')?.split(',');
   const scenarios = only ? file.scenarios.filter((s) => only.includes(s.id)) : file.scenarios;
+  const targets = targetList();
   const maxCalls = Number(argument('--max-calls') ?? 3);
   const maxTokens = Number(argument('--max-tokens') ?? 60_000);
 
   console.log(
-    `${String(scenarios.length)} scenarios on ${provider.name}/${provider.model}: up to ${String(scenarios.length * maxCalls)} model calls and ${String(scenarios.length * maxTokens)} tokens.`,
+    `${String(scenarios.length)} scenarios × ${targets.join('+')} on ${provider.name}/${provider.model}: up to ${String(scenarios.length * targets.length * maxCalls)} model calls and ${String(scenarios.length * targets.length * maxTokens)} tokens.`,
   );
   if (!process.argv.includes('--yes')) {
     console.log('This spends provider credits. Re-run with --yes to start.');
     return;
   }
 
-  const runtime = await buildRuntime();
+  const [runtime, runtimeV2] = await Promise.all([buildRuntime(), buildRuntimeV2()]);
   const results: ScenarioResult[] = [];
-  for (const scenario of scenarios) {
-    const outcome = await runScenario(
-      provider,
-      runtime,
-      file.profile,
-      scenario,
-      maxCalls,
-      maxTokens,
-    );
-    results.push(outcome);
-    console.log(
-      `${scenario.id.padEnd(20)} ${outcome.status.padEnd(9)} calls=${String(outcome.modelCalls)} tokens=${String(outcome.inputTokens + outcome.outputTokens)} ${outcome.steps.map((s) => s.build ?? s.outcome).join(' > ')}`,
-    );
+  for (const target of targets) {
+    for (const scenario of scenarios) {
+      const outcome = await runScenario(
+        provider,
+        runtime,
+        runtimeV2,
+        file.profile,
+        file.content,
+        scenario,
+        target,
+        maxCalls,
+        maxTokens,
+      );
+      results.push(outcome);
+      console.log(
+        `${target.padEnd(8)} ${scenario.id.padEnd(20)} ${outcome.status.padEnd(9)} calls=${String(outcome.modelCalls)} tokens=${String(outcome.inputTokens + outcome.outputTokens)} ${outcome.steps.map((s) => s.build ?? s.outcome).join(' > ')}`,
+      );
+    }
   }
 
   const report = {
     benchmarkVersion: file.version,
-    promptVersion: PROMPT_VERSION,
-    policyVersion: VERSIONS.policy,
+    promptVersions: {
+      document: DOCUMENT_PROMPT_VERSION,
+      code: PROMPT_VERSION,
+    },
+    policyVersions: { document: VERSIONS.policyV2, code: VERSIONS.policy },
     provider: provider.name,
     model: provider.model,
     maxCalls,
     maxTokens,
     startedAt: new Date().toISOString(),
     summary: summarize(results),
+    byTarget: Object.fromEntries(
+      targets.map((target) => [target, summarize(results.filter((r) => r.target === target))]),
+    ),
     results,
   };
   const outDir = resolve(root, argument('--out') ?? '.local/benchmarks');

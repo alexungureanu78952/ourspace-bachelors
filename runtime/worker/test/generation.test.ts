@@ -2,18 +2,20 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CAPABILITIES } from '../../contracts/src/policy.js';
 import { dataFixture } from '../../profile-v1/fixture.js';
-import { buildRuntime } from '../../profile-v1/runtime.js';
+import { buildRuntime, buildRuntimeV2 } from '../../profile-v1/runtime.js';
 import { runAttempt } from '../src/attempt.js';
 import { generateStep } from '../src/generation/generate.js';
 import { OUTPUT_SCHEMA, systemPrompt, userPrompt } from '../src/generation/prompt.js';
 import { AnthropicProvider } from '../src/llm/anthropic.js';
-import { providerFromEnvironment } from '../src/llm/config.js';
+import { generationTarget, providerFromEnvironment } from '../src/llm/config.js';
 import { OpenAiCompatibleProvider } from '../src/llm/openai-compatible.js';
 import { ProviderError } from '../src/llm/provider.js';
 import { ScriptedProvider } from '../src/llm/scripted.js';
 import type { GenerationClaim } from '../src/protocol.js';
 
 const runtime = await buildRuntime();
+const runtimeV2 = await buildRuntimeV2();
+const noContent = { sections: [], lists: [], facts: [] };
 
 const claim = (overrides: Partial<GenerationClaim> = {}): GenerationClaim => ({
   runId: '00000000-0000-0000-0000-0000000000aa',
@@ -23,6 +25,7 @@ const claim = (overrides: Partial<GenerationClaim> = {}): GenerationClaim => ({
   leaseExpiresAt: new Date().toISOString(),
   prompt: 'A calm, green, nature-inspired profile',
   previousSource: null,
+  content: [],
   feedback: [],
   remainingTokens: 60_000,
   ...overrides,
@@ -64,13 +67,92 @@ void test('a policy-conforming reply in the prompted shape passes the real valid
 
 void test('a usable reply becomes a candidate carrying both files and usage', async () => {
   const provider = new ScriptedProvider([{ json: VALID }]);
-  const report = await generateStep(provider, claim(), new AbortController().signal);
+  const report = await generateStep(provider, claim(), new AbortController().signal, 'code');
   assert.equal(report.outcome, 'candidate');
   assert.equal(report.fencingToken, 3);
   assert.deepEqual(report.files, { 'Profile.tsx': VALID.layout, 'styles.css': VALID.styles });
   assert.equal(report.inputTokens, 1000);
   assert.equal(report.promptVersion, 'profile-prompt-v2');
   assert.equal(provider.requests[0]?.output, OUTPUT_SCHEMA);
+});
+
+const DOCUMENT = {
+  schemaVersion: 'profile-document-v1',
+  theme: {
+    palette: {
+      background: '#101322',
+      surface: '#1c2138',
+      text: '#f2f4ff',
+      mutedText: '#b6bdd6',
+      accent: '#5ad1a5',
+      accentText: '#062216',
+      border: '#38405e',
+    },
+    background: { kind: 'solid' },
+    typography: {
+      headingFont: 'serif-modern',
+      bodyFont: 'system-sans',
+      scale: 'normal',
+      headingWeight: 700,
+      headingCase: 'normal',
+      letterSpacing: 'normal',
+    },
+    shape: { radius: 12, borderWidth: 1, borderStyle: 'solid' },
+    spacing: 'normal',
+    shadow: 'soft',
+    hover: 'lift',
+  },
+  layout: {
+    kind: 'single',
+    regions: {
+      main: [
+        { type: 'header', id: 'header', showTagline: true, showMood: false, avatar: 'none' },
+        { type: 'about', id: 'about', heading: 'Hello' },
+        { type: 'list', id: 'music', contentId: 'music', presentation: 'chips' },
+      ],
+    },
+    socialSlots: [],
+  },
+};
+
+void test('the document target turns a valid document into profile.json', async () => {
+  const provider = new ScriptedProvider([{ json: DOCUMENT }]);
+  const report = await generateStep(
+    provider,
+    claim({ content: [{ type: 'list', id: 'music' }] }),
+    new AbortController().signal,
+    'document',
+  );
+  assert.equal(report.outcome, 'candidate', JSON.stringify(report.diagnostics));
+  assert.equal(report.authoring, 'document');
+  assert.deepEqual(Object.keys(report.files ?? {}), ['profile.json']);
+  assert.equal(report.promptVersion, 'profile-prompt-v3');
+  assert.match(provider.requests[0]?.user ?? '', /CONTENT CATALOG/);
+  assert.match(provider.requests[0]?.user ?? '', /"id":"music"/);
+});
+
+void test('a document may only reference ids from the content catalog', async () => {
+  const report = await generateStep(
+    new ScriptedProvider([{ json: DOCUMENT }]),
+    claim({ content: [] }),
+    new AbortController().signal,
+    'document',
+  );
+  assert.equal(report.outcome, 'invalid_output');
+  assert.equal(report.diagnostics[0]?.code, 'DOCUMENT_CONTENT_MISSING');
+  assert.equal(report.files, undefined);
+});
+
+void test('an invalid document shape is invalid output with a pointer', async () => {
+  const report = await generateStep(
+    new ScriptedProvider([{ json: { ...DOCUMENT, layout: { kind: 'grid' } } }]),
+    claim(),
+    new AbortController().signal,
+    'document',
+  );
+  assert.equal(report.outcome, 'invalid_output');
+  assert.equal(report.diagnostics[0]?.code, 'DOCUMENT_INVALID');
+  assert.match(report.diagnostics[0]?.path ?? '', /^\/layout/);
 });
 
 void test('unusable replies are invalid output with actionable feedback, never candidates', async () => {
@@ -85,6 +167,7 @@ void test('unusable replies are invalid output with actionable feedback, never c
       new ScriptedProvider([reply]),
       claim(),
       new AbortController().signal,
+      'code',
     );
     assert.equal(report.outcome, 'invalid_output');
     assert.equal(report.diagnostics[0]?.code, code);
@@ -97,6 +180,7 @@ void test('provider failures keep their transient classification', async () => {
     new ScriptedProvider([{ error: new ProviderError('PROVIDER_RATE_LIMIT', 'slow down', true) }]),
     claim(),
     new AbortController().signal,
+    'code',
   );
   assert.equal(transient.outcome, 'provider_error');
   assert.equal(transient.transient, true);
@@ -104,6 +188,7 @@ void test('provider failures keep their transient classification', async () => {
     new ScriptedProvider([{ error: new ProviderError('PROVIDER_AUTH', 'bad key', false) }]),
     claim(),
     new AbortController().signal,
+    'code',
   );
   assert.equal(permanent.transient, false);
   assert.equal(permanent.diagnostics[0]?.code, 'PROVIDER_AUTH');
@@ -116,6 +201,7 @@ void test('repairs show the previous files and every validator finding', async (
     claim({
       kind: 'repair',
       previousSource: {
+        manifest: { authoring: 'code' },
         files: {
           'Profile.tsx': '<main onClick={go()} />',
           'styles.css': 'a:hover { color: red; }',
@@ -137,6 +223,7 @@ void test('repairs show the previous files and every validator finding', async (
       ],
     }),
     new AbortController().signal,
+    'code',
   );
   const sent = provider.requests[0]?.user ?? '';
   assert.match(sent, /onClick=\{go\(\)\}/);
@@ -359,6 +446,18 @@ void test('configuration selects a provider or disables generation', () => {
   });
   assert.equal(local?.name, 'openai-compatible');
   assert.equal(local?.model, 'llama3.2');
+
+  const go = providerFromEnvironment({
+    LLM_PROVIDER: 'openai-compatible',
+    LLM_MODEL: 'deepseek-v4.1-flash',
+    LLM_BASE_URL: 'https://opencode.ai/inference/go/openai/v1',
+    LLM_STRUCTURED_OUTPUT: 'json_object',
+  });
+  assert.equal(go?.name, 'openai-compatible');
+  assert.equal(go?.model, 'deepseek-v4.1-flash');
+  assert.equal(generationTarget({}), 'document');
+  assert.equal(generationTarget({ GENERATION_TARGET: 'code' }), 'code');
+  assert.throws(() => generationTarget({ GENERATION_TARGET: 'grid' }), /GENERATION_TARGET/);
   assert.throws(() => providerFromEnvironment({ LLM_PROVIDER: 'gemini' }), /Unknown LLM_PROVIDER/);
 });
 
@@ -373,8 +472,11 @@ void test('benchmark loop repairs from real validator findings and records every
   const result = await runScenario(
     provider,
     runtime,
+    runtimeV2,
     { displayName: 'Alex', bio: 'Hi' },
+    noContent,
     { id: 'repair', prompt: 'anything' },
+    'code',
     3,
     60_000,
   );
@@ -393,8 +495,11 @@ void test('benchmark loop repairs from real validator findings and records every
   const exhausted = await runScenario(
     new ScriptedProvider([{ json: hover }]),
     runtime,
+    runtimeV2,
     { displayName: 'Alex', bio: '' },
+    noContent,
     { id: 'stuck', prompt: 'anything' },
+    'code',
     2,
     60_000,
   );
@@ -415,8 +520,11 @@ void test('profile data never reaches the model provider', async () => {
   const result = await runScenario(
     provider,
     runtime,
+    runtimeV2,
     secret,
+    noContent,
     { id: 'privacy', prompt: 'A dark page' },
+    'code',
     3,
     60_000,
   );

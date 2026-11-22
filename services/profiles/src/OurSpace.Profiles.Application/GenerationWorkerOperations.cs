@@ -8,9 +8,12 @@ namespace OurSpace.Profiles.Application;
 /// (display name, bio, sections) is deliberately absent: layouts bind it at render time, so it never needs to reach
 /// the generator or the model provider (data minimization, ADR-015).
 /// </summary>
+public sealed record GenerationContentItem(string Type, string Id);
+
 public sealed record GenerationClaim(
     Guid RunId, int StepNumber, string Kind, long FencingToken, DateTimeOffset LeaseExpiresAt, string Prompt,
-    SourceBundleDto? PreviousSource, IReadOnlyList<BuildDiagnostic> Feedback, int RemainingTokens);
+    SourceBundleDto? PreviousSource, IReadOnlyList<GenerationContentItem> Content,
+    IReadOnlyList<BuildDiagnostic> Feedback, int RemainingTokens);
 
 public sealed record GenerationLease(DateTimeOffset LeaseExpiresAt, bool CancellationRequested);
 
@@ -23,7 +26,8 @@ public enum GenerationReportOutcome
 
 public sealed record GenerationReport(
     long FencingToken, GenerationReportOutcome Outcome, bool Transient, string Provider, string Model, string PromptVersion,
-    int InputTokens, int OutputTokens, int LatencyMs, IReadOnlyList<BuildDiagnostic> Diagnostics, string? ProfileTsx, string? StylesCss);
+    int InputTokens, int OutputTokens, int LatencyMs, IReadOnlyList<BuildDiagnostic> Diagnostics,
+    string? Authoring, string? ProfileJson, string? ProfileTsx, string? StylesCss);
 
 /// <summary>Internal model-call protocol for generation workers. Callers are authorized as workers at the transport boundary.</summary>
 public sealed class GenerationWorkerOperations(
@@ -50,8 +54,17 @@ public sealed class GenerationWorkerOperations(
             previous = RevisionOperations.ToSourceDto(revision);
         }
 
+        // Only opaque ids and collection types cross this boundary; the text stays in Profiles (ADR-015).
+        var profile = await profiles.FindAsync(run.ProfileId, cancellationToken)
+            ?? throw new InvalidOperationException("A generation run's profile is missing.");
+        var content = profile.GetContent();
+        var catalog = content.Sections.Select(item => new GenerationContentItem("section", item.Id))
+            .Concat(content.Lists.Select(item => new GenerationContentItem("list", item.Id)))
+            .Concat(content.Facts.Select(item => new GenerationContentItem("facts", item.Id)))
+            .ToList();
+
         return new GenerationClaim(run.Id, step.Number, step.Kind, run.FencingToken, run.LeaseExpiresAt!.Value, run.Prompt,
-            previous, JsonSerializer.Deserialize<List<BuildDiagnostic>>(run.Feedback, BuildOperations.Json) ?? [],
+            previous, catalog, JsonSerializer.Deserialize<List<BuildDiagnostic>>(run.Feedback, BuildOperations.Json) ?? [],
             Math.Max(0, run.MaxTokens - run.TokensUsed));
     }
 
@@ -74,9 +87,16 @@ public sealed class GenerationWorkerOperations(
             throw new InvalidWorkerResultException("Provider, model, prompt version and usage figures are required and bounded.");
         }
 
-        if ((report.Outcome == GenerationReportOutcome.Candidate) != (report.ProfileTsx is not null && report.StylesCss is not null))
+        var document = report.Authoring == SourceBundleV2.AuthoringDocument;
+        var hasCandidateFiles = document
+            ? report.ProfileJson is not null && report.ProfileTsx is null && report.StylesCss is null
+            : report.Authoring is null or SourceBundleV2.AuthoringCode &&
+                report.ProfileTsx is not null && report.StylesCss is not null && report.ProfileJson is null;
+        if ((report.Outcome == GenerationReportOutcome.Candidate) != hasCandidateFiles)
         {
-            throw new InvalidWorkerResultException("Exactly candidate reports carry Profile.tsx and styles.css.");
+            throw new InvalidWorkerResultException(document
+                ? "Exactly candidate document reports carry profile.json."
+                : "Exactly candidate code reports carry Profile.tsx and styles.css.");
         }
 
         var run = await generations.FindRunAsync(runId, cancellationToken) ?? throw new StaleLeaseException("Unknown run.");
@@ -108,11 +128,13 @@ public sealed class GenerationWorkerOperations(
 
     private async Task RecordCandidateAsync(GenerationRun run, GenerationReport report, GenerationStepReport step, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        SourceBundle source;
+        object source;
         try
         {
-            source = SourceBundle.Create(SourceBundle.SchemaVersionV1, SourceBundle.RuntimeVersionV1, SourceBundle.PolicyVersionV1,
-                SourceBundle.EntryPointV1, report.ProfileTsx!, report.StylesCss!);
+            source = report.Authoring == SourceBundleV2.AuthoringDocument
+                ? SourceBundleV2.CreateDocument(report.ProfileJson!)
+                : SourceBundle.Create(SourceBundle.SchemaVersionV1, SourceBundle.RuntimeVersionV1, SourceBundle.PolicyVersionV1,
+                    SourceBundle.EntryPointV1, report.ProfileTsx!, report.StylesCss!);
         }
         catch (RevisionRejectedException rejected)
         {
@@ -131,7 +153,12 @@ public sealed class GenerationWorkerOperations(
         var parentId = run.CurrentRevisionId ?? run.BaseRevisionId;
         var parent = parentId is { } id ? await revisions.FindAsync(run.ProfileId, id, cancellationToken) : null;
         var origin = run.CurrentRevisionId is not null ? RevisionOrigin.Repair : RevisionOrigin.Ai;
-        var revision = ProfileRevision.Create(Guid.NewGuid(), profile, parent, origin, run.OwnerId, now, source);
+        var revision = source switch
+        {
+            SourceBundleV2 v2 => ProfileRevision.Create(Guid.NewGuid(), profile, parent, origin, run.OwnerId, now, v2),
+            SourceBundle v1 => ProfileRevision.Create(Guid.NewGuid(), profile, parent, origin, run.OwnerId, now, v1),
+            _ => throw new InvalidOperationException("Unsupported generation source."),
+        };
         var build = BuildJob.Schedule(Guid.NewGuid(), revision, run.OwnerId, BuildOperations.DataSnapshot(profile, revision.SchemaVersion), now);
         run.RecordCandidate(report.FencingToken, step, revision, build, now);
         await SaveOrStaleAsync(run, revision, build, cancellationToken);

@@ -9,7 +9,8 @@ public sealed record StartGenerationRequest(string? Prompt, Guid? BaseRevisionId
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record GenerationReportRequest(
     long? FencingToken, string? Outcome, bool Transient, string? Provider, string? Model, string? PromptVersion,
-    int InputTokens, int OutputTokens, int LatencyMs, List<BuildDiagnostic>? Diagnostics, SourceFilesRequest? Files);
+    int InputTokens, int OutputTokens, int LatencyMs, List<BuildDiagnostic>? Diagnostics,
+    string? Authoring, SourceFilesRequest? Files);
 
 internal static class GenerationEndpoints
 {
@@ -66,7 +67,7 @@ internal static class GenerationEndpoints
             var run = await operations.ReportAsync(runId, new GenerationReport(fencing, outcome.Value, request.Transient,
                 request.Provider ?? string.Empty, request.Model ?? string.Empty, request.PromptVersion ?? string.Empty,
                 request.InputTokens, request.OutputTokens, request.LatencyMs, request.Diagnostics ?? [],
-                request.Files?.ProfileTsx, request.Files?.StylesCss), cancellationToken);
+                request.Authoring, request.Files?.ProfileJson, request.Files?.ProfileTsx, request.Files?.StylesCss), cancellationToken);
             return Results.Ok(run);
         });
     }

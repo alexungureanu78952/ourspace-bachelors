@@ -5,6 +5,15 @@ export const VERSIONS = Object.freeze({
   runtime: 'profile-runtime-v1',
   policy: 'profile-policy-v1',
   artifact: 'profile-artifact-v1',
+  sourceV2: 'profile-source-v2',
+  treeV2: 'profile-tree-v2',
+  dataV2: 'profile-data-v2',
+  runtimeV2: 'profile-runtime-v2',
+  policyV2: 'profile-policy-v2',
+  artifactV2: 'profile-artifact-v2',
+  document: 'profile-document-v1',
+  compiler: 'profile-compiler-v1',
+  promptV3: 'profile-prompt-v3',
 });
 export const LIMITS = Object.freeze({
   bundleBytes: 65536,
@@ -18,6 +27,26 @@ export const LIMITS = Object.freeze({
   sections: 20,
   selectorChars: 256,
   valueChars: 256,
+  // profile-data-v2 limits (PROFILE_DOCUMENT_SPEC.md section 4).
+  displayName: 200,
+  tagline: 120,
+  mood: 80,
+  bio: 2000,
+  sectionHeading: 120,
+  sectionBody: 4000,
+  lists: 10,
+  listTitle: 80,
+  listItems: 30,
+  listItem: 200,
+  facts: 5,
+  factTitle: 80,
+  factItems: 20,
+  factLabel: 60,
+  factValue: 200,
+  // profile-document-v1 limits (section 5).
+  components: 40,
+  componentIdChars: 40,
+  decorativeHeading: 80,
 });
 export const TAGS = [
   'main',
@@ -57,6 +86,38 @@ export const CSS_FUNCTIONS = [
   'clamp',
   'repeat',
 ] as const;
+export const DATA_FIELDS_V2 = ['displayName', 'tagline', 'mood', 'bio'] as const;
+export const CSS_PROPERTIES_V2 = [
+  ...CSS_PROPERTIES,
+  'text-transform',
+  'list-style-type',
+  'overflow',
+  'overflow-wrap',
+  'aspect-ratio',
+  'object-fit',
+  'grid-column',
+] as const;
+export const CSS_FUNCTIONS_V2 = [
+  ...CSS_FUNCTIONS,
+  'linear-gradient',
+  'radial-gradient',
+  'minmax',
+] as const;
+export const CSS_PSEUDO_CLASSES = ['hover', 'focus', 'focus-visible'] as const;
+export const LIMITS_V1 = Object.freeze({
+  bundleBytes: LIMITS.bundleBytes,
+  sourceBytes: LIMITS.sourceBytes,
+  cssBytes: LIMITS.cssBytes,
+  nodes: LIMITS.nodes,
+  depth: LIMITS.depth,
+  cssRules: LIMITS.cssRules,
+  cssDeclarations: LIMITS.cssDeclarations,
+  textBytes: LIMITS.textBytes,
+  sections: LIMITS.sections,
+  selectorChars: LIMITS.selectorChars,
+  valueChars: LIMITS.valueChars,
+});
+export const LIMITS_V2 = Object.freeze({ ...LIMITS_V1 });
 export const CAPABILITIES = Object.freeze({
   tags: TAGS,
   attributes: ATTRIBUTES,
@@ -64,5 +125,15 @@ export const CAPABILITIES = Object.freeze({
   sectionsBinding: true,
   cssProperties: CSS_PROPERTIES,
   cssFunctions: CSS_FUNCTIONS,
-  limits: LIMITS,
+  limits: LIMITS_V1,
+});
+export const CAPABILITIES_V2 = Object.freeze({
+  tags: TAGS,
+  attributes: ATTRIBUTES,
+  dataFields: DATA_FIELDS_V2,
+  contentBindings: ['section', 'list', 'facts', 'links', 'avatar'] as const,
+  cssProperties: CSS_PROPERTIES_V2,
+  cssFunctions: CSS_FUNCTIONS_V2,
+  cssPseudoClasses: CSS_PSEUDO_CLASSES,
+  limits: LIMITS_V2,
 });

@@ -1,0 +1,424 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ContractError } from '../../contracts/src/diagnostics.js';
+import { VERSIONS } from '../../contracts/src/policy.js';
+import type { ProfileDataV2 } from '../../contracts/src/schemas.js';
+import { upgradeDataV1, validateDataV2 } from '../../validation/src/contracts.js';
+import { validateCssV2 } from '../../validation/src/css.js';
+import { renderProfile } from '../../renderer/src/render.js';
+import {
+  assembleArtifact,
+  assembleDocumentArtifact,
+  canonicalJson,
+  sha256,
+} from '../../artifacts/src/assemble.js';
+import { dataFixture, sourceFixture } from '../../profile-v1/fixture.js';
+import { compileDocument } from '../src/compile.js';
+import { FONT_IDS, LAYOUT_KINDS } from '../src/catalog.js';
+import { validateDocument } from '../src/validate.js';
+import type { ProfileComponent, ProfileDocument } from '../src/schema.js';
+
+const data: ProfileDataV2 = {
+  schemaVersion: VERSIONS.dataV2,
+  displayName: 'Alex & friends',
+  tagline: 'A quiet corner',
+  mood: 'Curious',
+  bio: 'My corner of OurSpace. Text is always escaped.',
+  sections: [
+    { id: 'about', heading: 'About me', body: 'A flexible profile.' },
+    { id: 'now', heading: 'Now', body: 'Building a profile document.' },
+  ],
+  lists: [
+    { id: 'music', title: 'Music', items: ['Ambient', 'Jazz'] },
+    { id: 'films', title: 'Films', items: ['Arrival'] },
+  ],
+  facts: [
+    {
+      id: 'basics',
+      title: 'Basics',
+      items: [
+        { label: 'Location', value: 'Bucharest' },
+        { label: 'Languages', value: 'Romanian, English' },
+      ],
+    },
+  ],
+};
+
+const header: ProfileComponent = {
+  type: 'header',
+  id: 'header',
+  showTagline: true,
+  showMood: true,
+  avatar: 'none',
+};
+
+const document: ProfileDocument = {
+  schemaVersion: VERSIONS.document,
+  theme: {
+    palette: {
+      background: '#101322',
+      surface: '#1c2138',
+      text: '#f2f4ff',
+      mutedText: '#b6bdd6',
+      accent: '#5ad1a5',
+      accentText: '#062216',
+      border: '#38405e',
+    },
+    background: {
+      kind: 'linear',
+      angle: 135,
+      stops: [
+        { color: '#101322', at: 0 },
+        { color: '#1a2740', at: 100 },
+      ],
+    },
+    typography: {
+      headingFont: 'serif-modern',
+      bodyFont: 'system-sans',
+      scale: 'normal',
+      headingWeight: 700,
+      headingCase: 'normal',
+      letterSpacing: 'normal',
+    },
+    shape: { radius: 12, borderWidth: 1, borderStyle: 'solid' },
+    spacing: 'normal',
+    shadow: 'soft',
+    hover: 'lift',
+  },
+  layout: {
+    kind: 'two-column',
+    regions: {
+      main: [
+        header,
+        { type: 'about', id: 'about', heading: 'Hello', style: { surface: 'card' } },
+        { type: 'section', id: 'now', contentId: 'now', variant: 'quote' },
+        { type: 'list', id: 'music', contentId: 'music', presentation: 'chips' },
+        { type: 'facts', id: 'facts', contentId: 'basics', presentation: 'grid' },
+        { type: 'divider', id: 'divider', divider: 'dots' },
+      ],
+      aside: [
+        { type: 'sections', id: 'all-sections', variant: 'plain', columns: '1' },
+        { type: 'list', id: 'films', contentId: 'films', presentation: 'numbered' },
+      ],
+    },
+    socialSlots: [
+      { slot: 'top-friends', placement: 'after' },
+      { slot: 'guestbook', placement: 'aside' },
+    ],
+  },
+};
+
+const documentFor = (...components: ProfileComponent[]): ProfileDocument => ({
+  ...document,
+  layout: { ...document.layout, kind: 'single', regions: { main: components }, socialSlots: [] },
+});
+
+void test('the document compiler is deterministic and produces a validated tree and stylesheet', () => {
+  const first = compileDocument(document);
+  const second = compileDocument(document);
+  assert.deepEqual(first, second);
+  assert.equal(first.tree.schemaVersion, VERSIONS.treeV2);
+  assert.equal(validateCssV2(first.css), first.css);
+  assert.match(first.css, /linear-gradient\(135deg/);
+  assert.match(first.css, /\.os-profile/);
+  const validation = validateDocument(document, data);
+  assert.equal(validation.ok, true);
+  if (!validation.ok) return;
+  assert.deepEqual(validation.diagnostics, []);
+});
+
+void test('every catalog component validates, compiles and renders content as text', () => {
+  const components: ProfileComponent[] = [
+    header,
+    { type: 'about', id: 'about' },
+    { type: 'section', id: 'now', contentId: 'now', variant: 'plain' },
+    { type: 'sections', id: 'sections', variant: 'highlight', columns: 'auto' },
+    { type: 'list', id: 'music', contentId: 'music', presentation: 'bullets' },
+    { type: 'facts', id: 'facts', contentId: 'basics', presentation: 'rows' },
+    { type: 'divider', id: 'line', divider: 'line' },
+    { type: 'divider', id: 'space', divider: 'space' },
+  ];
+  for (const component of components) {
+    const validation = validateDocument(documentFor(component), data);
+    assert.equal(validation.ok, true, component.type);
+    if (!validation.ok) continue;
+    const html = renderToStaticMarkup(renderProfile(validation.tree, data));
+    assert.ok(html.startsWith('<main'), component.type);
+    assert.ok(!html.includes('<script'), component.type);
+    if (component.type === 'header') {
+      assert.match(html, /Alex &amp; friends/);
+      assert.match(html, /A quiet corner/);
+      assert.match(html, /Mood: /);
+    }
+  }
+});
+
+void test('the sections component renders only items no section component placed', () => {
+  const validation = validateDocument(
+    documentFor(
+      header,
+      { type: 'section', id: 'about', contentId: 'about', variant: 'plain' },
+      { type: 'sections', id: 'rest', variant: 'plain', columns: '1' },
+    ),
+    data,
+  );
+  assert.equal(validation.ok, true);
+  if (!validation.ok) return;
+  const html = renderToStaticMarkup(renderProfile(validation.tree, data));
+  assert.equal((html.match(/About me/g) ?? []).length, 1);
+  assert.equal((html.match(/Now/g) ?? []).length, 1);
+});
+
+void test('a document without a header gets exactly one fallback h1', () => {
+  const validation = validateDocument(
+    documentFor({ type: 'about', id: 'about', heading: 'Hello' }),
+    data,
+  );
+  assert.equal(validation.ok, true);
+  if (!validation.ok) return;
+  const html = renderToStaticMarkup(renderProfile(validation.tree, data));
+  assert.equal((html.match(/<h1/g) ?? []).length, 1);
+  assert.match(html, /Alex &amp; friends/);
+});
+
+void test('dangling content references are document diagnostics with JSON pointers', () => {
+  const validation = validateDocument(
+    documentFor({ type: 'list', id: 'missing', contentId: 'nope', presentation: 'chips' }),
+    data,
+  );
+  assert.equal(validation.ok, false);
+  if (validation.ok) return;
+  const finding = validation.diagnostics.find((item) => item.code === 'DOCUMENT_CONTENT_MISSING');
+  assert.ok(finding);
+  assert.equal(finding.path, '/layout/regions/main/0/contentId');
+});
+
+void test('unknown fields, duplicate ids, multiple headers and single-layout asides are rejected', () => {
+  const variants: unknown[] = [
+    { ...document, extra: true },
+    { ...document, layout: { ...document.layout, regions: { main: [header, header] } } },
+    {
+      ...documentFor(header, { ...header, id: 'header' }),
+      layout: {
+        kind: 'single',
+        regions: { main: [header, { ...header, id: 'other' }] },
+        socialSlots: [],
+      },
+    },
+    {
+      ...document,
+      layout: {
+        ...document.layout,
+        kind: 'single',
+        regions: { main: [header], aside: [{ type: 'about', id: 'a' }] },
+      },
+    },
+    documentFor(header, {
+      type: 'header',
+      id: 'second',
+      showTagline: false,
+      showMood: false,
+      avatar: 'none',
+    }),
+    documentFor({
+      type: 'header',
+      id: 'picture',
+      showTagline: false,
+      showMood: false,
+      avatar: 'circle',
+    }),
+  ];
+  for (const variant of variants) assert.equal(validateDocument(variant, data).ok, false);
+});
+
+void test('more than forty components is a size diagnostic', () => {
+  const divider = (index: number): ProfileComponent => ({
+    type: 'divider',
+    id: 'divider-' + String(index),
+    divider: 'line',
+  });
+  const validation = validateDocument({
+    ...document,
+    layout: {
+      kind: 'two-column',
+      regions: {
+        main: Array.from({ length: 20 }, (_, index) => divider(index)),
+        aside: Array.from({ length: 21 }, (_, index) => divider(index + 20)),
+      },
+      socialSlots: [],
+    },
+  });
+  assert.equal(validation.ok, false);
+  if (validation.ok) return;
+  assert.ok(validation.diagnostics.some((item) => item.code === 'DOCUMENT_TOO_MANY_COMPONENTS'));
+});
+
+void test('low contrast is a warning, never a build failure', () => {
+  const lowContrast: ProfileDocument = {
+    ...document,
+    theme: {
+      ...document.theme,
+      palette: { ...document.theme.palette, text: '#222222', surface: '#333333' },
+    },
+  };
+  const validation = validateDocument(lowContrast, data);
+  assert.equal(validation.ok, true);
+  if (!validation.ok) return;
+  assert.ok(
+    validation.diagnostics.some(
+      (item) => item.code === 'CONTRAST_LOW' && item.severity === 'warning',
+    ),
+  );
+});
+
+void test('every font id and layout kind compiles', () => {
+  for (const font of FONT_IDS)
+    for (const kind of LAYOUT_KINDS) {
+      const variant: ProfileDocument = {
+        ...document,
+        theme: {
+          ...document.theme,
+          typography: { ...document.theme.typography, headingFont: font, bodyFont: font },
+        },
+        layout: {
+          ...document.layout,
+          kind,
+          regions: {
+            main: [header],
+            ...(kind === 'single' ? {} : { aside: [{ type: 'about', id: 'about' }] }),
+          },
+          socialSlots: [],
+        },
+      };
+      assert.equal(validateDocument(variant, data).ok, true, font + ' ' + kind);
+    }
+});
+
+void test('policy v2 accepts the new functions and exact pseudo-classes', () => {
+  for (const css of [
+    '.x:hover, .y:focus, .z:focus-visible { background: linear-gradient(135deg, #aabbcc 0%, #112233 100%); }',
+    '.x { background: radial-gradient(circle at 50% 0%, rgba(10, 20, 30, 0.5) 0%, #112233 100%); }',
+    '.x { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }',
+    '.x { text-transform: uppercase; list-style-type: none; overflow-wrap: anywhere; aspect-ratio: 1; object-fit: cover; grid-column: 2; }',
+  ])
+    assert.equal(validateCssV2(css), css);
+});
+
+void test('policy v2 rejects pseudo-elements, other pseudo-classes and unsafe selectors', () => {
+  for (const css of [
+    '.x::before { color: #ffffff; }',
+    '.x:visited { color: #ffffff; }',
+    '.x:not(.y) { color: #ffffff; }',
+    '.x:has(.y) { color: #ffffff; }',
+    '.x > .y { color: #ffffff; }',
+    '.x * { color: #ffffff; }',
+    '.x[href] { color: #ffffff; }',
+    '.x:focus:hover { color: #ffffff; }',
+    '.x:hover.y { color: #ffffff; }',
+    '@media (min-width: 1px) { .x { color: #ffffff; } }',
+    '.x { background: url(/steal); }',
+    '.x { background: linear-gradient(red, blue); }',
+    '.x { color: var(--secret); }',
+    '.x { color: #ffffff !important; }',
+    '.x { --custom: #ffffff; }',
+    '.x { transition: color 1s; }',
+    '.x { animation: spin 1s; }',
+    String.raw`.x { background: u\72l(/steal); }`,
+  ])
+    assert.throws(() => validateCssV2(css), ContractError, css);
+});
+
+void test('legacy v1 data upgrades to v2 without losing its text', () => {
+  const upgraded = upgradeDataV1(dataFixture);
+  assert.equal(upgraded.schemaVersion, VERSIONS.dataV2);
+  assert.equal(upgraded.displayName, dataFixture.displayName);
+  assert.equal(upgraded.bio, dataFixture.bio);
+  assert.deepEqual(
+    upgraded.sections.map((section) => [section.heading, section.body]),
+    dataFixture.sections.map((section) => [section.heading, section.body]),
+  );
+  assert.deepEqual(upgraded.lists, []);
+  assert.deepEqual(upgraded.facts, []);
+  assert.equal(validateDataV2(upgraded).displayName, dataFixture.displayName);
+});
+
+const runtimeV1 = {
+  runtimeVersion: VERSIONS.runtime,
+  policyVersion: VERSIONS.policy,
+  treeSchemaVersion: VERSIONS.tree,
+  code: 'console.log("trusted-runtime")',
+  sha256: sha256('console.log("trusted-runtime")'),
+};
+const runtimeV2 = {
+  runtimeVersion: VERSIONS.runtimeV2,
+  policyVersion: VERSIONS.policyV2,
+  treeSchemaVersion: VERSIONS.treeV2,
+  code: 'console.log("trusted-runtime")',
+  sha256: sha256('console.log("trusted-runtime")'),
+};
+const documentSource = {
+  manifest: {
+    schemaVersion: VERSIONS.sourceV2,
+    runtimeVersion: VERSIONS.runtimeV2,
+    policyVersion: VERSIONS.policyV2,
+    entryPoint: 'profile.json',
+    authoring: 'document',
+  },
+  files: { 'profile.json': JSON.stringify(document) },
+};
+
+void test('artifact v2 binds the document, content, compiler and policy versions', () => {
+  const artifact = assembleDocumentArtifact(
+    documentSource,
+    data,
+    runtimeV2,
+    'https://app.example.test',
+  );
+  assert.equal(artifact.metadata.artifactFormatVersion, VERSIONS.artifactV2);
+  assert.equal(artifact.metadata.documentSchemaVersion, VERSIONS.document);
+  assert.equal(artifact.metadata.compilerVersion, VERSIONS.compiler);
+  assert.equal(artifact.metadata.sourceDigest, sha256(canonicalJson(documentSource)));
+  assert.equal(artifact.metadata.htmlDigest, sha256(artifact.html));
+  assert.match(artifact.headers['Content-Security-Policy'] ?? '', /img-src 'none'/);
+  assert.match(artifact.headers['Content-Security-Policy'] ?? '', /sandbox allow-scripts/);
+  assert.ok(artifact.html.includes('Alex &amp; friends') === false);
+  assert.ok(artifact.html.includes('Alex & friends'));
+  const hostile = assembleDocumentArtifact(
+    documentSource,
+    { ...data, displayName: '</script><script>steal()</script>' },
+    runtimeV2,
+    'https://app.example.test',
+  );
+  assert.ok(!hostile.html.includes('<script>steal()'));
+  assert.ok(hostile.html.includes('\\u003c/script>'));
+});
+
+void test('artifact v2 rejects a mismatched document or authoring mode', () => {
+  assert.throws(
+    () => assembleDocumentArtifact(documentSource, data, runtimeV1, 'https://app.example.test'),
+    ContractError,
+  );
+  assert.throws(
+    () =>
+      assembleDocumentArtifact(
+        { ...documentSource, files: { 'profile.json': '{' } },
+        data,
+        runtimeV2,
+        'https://app.example.test',
+      ),
+    ContractError,
+  );
+});
+
+void test('version 1 artifacts keep their v1 contract', () => {
+  const artifact = assembleArtifact(
+    sourceFixture,
+    dataFixture,
+    runtimeV1,
+    'https://app.example.test',
+  );
+  assert.equal(artifact.metadata.artifactFormatVersion, VERSIONS.artifact);
+  assert.equal(artifact.metadata.sourceSchemaVersion, VERSIONS.source);
+  assert.match(artifact.html, /ourspace-section/);
+});

@@ -1,9 +1,22 @@
 import { createHash } from 'node:crypto';
 import { fail } from '../../contracts/src/diagnostics.js';
 import { VERSIONS } from '../../contracts/src/policy.js';
-import { artifactMetadataSchema, runtimeDescriptorSchema } from '../../contracts/src/schemas.js';
-import type { ArtifactMetadata, RuntimeDescriptor } from '../../contracts/src/schemas.js';
-import { parseContract } from '../../validation/src/contracts.js';
+import {
+  artifactMetadataSchema,
+  artifactMetadataV2Schema,
+  runtimeDescriptorSchema,
+  runtimeDescriptorV2Schema,
+  sourceV2Schema,
+} from '../../contracts/src/schemas.js';
+import type {
+  ArtifactMetadata,
+  ArtifactMetadataV2,
+  RuntimeDescriptor,
+  RuntimeDescriptorV2,
+  SourceBundleV2,
+} from '../../contracts/src/schemas.js';
+import { validateDocument } from '../../document/src/validate.js';
+import { parseContract, validateDataV2 } from '../../validation/src/contracts.js';
 import { validateProfile } from '../../validation/src/profile.js';
 export const sha256 = (value: string): string =>
   createHash('sha256').update(value, 'utf8').digest('hex');
@@ -28,7 +41,7 @@ export function canonicalJson(value: unknown): string {
 export interface ProfileArtifact {
   html: string;
   headers: Readonly<Record<string, string>>;
-  metadata: ArtifactMetadata;
+  metadata: ArtifactMetadata | ArtifactMetadataV2;
 }
 export function assembleArtifact(
   source: unknown,
@@ -89,6 +102,101 @@ export function assembleArtifact(
     runtimeVersion: VERSIONS.runtime,
     policyVersion: VERSIONS.policy,
     sourceDigest: sha256(canonicalJson(profile.source)),
+    runtimeDigest: runtime.sha256,
+    htmlDigest: sha256(html),
+    headersDigest: sha256(canonicalJson(headers)),
+  });
+  return { html, headers, metadata };
+}
+
+function trustedOrigin(framingOrigin: string): string {
+  let origin: URL;
+  try {
+    origin = new URL(framingOrigin);
+  } catch {
+    fail('FRAME_ORIGIN', 'Expected an exact trusted framing origin');
+  }
+  if (
+    !['https:', 'http:'].includes(origin.protocol) ||
+    origin.origin !== framingOrigin ||
+    origin.username ||
+    origin.password
+  )
+    fail('FRAME_ORIGIN', 'Expected an exact HTTP(S) origin');
+  return origin.origin;
+}
+
+function validateSourceV2(value: unknown): SourceBundleV2 {
+  const bundle = parseContract(sourceV2Schema, value);
+  const bytes = Buffer.byteLength(JSON.stringify(bundle), 'utf8');
+  if (bytes > 65536) fail('SIZE_LIMIT', 'Source bundle exceeds byte limits');
+  return bundle;
+}
+
+/**
+ * profile-artifact-v2: validates a document bundle (profile.json) and content, compiles the
+ * document with the pure compiler, then assembles the same trusted runtime payload.
+ */
+export function assembleDocumentArtifact(
+  source: unknown,
+  data: unknown,
+  runtimeInput: unknown,
+  framingOrigin: string,
+): ProfileArtifact {
+  const bundle = validateSourceV2(source);
+  if (bundle.manifest.authoring !== 'document')
+    fail('SOURCE_AUTHORING', 'Expected a document bundle', 'source.manifest.authoring');
+  const content = validateDataV2(data);
+  let document: unknown;
+  try {
+    document = JSON.parse(bundle.files['profile.json'] ?? '');
+  } catch {
+    fail('DOCUMENT_SYNTAX', 'profile.json is not valid JSON', 'source.files.profile.json');
+  }
+  const validated = validateDocument(document, content);
+  if (!validated.ok) {
+    const first = validated.diagnostics.find((item) => item.severity === 'error');
+    fail(first?.code ?? 'DOCUMENT_INVALID', first?.message ?? 'Document rejected', first?.path);
+  }
+  const runtime: RuntimeDescriptorV2 = parseContract(runtimeDescriptorV2Schema, runtimeInput);
+  if (sha256(runtime.code) !== runtime.sha256)
+    fail('RUNTIME_INTEGRITY', 'Runtime digest does not match');
+  if (/<\/script/i.test(runtime.code))
+    fail('RUNTIME_ENCODING', 'Runtime contains an unsafe inline-script delimiter');
+  const origin = trustedOrigin(framingOrigin);
+  const payload = canonicalJson({ tree: validated.tree, data: content }).replaceAll('<', '\\u003c');
+  const html =
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OurSpace profile</title><style>' +
+    validated.css +
+    '</style></head><body><div id="root"></div><script id="profile-data" type="application/json">' +
+    payload +
+    '</script><script>' +
+    runtime.code +
+    '</script></body></html>';
+  const headers = {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Content-Security-Policy':
+      "default-src 'none'; script-src 'sha256-" +
+      cspHash(runtime.code) +
+      "'; style-src 'sha256-" +
+      cspHash(validated.css) +
+      "'; connect-src 'none'; img-src 'none'; font-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors " +
+      origin +
+      '; sandbox allow-scripts',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Cache-Control': 'no-store',
+  };
+  const metadata = parseContract(artifactMetadataV2Schema, {
+    artifactFormatVersion: VERSIONS.artifactV2,
+    sourceSchemaVersion: VERSIONS.sourceV2,
+    documentSchemaVersion: VERSIONS.document,
+    compilerVersion: VERSIONS.compiler,
+    treeSchemaVersion: VERSIONS.treeV2,
+    dataSchemaVersion: VERSIONS.dataV2,
+    runtimeVersion: VERSIONS.runtimeV2,
+    policyVersion: VERSIONS.policyV2,
+    sourceDigest: sha256(canonicalJson(bundle)),
     runtimeDigest: runtime.sha256,
     htmlDigest: sha256(html),
     headersDigest: sha256(canonicalJson(headers)),

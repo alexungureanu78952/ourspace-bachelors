@@ -1,6 +1,6 @@
 # Profile document, component catalog and policy v2
 
-Status: proposed specification, 2026-11-22. Decisions were approved by the user on 2026-11-22. Nothing here is implemented yet. Implementation follows the phases in section 11. Each phase records its evidence and updates this document.
+Status: approved specification, 2026-11-22. Decisions were approved by the user on 2026-11-22. Phase 1's runtime core (data v2, document v1, compiler, policy v2, tree/runtime/artifact v2, tests) is implemented; the editor, Profiles content storage and worker wiring are still pending. Implementation follows the phases in section 11. Each phase records its evidence and updates this document.
 
 Related: [runtime-v1 contract](RUNTIME_V1_CONTRACT.md), ADR-007 (capability evolution), ADR-013 to ADR-015, [social platform architecture](SOCIAL_PLATFORM_ARCHITECTURE.md).
 
@@ -87,16 +87,16 @@ Storage: the content lives as a validated JSON document on the profile in Profil
 
 ### 5.1 Component catalog
 
-| Type       | Fields                                                                                  | Binds                                    | Renders as                                                              |
-| ---------- | --------------------------------------------------------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------- |
-| `header`   | `showTagline`, `showMood` (bool); `avatar`: `none` \| `circle` \| `rounded` \| `square` | displayName, tagline, mood, avatar       | `header` with h1, optional p elements and the avatar                    |
-| `about`    | `heading?`                                                                              | bio                                      | `section` with optional h2 and p                                        |
-| `section`  | `contentId`; `variant`: `plain` \| `quote` \| `highlight`                               | one `sections[]` item                    | `section` with h2 and p; the quote variant uses a `blockquote`-styled p |
-| `sections` | `variant` (as above); `columns`: `1` \| `auto`                                          | all `sections[]` not placed individually | repeated `section` elements                                             |
-| `list`     | `contentId`; `presentation`: `bullets` \| `numbered` \| `chips`                         | one `lists[]` item                       | `section` with h2 and `ul`/`ol`                                         |
-| `facts`    | `contentId`; `presentation`: `rows` \| `grid`                                           | one `facts[]` item                       | `section` with label/value pairs; `div` grid with `strong` labels       |
-| `links`    | `heading?`; `presentation`: `buttons` \| `list`                                         | `links[]`                                | `nav` region with safe anchors (section 8.1)                            |
-| `divider`  | `style`: `line` \| `space` \| `dots`                                                    | none                                     | `hr` or a spacer                                                        |
+| Type       | Fields                                                                                         | Binds                                    | Renders as                                                              |
+| ---------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------- |
+| `header`   | `showTagline`, `showMood` (bool); `avatar`: `none` \| `circle` \| `rounded` \| `square`        | displayName, tagline, mood, avatar       | `header` with h1, optional p elements and the avatar                    |
+| `about`    | `heading?`                                                                                     | bio                                      | `section` with optional h2 and p                                        |
+| `section`  | `contentId`; `variant`: `plain` \| `quote` \| `highlight`                                      | one `sections[]` item                    | `section` with h2 and p; the quote variant uses a `blockquote`-styled p |
+| `sections` | `variant` (as above); `columns`: `1` \| `auto`                                                 | all `sections[]` not placed individually | repeated `section` elements                                             |
+| `list`     | `contentId`; `presentation`: `bullets` \| `numbered` \| `chips`                                | one `lists[]` item                       | `section` with h2 and `ul`/`ol`                                         |
+| `facts`    | `contentId`; `presentation`: `rows` \| `grid`                                                  | one `facts[]` item                       | `section` with label/value pairs; `div` grid with `strong` labels       |
+| `links`    | `heading?`; `presentation`: `buttons` \| `list`                                                | `links[]`                                | `nav` region with safe anchors (section 8.1)                            |
+| `divider`  | `divider`: `line` \| `space` \| `dots` (renamed from `style` to avoid the common style object) | none                                     | `hr` or a spacer                                                        |
 
 Social slots (D4) are **outside** the sandboxed artifact. Per SOCIAL_PLATFORM_ARCHITECTURE.md, private or viewer-dependent data must never be baked into a public artifact, and generated profile code receives no social credentials. `socialSlots` therefore records only where the trusted application places its own components relative to the iframe: before it, after it, or in an aside column next to it. Until the social services exist, the application ignores slots, and the editor shows them as "coming soon". In-frame slots would need a validated host protocol and a separate ADR.
 
@@ -217,6 +217,7 @@ Versions are explicit and never default to "latest" (RUNTIME_V1_CONTRACT.md). Un
      - v1 artifacts still serve unchanged;
      - an editor session produces a valid preview with no code.
    - **1b:** live in-browser preview with the pure compiler.
+   - **Implemented 2026-11-22 (runtime core):** `runtime/document` now holds the document schema, validator, contrast warnings and deterministic compiler. Contracts gain `profile-data-v2`, `profile-source-v2`, `profile-tree-v2`, `profile-runtime-v2`, `profile-artifact-v2`, policy v2 and their JSON schemas. The renderer binds section/list/facts nodes, and `assembleDocumentArtifact` validates and compiles a `profile.json` bundle. Evidence: `runtime/document/test/document.test.ts` covers every catalog component, determinism, the fallback h1, dangling references, size limits, contrast warnings, all fonts/layouts, hostile and allowed policy-v2 fixtures, legacy data upgrade, artifact v2 and unchanged v1 artifacts. Still pending in phase 1: Profiles content storage (`PUT /content`), document revisions, worker dispatch, the content form, the visual editor and the eject printer/round-trip test.
 2. **Phase 2: AI targets documents.** Build the document generator, prompt v3 and the benchmark target comparison. Accept when: scripted-provider tests cover generate and repair, and a benchmark run on a real provider records both targets.
 3. **Phase 3: external links** (section 8.1) together with focus styles. Accept when: the URL and rendering fixtures pass, links open in a new tab from the sandboxed preview, and the application frame cannot be navigated.
 4. **Phase 4: profile picture** (section 8.2). Accept when: metadata stripping is verified on files with GPS EXIF, oversized and malformed uploads are rejected within limits, and the asset is served only from the content origin under the updated CSP.

@@ -1,8 +1,24 @@
 import { createElement } from 'react';
 import type { ReactNode } from 'react';
-import type { ProfileData, ProfileNode, ProfileTree } from '../../contracts/src/schemas.js';
+import { VERSIONS } from '../../contracts/src/policy.js';
+import type {
+  ProfileData,
+  ProfileDataV2,
+  ProfileNode,
+  ProfileNodeV2,
+  ProfileTree,
+  ProfileTreeV2,
+} from '../../contracts/src/schemas.js';
 // This renderer accepts validated contracts from a trusted producer, not arbitrary browser input.
-export function renderProfile(tree: ProfileTree, data: ProfileData): ReactNode {
+export function renderProfile(
+  tree: ProfileTree | ProfileTreeV2,
+  data: ProfileData | ProfileDataV2,
+): ReactNode {
+  if (tree.schemaVersion === VERSIONS.treeV2) return renderProfileV2(tree, data as ProfileDataV2);
+  return renderProfileV1(tree, data as ProfileData);
+}
+
+function renderProfileV1(tree: ProfileTree, data: ProfileData): ReactNode {
   function render(node: ProfileNode, key: string): ReactNode {
     switch (node.kind) {
       case 'text':
@@ -18,6 +34,82 @@ export function renderProfile(tree: ProfileTree, data: ProfileData): ReactNode {
             createElement('p', null, section.body),
           ),
         );
+      case 'element':
+        return createElement(
+          node.tag,
+          { ...node.props, key },
+          ...node.children.map((child, index) => render(child, key + '.' + String(index))),
+        );
+    }
+  }
+  return render(tree.root, 'root');
+}
+
+function renderProfileV2(tree: ProfileTreeV2, data: ProfileDataV2): ReactNode {
+  // "sections" renders the items that no explicit section component placed.
+  const placed = new Set<string>();
+  const collect = (node: ProfileNodeV2): void => {
+    if (node.kind === 'section') placed.add(node.ref);
+    if (node.kind === 'element') for (const child of node.children) collect(child);
+  };
+  collect(tree.root);
+
+  function render(node: ProfileNodeV2, key: string): ReactNode {
+    switch (node.kind) {
+      case 'text':
+        return node.value;
+      case 'data':
+        return data[node.field];
+      case 'sections':
+        return data.sections
+          .filter((section) => !placed.has(section.id))
+          .map((section) =>
+            createElement(
+              'section',
+              { key: section.id, className: 'os-section' },
+              createElement('h2', null, section.heading),
+              createElement('p', null, section.body),
+            ),
+          );
+      case 'section': {
+        const section = data.sections.find((item) => item.id === node.ref);
+        if (!section) return null;
+        return createElement(
+          'section',
+          { key, className: 'os-section os-variant-' + node.variant },
+          createElement('h2', null, section.heading),
+          createElement('p', null, section.body),
+        );
+      }
+      case 'list': {
+        const list = data.lists.find((item) => item.id === node.ref);
+        if (!list) return null;
+        const items = list.items.map((item, index) => createElement('li', { key: index }, item));
+        return createElement(
+          'section',
+          { key, className: 'os-list os-list-' + node.presentation },
+          createElement('h2', null, list.title),
+          createElement(node.presentation === 'numbered' ? 'ol' : 'ul', null, ...items),
+        );
+      }
+      case 'facts': {
+        const facts = data.facts.find((item) => item.id === node.ref);
+        if (!facts) return null;
+        const title = facts.title ? createElement('h2', null, facts.title) : null;
+        const rows = createElement(
+          'div',
+          { className: 'os-facts-' + node.presentation },
+          ...facts.items.map((item, index) =>
+            createElement(
+              'div',
+              { key: index },
+              createElement('strong', null, item.label),
+              createElement('span', null, item.value),
+            ),
+          ),
+        );
+        return createElement('section', { key, className: 'os-facts' }, title, rows);
+      }
       case 'element':
         return createElement(
           node.tag,

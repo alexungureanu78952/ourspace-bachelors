@@ -1,5 +1,9 @@
 import type { Diagnostic } from '../../contracts/src/diagnostics.js';
-import type { ArtifactMetadata, RuntimeDescriptor } from '../../contracts/src/schemas.js';
+import type {
+  ArtifactMetadata,
+  ArtifactMetadataV2,
+  RuntimeDescriptor,
+} from '../../contracts/src/schemas.js';
 
 /** Diagnostic shape accepted by the Profiles worker API (a superset of runtime diagnostics' severities). */
 export interface WorkerDiagnostic {
@@ -20,7 +24,7 @@ export interface AttemptRequest {
 export interface SubmittedArtifact {
   html: string;
   headers: Readonly<Record<string, string>>;
-  metadata: ArtifactMetadata;
+  metadata: ArtifactMetadata | ArtifactMetadataV2;
 }
 
 export type AttemptResult =

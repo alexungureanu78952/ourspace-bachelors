@@ -10,6 +10,7 @@ const steps = [
     [
       '--test',
       '.build/runtime/profile-v1/test/unit/*.test.js',
+      '.build/runtime/document/test/*.test.js',
       '.build/runtime/worker/test/*.test.js',
     ],
   ],

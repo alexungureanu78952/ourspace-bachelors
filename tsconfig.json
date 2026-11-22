@@ -20,6 +20,11 @@
     "sourceMap": true,
     "types": ["node", "react", "react-dom"]
   },
-  "include": ["runtime/*/src/**/*.ts", "runtime/profile-v1/**/*.ts", "runtime/worker/**/*.ts"],
+  "include": [
+    "runtime/*/src/**/*.ts",
+    "runtime/*/test/**/*.ts",
+    "runtime/profile-v1/**/*.ts",
+    "runtime/worker/**/*.ts"
+  ],
   "exclude": ["node_modules", ".build", "runtime/profile-spike"]
 }

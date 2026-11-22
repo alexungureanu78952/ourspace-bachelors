@@ -165,13 +165,42 @@ profiles.MapPost("/{profileId:guid}/revisions", async (Guid profileId, HttpConte
     if (manifest?.RuntimeVersion is null) missing["source.manifest.runtimeVersion"] = ["Required."];
     if (manifest?.PolicyVersion is null) missing["source.manifest.policyVersion"] = ["Required."];
     if (manifest?.EntryPoint is null) missing["source.manifest.entryPoint"] = ["Required."];
-    if (files?.ProfileTsx is null) missing["source.files.Profile.tsx"] = ["Required."];
-    if (files?.StylesCss is null) missing["source.files.styles.css"] = ["Required."];
+    var documentAuthoring = manifest?.SchemaVersion == SourceBundleV2.SchemaVersionV2 &&
+        manifest.Authoring == SourceBundleV2.AuthoringDocument;
+    if (manifest?.SchemaVersion == SourceBundleV2.SchemaVersionV2 && manifest.Authoring is null)
+    {
+        missing["source.manifest.authoring"] = ["Required for profile-source-v2."];
+    }
+
+    if (documentAuthoring)
+    {
+        if (files?.ProfileJson is null) missing["source.files.profile.json"] = ["Required."];
+        if (files?.ProfileTsx is not null) missing["source.files.Profile.tsx"] = ["Not allowed in a document bundle."];
+        if (files?.StylesCss is not null) missing["source.files.styles.css"] = ["Not allowed in a document bundle."];
+    }
+    else
+    {
+        if (files?.ProfileTsx is null) missing["source.files.Profile.tsx"] = ["Required."];
+        if (files?.StylesCss is null) missing["source.files.styles.css"] = ["Required."];
+        if (files?.ProfileJson is not null) missing["source.files.profile.json"] = ["Not allowed in a code bundle."];
+    }
+
     if (missing.Count > 0) return Results.ValidationProblem(missing);
 
-    var revision = await operations.CreateManualAsync(profileId, request.ParentRevisionId,
-        new SourceManifestDto(manifest!.SchemaVersion!, manifest.RuntimeVersion!, manifest.PolicyVersion!, manifest.EntryPoint!),
-        files!.ProfileTsx!, files.StylesCss!, cancellationToken);
+    RevisionResponse? revision;
+    if (manifest!.SchemaVersion == SourceBundleV2.SchemaVersionV2)
+    {
+        var source = SourceBundleV2.Create(manifest.SchemaVersion!, manifest.RuntimeVersion!, manifest.PolicyVersion!, manifest.EntryPoint!,
+            manifest.Authoring!, files!.ProfileJson ?? string.Empty, files.ProfileTsx ?? string.Empty, files.StylesCss ?? string.Empty);
+        revision = await operations.CreateV2Async(profileId, request.ParentRevisionId, source, cancellationToken);
+    }
+    else
+    {
+        revision = await operations.CreateManualAsync(profileId, request.ParentRevisionId,
+            new SourceManifestDto(manifest.SchemaVersion!, manifest.RuntimeVersion!, manifest.PolicyVersion!, manifest.EntryPoint!, SourceBundleV2.AuthoringCode),
+            files!.ProfileTsx!, files.StylesCss!, cancellationToken);
+    }
+
     return revision is null
         ? Results.NotFound()
         : Results.Created($"/api/v1/profiles/{profileId}/revisions/{revision.Id}", revision);

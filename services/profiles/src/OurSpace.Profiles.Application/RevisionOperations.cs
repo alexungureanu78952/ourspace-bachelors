@@ -4,7 +4,7 @@ using OurSpace.Profiles.Domain;
 
 namespace OurSpace.Profiles.Application;
 
-public sealed record SourceManifestDto(string SchemaVersion, string RuntimeVersion, string PolicyVersion, string EntryPoint);
+public sealed record SourceManifestDto(string SchemaVersion, string RuntimeVersion, string PolicyVersion, string EntryPoint, string Authoring);
 
 public sealed record SourceBundleDto(SourceManifestDto Manifest, IReadOnlyDictionary<string, string> Files);
 
@@ -28,10 +28,23 @@ public sealed class RevisionOperations(IProfileStore profiles, IRevisionStore re
     public async Task<RevisionResponse?> CreateManualAsync(Guid profileId, Guid? parentRevisionId, SourceManifestDto manifest, string profileTsx, string stylesCss, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(manifest);
+        return await CreateAsync(profileId, parentRevisionId,
+            () => SourceBundle.Create(manifest.SchemaVersion, manifest.RuntimeVersion, manifest.PolicyVersion, manifest.EntryPoint, profileTsx, stylesCss),
+            cancellationToken);
+    }
+
+    /// <summary>Appends a profile-source-v2 revision: a profile document or an ejected code bundle.</summary>
+    public async Task<RevisionResponse?> CreateV2Async(Guid profileId, Guid? parentRevisionId, SourceBundleV2 source, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return await CreateAsync(profileId, parentRevisionId, () => source, cancellationToken);
+    }
+
+    private async Task<RevisionResponse?> CreateAsync(Guid profileId, Guid? parentRevisionId, Func<object> createSource, CancellationToken cancellationToken)
+    {
         var (userId, profile) = await access.FindOwnedAsync(profileId, cancellationToken);
         if (profile is null) return null;
-
-        var source = SourceBundle.Create(manifest.SchemaVersion, manifest.RuntimeVersion, manifest.PolicyVersion, manifest.EntryPoint, profileTsx, stylesCss);
+        var source = createSource();
         ProfileRevision? parent = null;
         if (parentRevisionId is { } parentId)
         {
@@ -39,7 +52,12 @@ public sealed class RevisionOperations(IProfileStore profiles, IRevisionStore re
                 ?? throw new RevisionRejectedException("REVISION_PARENT_NOT_FOUND", "parentRevisionId must reference a revision of the same profile.");
         }
 
-        var revision = ProfileRevision.Create(Guid.NewGuid(), profile, parent, RevisionOrigin.Manual, userId, clock.GetUtcNow(), source);
+        var revision = source switch
+        {
+            SourceBundle v1 => ProfileRevision.Create(Guid.NewGuid(), profile, parent, RevisionOrigin.Manual, userId, clock.GetUtcNow(), v1),
+            SourceBundleV2 v2 => ProfileRevision.Create(Guid.NewGuid(), profile, parent, RevisionOrigin.Manual, userId, clock.GetUtcNow(), v2),
+            _ => throw new InvalidOperationException("Unsupported source bundle."),
+        };
         await revisions.AddAsync(revision, cancellationToken);
         return ToResponse(revision);
     }
@@ -100,13 +118,17 @@ public sealed class RevisionOperations(IProfileStore profiles, IRevisionStore re
     private static RevisionSummary ToSummary(ProfileRevision revision) =>
         new(revision.Id, revision.ProfileId, revision.ParentRevisionId, OriginName(revision.Origin), revision.SourceDigest, revision.CreatedBy, revision.CreatedAt);
 
+    internal static SourceBundleDto ToSourceDto(ProfileRevision revision) => new(
+        new SourceManifestDto(revision.SchemaVersion, revision.RuntimeVersion, revision.PolicyVersion, revision.EntryPoint, revision.Authoring),
+        revision.IsDocument
+            ? new Dictionary<string, string> { [SourceBundleV2.ProfileJsonFile] = revision.DocumentJson ?? string.Empty }
+            : new Dictionary<string, string>
+            {
+                [SourceBundle.ProfileFile] = revision.ProfileTsx,
+                [SourceBundle.StylesFile] = revision.StylesCss,
+            });
+
     private static RevisionResponse ToResponse(ProfileRevision revision) =>
         new(revision.Id, revision.ProfileId, revision.ParentRevisionId, OriginName(revision.Origin), revision.SourceDigest, revision.CreatedBy, revision.CreatedAt,
-            new SourceBundleDto(
-                new SourceManifestDto(revision.SchemaVersion, revision.RuntimeVersion, revision.PolicyVersion, revision.EntryPoint),
-                new Dictionary<string, string>
-                {
-                    [SourceBundle.ProfileFile] = revision.ProfileTsx,
-                    [SourceBundle.StylesFile] = revision.StylesCss,
-                }));
+            ToSourceDto(revision));
 }

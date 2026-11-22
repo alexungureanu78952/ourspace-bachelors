@@ -14,13 +14,25 @@ public sealed class ArtifactRejectedException(string message) : Exception(messag
 public static class ArtifactVerifier
 {
     private const string ArtifactFormatV1 = "profile-artifact-v1";
+    private const string ArtifactFormatV2 = "profile-artifact-v2";
+    private const string SourceSchemaV2 = "profile-source-v2";
+    private const string DocumentSchemaV1 = "profile-document-v1";
+    private const string CompilerVersionV1 = "profile-compiler-v1";
     private const string TreeSchemaV1 = "profile-tree-v1";
     private const string DataSchemaV1 = "profile-data-v1";
+    private const string TreeSchemaV2 = "profile-tree-v2";
+    private const string DataSchemaV2 = "profile-data-v2";
 
     private static readonly string[] MetadataFields =
     [
         "artifactFormatVersion", "sourceSchemaVersion", "treeSchemaVersion", "dataSchemaVersion", "runtimeVersion",
         "policyVersion", "sourceDigest", "runtimeDigest", "htmlDigest", "headersDigest",
+    ];
+
+    private static readonly string[] MetadataV2Fields =
+    [
+        "artifactFormatVersion", "sourceSchemaVersion", "documentSchemaVersion", "compilerVersion", "treeSchemaVersion",
+        "dataSchemaVersion", "runtimeVersion", "policyVersion", "sourceDigest", "runtimeDigest", "htmlDigest", "headersDigest",
     ];
 
     // Exactly the headers produced by assembleArtifact. Anything else (for example Set-Cookie) is refused.
@@ -60,11 +72,23 @@ public static class ArtifactVerifier
                 "Artifact metadata fields must be unique strings.");
         }
 
-        Require(fields.Count == MetadataFields.Length && MetadataFields.All(fields.ContainsKey), "Artifact metadata fields do not match profile-artifact-v1.");
-        Require(fields["artifactFormatVersion"] == ArtifactFormatV1 && fields["sourceSchemaVersion"] == revision.SchemaVersion &&
-            fields["treeSchemaVersion"] == TreeSchemaV1 && fields["dataSchemaVersion"] == DataSchemaV1 &&
-            fields["runtimeVersion"] == revision.RuntimeVersion && fields["policyVersion"] == revision.PolicyVersion,
-            "Artifact versions do not match the revision.");
+        if (fields.Count == MetadataV2Fields.Length && MetadataV2Fields.All(fields.ContainsKey))
+        {
+            Require(fields["artifactFormatVersion"] == ArtifactFormatV2 && fields["sourceSchemaVersion"] == SourceSchemaV2 &&
+                fields["documentSchemaVersion"] == DocumentSchemaV1 && fields["compilerVersion"] == CompilerVersionV1 &&
+                fields["treeSchemaVersion"] == TreeSchemaV2 && fields["dataSchemaVersion"] == DataSchemaV2,
+                "Artifact v2 format versions do not match profile-artifact-v2.");
+            Require(revision.SchemaVersion == SourceSchemaV2 && fields["runtimeVersion"] == revision.RuntimeVersion &&
+                fields["policyVersion"] == revision.PolicyVersion, "Artifact versions do not match the revision.");
+        }
+        else
+        {
+            Require(fields.Count == MetadataFields.Length && MetadataFields.All(fields.ContainsKey), "Artifact metadata fields do not match a known artifact format.");
+            Require(fields["artifactFormatVersion"] == ArtifactFormatV1 && fields["sourceSchemaVersion"] == revision.SchemaVersion &&
+                fields["treeSchemaVersion"] == TreeSchemaV1 && fields["dataSchemaVersion"] == DataSchemaV1 &&
+                fields["runtimeVersion"] == revision.RuntimeVersion && fields["policyVersion"] == revision.PolicyVersion,
+                "Artifact versions do not match the revision.");
+        }
         Require(fields["sourceDigest"] == revision.SourceDigest, "Artifact was not built from this revision's source.");
         Require(IsDigest(fields["runtimeDigest"]), "Artifact runtime digest is malformed.");
         Require(fields["htmlDigest"] == CanonicalJson.Sha256Hex(html), "Artifact HTML digest does not match its bytes.");

@@ -6,7 +6,7 @@ namespace OurSpace.Profiles.UnitTests;
 
 public sealed class RevisionTests
 {
-    private static readonly SourceManifestDto Manifest = new(SourceBundle.SchemaVersionV1, SourceBundle.RuntimeVersionV1, SourceBundle.PolicyVersionV1, SourceBundle.EntryPointV1);
+    private static readonly SourceManifestDto Manifest = new(SourceBundle.SchemaVersionV1, SourceBundle.RuntimeVersionV1, SourceBundle.PolicyVersionV1, SourceBundle.EntryPointV1, SourceBundleV2.AuthoringCode);
     private const string Tsx = "export default function Profile({ data }) {\n  return <main className=\"profile\"><h1>{data.displayName}</h1></main>;\n}\n";
     private const string Css = ".profile { color: #222; }\n";
 

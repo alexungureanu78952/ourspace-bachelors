@@ -67,6 +67,8 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
         revision.Property(r => r.RuntimeVersion).HasMaxLength(64);
         revision.Property(r => r.PolicyVersion).HasMaxLength(64);
         revision.Property(r => r.EntryPoint).HasMaxLength(64);
+        revision.Property(r => r.Authoring).HasMaxLength(16).HasDefaultValue(SourceBundleV2.AuthoringCode);
+        revision.Property(r => r.DocumentJson).HasColumnType("text");
         revision.Property(r => r.SourceDigest).HasMaxLength(64).IsFixedLength();
         revision.HasOne<Profile>().WithMany().HasForeignKey(r => r.ProfileId).OnDelete(DeleteBehavior.Restrict);
         revision.HasOne<ProfileRevision>().WithMany().HasForeignKey(r => r.ParentRevisionId).OnDelete(DeleteBehavior.Restrict);

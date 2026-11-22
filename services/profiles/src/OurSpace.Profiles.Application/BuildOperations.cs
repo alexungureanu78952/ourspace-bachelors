@@ -29,7 +29,7 @@ public sealed class BuildOperations(IProfileStore profiles, IRevisionStore revis
         var revision = await revisions.FindAsync(profile.Id, revisionId, cancellationToken);
         if (revision is null) return null;
 
-        var job = BuildJob.Schedule(Guid.NewGuid(), revision, userId, DataSnapshot(profile), clock.GetUtcNow());
+        var job = BuildJob.Schedule(Guid.NewGuid(), revision, userId, DataSnapshot(profile, revision.SchemaVersion), clock.GetUtcNow());
         await builds.AddJobAsync(job, cancellationToken);
         return ToResponse(job);
     }
@@ -83,13 +83,16 @@ public sealed class BuildOperations(IProfileStore profiles, IRevisionStore revis
         return new PreviewContent(preview.Artifact.Html, headers);
     }
 
-    internal static string DataSnapshot(Profile profile) => JsonSerializer.Serialize(new Dictionary<string, object>
-    {
-        ["schemaVersion"] = "profile-data-v1",
-        ["displayName"] = profile.DisplayName,
-        ["bio"] = profile.Bio,
-        ["sections"] = Array.Empty<object>(),
-    });
+    internal static string DataSnapshot(Profile profile, string sourceSchemaVersion) =>
+        sourceSchemaVersion == SourceBundleV2.SchemaVersionV2
+            ? profile.GetContent().Serialize()
+            : JsonSerializer.Serialize(new Dictionary<string, object>
+            {
+                ["schemaVersion"] = "profile-data-v1",
+                ["displayName"] = profile.DisplayName,
+                ["bio"] = profile.Bio,
+                ["sections"] = Array.Empty<object>(),
+            });
 
     private async Task<BuildJob?> FindOwnedJobAsync(Guid jobId, CancellationToken cancellationToken)
     {

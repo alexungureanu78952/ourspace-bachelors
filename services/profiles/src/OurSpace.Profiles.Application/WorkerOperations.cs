@@ -37,10 +37,7 @@ public sealed class WorkerOperations(IRevisionStore revisions, IBuildStore build
         var (job, attempt, revision) = claimed;
         using var data = JsonDocument.Parse(job.DataSnapshot);
         return new WorkerClaim(job.Id, attempt.Id, attempt.AttemptNumber, job.FencingToken, job.LeaseExpiresAt!.Value,
-            new SourceBundleDto(
-                new SourceManifestDto(revision.SchemaVersion, revision.RuntimeVersion, revision.PolicyVersion, revision.EntryPoint),
-                new Dictionary<string, string> { [SourceBundle.ProfileFile] = revision.ProfileTsx, [SourceBundle.StylesFile] = revision.StylesCss }),
-            data.RootElement.Clone());
+            RevisionOperations.ToSourceDto(revision), data.RootElement.Clone());
     }
 
     public async Task<WorkerLease> HeartbeatAsync(Guid jobId, long fencingToken, CancellationToken cancellationToken)

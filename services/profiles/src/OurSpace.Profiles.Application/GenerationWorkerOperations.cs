@@ -47,9 +47,7 @@ public sealed class GenerationWorkerOperations(
         if ((run.CurrentRevisionId ?? run.BaseRevisionId) is { } previousId &&
             await revisions.FindAsync(run.ProfileId, previousId, cancellationToken) is { } revision)
         {
-            previous = new SourceBundleDto(
-                new SourceManifestDto(revision.SchemaVersion, revision.RuntimeVersion, revision.PolicyVersion, revision.EntryPoint),
-                new Dictionary<string, string> { [SourceBundle.ProfileFile] = revision.ProfileTsx, [SourceBundle.StylesFile] = revision.StylesCss });
+            previous = RevisionOperations.ToSourceDto(revision);
         }
 
         return new GenerationClaim(run.Id, step.Number, step.Kind, run.FencingToken, run.LeaseExpiresAt!.Value, run.Prompt,
@@ -134,7 +132,7 @@ public sealed class GenerationWorkerOperations(
         var parent = parentId is { } id ? await revisions.FindAsync(run.ProfileId, id, cancellationToken) : null;
         var origin = run.CurrentRevisionId is not null ? RevisionOrigin.Repair : RevisionOrigin.Ai;
         var revision = ProfileRevision.Create(Guid.NewGuid(), profile, parent, origin, run.OwnerId, now, source);
-        var build = BuildJob.Schedule(Guid.NewGuid(), revision, run.OwnerId, BuildOperations.DataSnapshot(profile), now);
+        var build = BuildJob.Schedule(Guid.NewGuid(), revision, run.OwnerId, BuildOperations.DataSnapshot(profile, revision.SchemaVersion), now);
         run.RecordCandidate(report.FencingToken, step, revision, build, now);
         await SaveOrStaleAsync(run, revision, build, cancellationToken);
     }

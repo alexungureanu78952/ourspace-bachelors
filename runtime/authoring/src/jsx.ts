@@ -1,12 +1,108 @@
 import ts from 'typescript';
 import { decodeHTMLStrict } from 'entities';
 import { fail } from '../../contracts/src/diagnostics.js';
-import { ATTRIBUTES, DATA_FIELDS, LIMITS, TAGS, VERSIONS } from '../../contracts/src/policy.js';
+import {
+  ATTRIBUTES,
+  DATA_FIELDS,
+  DATA_FIELDS_V2,
+  LIMITS,
+  TAGS,
+  VERSIONS,
+} from '../../contracts/src/policy.js';
+import type {
+  ProfileNode,
+  ProfileNodeV2,
+  ProfileTree,
+  ProfileTreeV2,
+} from '../../contracts/src/schemas.js';
 import { propsSchema } from '../../contracts/src/schemas.js';
-import type { ProfileNode, ProfileTree } from '../../contracts/src/schemas.js';
-export function parseJsx(source: string): ProfileTree {
+
+type AnyNode = ProfileNode | ProfileNodeV2;
+type BindingBuilder = (props: Record<string, string>) => ProfileNodeV2;
+interface Binding {
+  props: readonly string[];
+  build: BindingBuilder;
+}
+
+interface Dialect {
+  dataFields: readonly string[];
+  bindings: Record<string, Binding>;
+  filterWhitespaceText: boolean;
+  /** Adds content-binding components that only source-v2 and tree-v2 understand. */
+  version: typeof VERSIONS.tree | typeof VERSIONS.treeV2;
+}
+
+const componentId = /^[a-z0-9-]{1,40}$/;
+const requireId = (props: Record<string, string>, source: string): string => {
+  const id = props['id'];
+  if (!id || !componentId.test(id))
+    fail('SOURCE_COMPONENT', 'Binding components need a valid content id', source);
+  return id;
+};
+
+export const SOURCE_V2_BINDINGS: Record<string, Binding> = {
+  Section: {
+    props: ['id', 'variant'],
+    build: (props) => {
+      const variant = props['variant'];
+      if (!['plain', 'quote', 'highlight'].includes(variant ?? ''))
+        fail('SOURCE_COMPONENT', 'Unsupported section variant', 'Profile.tsx');
+      return {
+        kind: 'section',
+        ref: requireId(props, 'Profile.tsx'),
+        variant: variant as 'plain' | 'quote' | 'highlight',
+      };
+    },
+  },
+  List: {
+    props: ['id', 'presentation'],
+    build: (props) => {
+      const presentation = props['presentation'];
+      if (!['bullets', 'numbered', 'chips'].includes(presentation ?? ''))
+        fail('SOURCE_COMPONENT', 'Unsupported list presentation', 'Profile.tsx');
+      return {
+        kind: 'list',
+        ref: requireId(props, 'Profile.tsx'),
+        presentation: presentation as 'bullets' | 'numbered' | 'chips',
+      };
+    },
+  },
+  Facts: {
+    props: ['id', 'presentation'],
+    build: (props) => {
+      const presentation = props['presentation'];
+      if (!['rows', 'grid'].includes(presentation ?? ''))
+        fail('SOURCE_COMPONENT', 'Unsupported facts presentation', 'Profile.tsx');
+      return {
+        kind: 'facts',
+        ref: requireId(props, 'Profile.tsx'),
+        presentation: presentation as 'rows' | 'grid',
+      };
+    },
+  },
+  Sections: { props: [], build: () => ({ kind: 'sections' }) },
+};
+
+const v1: Dialect = {
+  dataFields: DATA_FIELDS,
+  bindings: {},
+  filterWhitespaceText: true,
+  version: VERSIONS.tree,
+};
+const v2: Dialect = {
+  dataFields: DATA_FIELDS_V2,
+  bindings: SOURCE_V2_BINDINGS,
+  filterWhitespaceText: false,
+  version: VERSIONS.treeV2,
+};
+
+interface Parsed {
+  root: AnyNode;
+}
+
+function parse(source: string, dialect: Dialect): Parsed {
   if (Buffer.byteLength(source, 'utf8') > LIMITS.sourceBytes)
-    fail('SIZE_LIMIT', 'TSX exceeds byte limit', 'Profile.tsx');
+    fail('SIZE_LIMIT', 'Source exceeds byte limit', 'Profile.tsx');
   let file: ts.SourceFile;
   try {
     file = ts.createSourceFile(
@@ -78,13 +174,15 @@ export function parseJsx(source: string): ProfileTree {
   let expression = statement.expression;
   while (ts.isParenthesizedExpression(expression)) expression = expression.expression;
   let count = 0;
-  function visit(node: ts.Node, depth = 0): ProfileNode {
+  function visit(node: ts.Node, depth = 0): AnyNode {
     if (++count > LIMITS.nodes || depth > LIMITS.depth)
       reject('TREE_COMPLEXITY', 'Tree exceeds limits', node);
     if (ts.isJsxText(node))
       return { kind: 'text', value: decodeHTMLStrict(node.text.replace(/\s+/g, ' ')) };
     if (ts.isJsxExpression(node)) {
       const e = node.expression;
+      if (dialect.version === VERSIONS.treeV2 && e && ts.isStringLiteral(e))
+        return { kind: 'text', value: e.text };
       if (
         !node.dotDotDotToken &&
         e &&
@@ -94,17 +192,36 @@ export function parseJsx(source: string): ProfileTree {
         e.expression.text === 'data'
       ) {
         if (e.name.text === 'sections') return { kind: 'sections' };
-        const field = DATA_FIELDS.find((field) => field === e.name.text);
-        if (field) return { kind: 'data', field };
+        const field = dialect.dataFields.find((field) => field === e.name.text);
+        if (field) return { kind: 'data', field } as AnyNode;
       }
       return reject('SOURCE_EXPRESSION', 'Only supported data bindings are allowed', node);
     }
     if (!ts.isJsxElement(node) && !ts.isJsxSelfClosingElement(node))
       return reject('SOURCE_ELEMENT', 'Expected a supported JSX element', node);
     const open = ts.isJsxElement(node) ? node.openingElement : node;
-    const tag = ts.isIdentifier(open.tagName)
-      ? TAGS.find((tag) => tag === open.tagName.getText(file))
-      : undefined;
+    const tagName = ts.isIdentifier(open.tagName) ? open.tagName.getText(file) : undefined;
+    const bindingComponent = tagName ? dialect.bindings[tagName] : undefined;
+    if (bindingComponent) {
+      if (ts.isJsxElement(node))
+        reject('SOURCE_COMPONENT', 'Binding components must be self-closing', open);
+      if (open.typeArguments) reject('SOURCE_COMPONENT', 'Unsupported type arguments', open);
+      const values: Record<string, string> = {};
+      for (const attribute of open.attributes.properties) {
+        if (
+          !ts.isJsxAttribute(attribute) ||
+          !attribute.initializer ||
+          !ts.isStringLiteral(attribute.initializer)
+        )
+          return reject('SOURCE_ATTRIBUTE', 'Only string attributes are allowed', attribute);
+        const key = attribute.name.getText(file);
+        if (!bindingComponent.props.includes(key) || Object.hasOwn(values, key))
+          return reject('SOURCE_ATTRIBUTE', 'Unsupported or duplicate attribute', attribute);
+        values[key] = decodeHTMLStrict(attribute.initializer.text);
+      }
+      return bindingComponent.build(values);
+    }
+    const tag = tagName ? TAGS.find((tag) => tag === tagName) : undefined;
     if (!tag || open.typeArguments) return reject('SOURCE_TAG', 'Unsupported element', open);
     if (ts.isJsxElement(node) && node.closingElement.tagName.getText(file) !== tag)
       reject('SOURCE_TAG', 'Mismatched closing element', node);
@@ -128,7 +245,12 @@ export function parseJsx(source: string): ProfileTree {
     const children = ts.isJsxElement(node)
       ? node.children
           .map((child) => visit(child, depth + 1))
-          .filter((child) => child.kind !== 'text' || child.value.trim())
+          .filter(
+            (child) =>
+              !dialect.filterWhitespaceText ||
+              child.kind !== 'text' ||
+              child.value.trim().length > 0,
+          )
       : [];
     const parsedProps = propsSchema.safeParse(props);
     if (!parsedProps.success)
@@ -137,5 +259,20 @@ export function parseJsx(source: string): ProfileTree {
   }
   const root = visit(expression);
   if (root.kind !== 'element') fail('TREE_ROOT', 'Root must be an element', 'Profile.tsx');
-  return { schemaVersion: VERSIONS.tree, root };
+  return { root };
+}
+
+/** Parses profile-source-v1 JSX into a profile-tree-v1. */
+export function parseJsx(source: string): ProfileTree {
+  const parsed = parse(source, v1);
+  return { schemaVersion: VERSIONS.tree, root: parsed.root as ProfileNode & { kind: 'element' } };
+}
+
+/** Parses profile-source-v2 JSX (binding components) into a profile-tree-v2. */
+export function parseJsxV2(source: string): ProfileTreeV2 {
+  const parsed = parse(source, v2);
+  return {
+    schemaVersion: VERSIONS.treeV2,
+    root: parsed.root as ProfileNodeV2 & { kind: 'element' },
+  };
 }

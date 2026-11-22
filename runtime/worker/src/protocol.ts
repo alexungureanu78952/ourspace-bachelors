@@ -3,6 +3,7 @@ import type {
   ArtifactMetadata,
   ArtifactMetadataV2,
   RuntimeDescriptor,
+  RuntimeDescriptorV2,
 } from '../../contracts/src/schemas.js';
 
 /** Diagnostic shape accepted by the Profiles worker API (a superset of runtime diagnostics' severities). */
@@ -17,7 +18,7 @@ export interface WorkerDiagnostic {
 export interface AttemptRequest {
   source: unknown;
   data: unknown;
-  runtime: RuntimeDescriptor;
+  runtime: RuntimeDescriptor | RuntimeDescriptorV2;
   framingOrigin: string;
 }
 

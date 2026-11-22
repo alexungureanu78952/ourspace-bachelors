@@ -11,12 +11,16 @@ import {
 import type {
   ArtifactMetadata,
   ArtifactMetadataV2,
+  ProfileDataV2,
+  ProfileTreeV2,
   RuntimeDescriptor,
   RuntimeDescriptorV2,
   SourceBundleV2,
 } from '../../contracts/src/schemas.js';
+import { parseJsxV2 } from '../../authoring/src/jsx.js';
 import { validateDocument } from '../../document/src/validate.js';
-import { parseContract, validateDataV2 } from '../../validation/src/contracts.js';
+import { parseContract, validateDataV2, validateTreeV2 } from '../../validation/src/contracts.js';
+import { validateCssV2 } from '../../validation/src/css.js';
 import { validateProfile } from '../../validation/src/profile.js';
 export const sha256 = (value: string): string =>
   createHash('sha256').update(value, 'utf8').digest('hex');
@@ -133,41 +137,24 @@ function validateSourceV2(value: unknown): SourceBundleV2 {
   return bundle;
 }
 
-/**
- * profile-artifact-v2: validates a document bundle (profile.json) and content, compiles the
- * document with the pure compiler, then assembles the same trusted runtime payload.
- */
-export function assembleDocumentArtifact(
-  source: unknown,
-  data: unknown,
+function assembleV2(
+  bundle: SourceBundleV2,
+  content: ProfileDataV2,
+  tree: ProfileTreeV2,
+  css: string,
   runtimeInput: unknown,
   framingOrigin: string,
 ): ProfileArtifact {
-  const bundle = validateSourceV2(source);
-  if (bundle.manifest.authoring !== 'document')
-    fail('SOURCE_AUTHORING', 'Expected a document bundle', 'source.manifest.authoring');
-  const content = validateDataV2(data);
-  let document: unknown;
-  try {
-    document = JSON.parse(bundle.files['profile.json'] ?? '');
-  } catch {
-    fail('DOCUMENT_SYNTAX', 'profile.json is not valid JSON', 'source.files.profile.json');
-  }
-  const validated = validateDocument(document, content);
-  if (!validated.ok) {
-    const first = validated.diagnostics.find((item) => item.severity === 'error');
-    fail(first?.code ?? 'DOCUMENT_INVALID', first?.message ?? 'Document rejected', first?.path);
-  }
   const runtime: RuntimeDescriptorV2 = parseContract(runtimeDescriptorV2Schema, runtimeInput);
   if (sha256(runtime.code) !== runtime.sha256)
     fail('RUNTIME_INTEGRITY', 'Runtime digest does not match');
   if (/<\/script/i.test(runtime.code))
     fail('RUNTIME_ENCODING', 'Runtime contains an unsafe inline-script delimiter');
   const origin = trustedOrigin(framingOrigin);
-  const payload = canonicalJson({ tree: validated.tree, data: content }).replaceAll('<', '\\u003c');
+  const payload = canonicalJson({ tree, data: content }).replaceAll('<', '\\u003c');
   const html =
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OurSpace profile</title><style>' +
-    validated.css +
+    css +
     '</style></head><body><div id="root"></div><script id="profile-data" type="application/json">' +
     payload +
     '</script><script>' +
@@ -179,7 +166,7 @@ export function assembleDocumentArtifact(
       "default-src 'none'; script-src 'sha256-" +
       cspHash(runtime.code) +
       "'; style-src 'sha256-" +
-      cspHash(validated.css) +
+      cspHash(css) +
       "'; connect-src 'none'; img-src 'none'; font-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors " +
       origin +
       '; sandbox allow-scripts',
@@ -202,4 +189,64 @@ export function assembleDocumentArtifact(
     headersDigest: sha256(canonicalJson(headers)),
   });
   return { html, headers, metadata };
+}
+
+/**
+ * profile-artifact-v2: validates a document bundle (profile.json) and content, compiles the
+ * document with the pure compiler, then assembles the trusted runtime payload.
+ */
+export function assembleDocumentArtifact(
+  source: unknown,
+  data: unknown,
+  runtimeInput: unknown,
+  framingOrigin: string,
+): ProfileArtifact {
+  const bundle = validateSourceV2(source);
+  if (bundle.manifest.authoring !== 'document')
+    fail('SOURCE_AUTHORING', 'Expected a document bundle', 'source.manifest.authoring');
+  const content = validateDataV2(data);
+  let document: unknown;
+  try {
+    document = JSON.parse(bundle.files['profile.json'] ?? '');
+  } catch {
+    fail('DOCUMENT_SYNTAX', 'profile.json is not valid JSON', 'source.files.profile.json');
+  }
+  const validated = validateDocument(document, content);
+  if (!validated.ok) {
+    const first = validated.diagnostics.find((item) => item.severity === 'error');
+    fail(first?.code ?? 'DOCUMENT_INVALID', first?.message ?? 'Document rejected', first?.path);
+  }
+  return assembleV2(bundle, content, validated.tree, validated.css, runtimeInput, framingOrigin);
+}
+
+/**
+ * profile-artifact-v2 for an ejected code bundle: constrained binding components and CSS.
+ * The ejected source cannot be turned back into a document.
+ */
+export function assembleCodeArtifact(
+  source: unknown,
+  data: unknown,
+  runtimeInput: unknown,
+  framingOrigin: string,
+): ProfileArtifact {
+  const bundle = validateSourceV2(source);
+  if (bundle.manifest.authoring !== 'code')
+    fail('SOURCE_AUTHORING', 'Expected a code bundle', 'source.manifest.authoring');
+  const content = validateDataV2(data);
+  const tree = validateTreeV2(parseJsxV2(bundle.files['Profile.tsx'] ?? ''));
+  const css = validateCssV2(bundle.files['styles.css'] ?? '');
+  return assembleV2(bundle, content, tree, css, runtimeInput, framingOrigin);
+}
+
+/** Dispatches a profile-source-v2 bundle on its authoring mode. */
+export function assembleArtifactV2(
+  source: unknown,
+  data: unknown,
+  runtimeInput: unknown,
+  framingOrigin: string,
+): ProfileArtifact {
+  const bundle = validateSourceV2(source);
+  return bundle.manifest.authoring === 'document'
+    ? assembleDocumentArtifact(bundle, data, runtimeInput, framingOrigin)
+    : assembleCodeArtifact(bundle, data, runtimeInput, framingOrigin);
 }

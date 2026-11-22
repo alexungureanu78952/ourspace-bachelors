@@ -9,13 +9,16 @@ import { validateCssV2 } from '../../validation/src/css.js';
 import { renderProfile } from '../../renderer/src/render.js';
 import {
   assembleArtifact,
+  assembleCodeArtifact,
   assembleDocumentArtifact,
   canonicalJson,
   sha256,
 } from '../../artifacts/src/assemble.js';
 import { dataFixture, sourceFixture } from '../../profile-v1/fixture.js';
+import { parseJsxV2 } from '../../authoring/src/jsx.js';
 import { compileDocument } from '../src/compile.js';
 import { FONT_IDS, LAYOUT_KINDS } from '../src/catalog.js';
+import { printJsx, printSource } from '../src/print.js';
 import { validateDocument } from '../src/validate.js';
 import type { ProfileComponent, ProfileDocument } from '../src/schema.js';
 
@@ -367,6 +370,34 @@ const documentSource = {
   },
   files: { 'profile.json': JSON.stringify(document) },
 };
+
+void test('the ejected source parses back into the exact compiled tree', () => {
+  const compiled = compileDocument(document);
+  const printed = printJsx(compiled.tree);
+  assert.deepEqual(parseJsxV2(printed), compiled.tree);
+  assert.match(printed, /<Section id="now" variant="quote" \/>/);
+  assert.match(printed, /<List id="music" presentation="chips" \/>/);
+  assert.match(printed, /<Facts id="basics" presentation="grid" \/>/);
+  assert.match(printed, /<Sections \/>/);
+  const tricky = validateDocument(
+    documentFor(header, { type: 'about', id: 'about', heading: 'Say "hi" & {wave} <now>' }),
+    data,
+  );
+  assert.equal(tricky.ok, true);
+  if (!tricky.ok) return;
+  const parsed = parseJsxV2(printJsx(tricky.tree));
+  assert.match(JSON.stringify(parsed), /Say \\"hi\\" & \{wave\} <now>/);
+});
+
+void test('an ejected code bundle builds an artifact with the v2 contract', () => {
+  const compiled = compileDocument(document);
+  const source = printSource(compiled.tree, compiled.css);
+  assert.equal(source.manifest.authoring, 'code');
+  const artifact = assembleCodeArtifact(source, data, runtimeV2, 'https://app.example.test');
+  assert.equal(artifact.metadata.artifactFormatVersion, VERSIONS.artifactV2);
+  assert.equal(artifact.metadata.sourceDigest, sha256(canonicalJson(source)));
+  assert.match(artifact.html, /Alex & friends/);
+});
 
 void test('artifact v2 binds the document, content, compiler and policy versions', () => {
   const artifact = assembleDocumentArtifact(

@@ -1,4 +1,5 @@
-import type { RuntimeDescriptor } from '../../contracts/src/schemas.js';
+import { VERSIONS } from '../../contracts/src/policy.js';
+import type { RuntimeDescriptor, RuntimeDescriptorV2 } from '../../contracts/src/schemas.js';
 import { StaleLeaseError } from './client.js';
 import type { ProfilesWorkerClient } from './client.js';
 import type { AttemptRequest, AttemptResult, Claim } from './protocol.js';
@@ -8,6 +9,7 @@ export interface WorkerOptions {
   workerId: string;
   framingOrigin: string;
   runtime: RuntimeDescriptor;
+  runtimeV2: RuntimeDescriptorV2;
   heartbeatMs: number;
   idleDelayMs: number;
   maxIdleDelayMs: number;
@@ -51,6 +53,9 @@ export async function processClaim(
     );
   }, options.heartbeatMs);
 
+  const version = (claim.source as { manifest?: { schemaVersion?: unknown } } | null)?.manifest
+    ?.schemaVersion;
+  const runtime = version === VERSIONS.sourceV2 ? options.runtimeV2 : options.runtime;
   let result: AttemptResult;
   try {
     const run = options.run ?? ((request, signal) => runSandboxed(request, undefined, signal));
@@ -58,7 +63,7 @@ export async function processClaim(
       {
         source: claim.source,
         data: claim.data,
-        runtime: options.runtime,
+        runtime,
         framingOrigin: options.framingOrigin,
       },
       attempt.signal,

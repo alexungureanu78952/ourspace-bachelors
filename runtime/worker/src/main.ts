@@ -5,7 +5,7 @@
 // Configuration comes from the environment; secrets are read from files so they never appear in process listings.
 import { readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { buildRuntime } from '../../profile-v1/runtime.js';
+import { buildRuntime, buildRuntimeV2 } from '../../profile-v1/runtime.js';
 import { ClientCredentialsTokenSource, ProfilesWorkerClient } from './client.js';
 import { runGenerationWorker } from './generation/loop.js';
 import { providerFromEnvironment } from './llm/config.js';
@@ -66,14 +66,17 @@ if (mode === 'generation') {
     );
   }
 } else {
-  const runtime = await buildRuntime();
-  log(`build worker started; runtime ${runtime.runtimeVersion} ${runtime.sha256}`);
+  const [runtime, runtimeV2] = await Promise.all([buildRuntime(), buildRuntimeV2()]);
+  log(
+    `build worker started; runtimes ${runtime.runtimeVersion} ${runtime.sha256}, ${runtimeV2.runtimeVersion} ${runtimeV2.sha256}`,
+  );
   await runWorker(
     client,
     {
       workerId,
       framingOrigin: exactOrigin('WORKER_FRAMING_ORIGIN'),
       runtime,
+      runtimeV2,
       heartbeatMs: 20_000,
       idleDelayMs: 500,
       maxIdleDelayMs: 5_000,

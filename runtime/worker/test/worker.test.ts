@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { canonicalJson, sha256 } from '../../artifacts/src/assemble.js';
 import { dataFixture, sourceFixture } from '../../profile-v1/fixture.js';
-import { buildRuntime } from '../../profile-v1/runtime.js';
+import { buildRuntime, buildRuntimeV2 } from '../../profile-v1/runtime.js';
 import { ProfilesWorkerClient } from '../src/client.js';
 import type { AttemptRequest, AttemptResult, Claim, Completion } from '../src/protocol.js';
 import { runSandboxed, sandboxArgs } from '../src/sandbox.js';
@@ -17,6 +17,7 @@ import type { WorkerOptions } from '../src/worker.js';
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../../../..');
 const runtime = await buildRuntime();
+const runtimeV2 = await buildRuntimeV2();
 const framingOrigin = 'https://app.example.test';
 const request = (source: unknown = sourceFixture): AttemptRequest => ({
   source,
@@ -129,6 +130,7 @@ const options = (run?: WorkerOptions['run']): WorkerOptions => ({
   workerId: 'test',
   framingOrigin,
   runtime,
+  runtimeV2,
   heartbeatMs: 20,
   idleDelayMs: 10,
   maxIdleDelayMs: 10,

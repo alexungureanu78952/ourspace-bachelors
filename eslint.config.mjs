@@ -48,6 +48,7 @@ export default [
             '**/renderer/**',
             '**/artifacts/**',
             '**/profile-v1/**',
+            '**/worker/**',
           ],
         },
       ],
@@ -58,7 +59,15 @@ export default [
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: ['**/validation/**', '**/renderer/**', '**/artifacts/**', '**/profile-v1/**'] },
+        {
+          patterns: [
+            '**/validation/**',
+            '**/renderer/**',
+            '**/artifacts/**',
+            '**/profile-v1/**',
+            '**/worker/**',
+          ],
+        },
       ],
     },
   },
@@ -74,6 +83,7 @@ export default [
             '**/validation/**',
             '**/artifacts/**',
             '**/profile-v1/**',
+            '**/worker/**',
           ],
         },
       ],
@@ -84,8 +94,13 @@ export default [
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: ['**/renderer/**', '**/artifacts/**', '**/profile-v1/**'] },
+        { patterns: ['**/renderer/**', '**/artifacts/**', '**/profile-v1/**', '**/worker/**'] },
       ],
     },
+  },
+  {
+    // Only the worker hosts the job protocol; the artifact producer and preview tooling must not depend on it.
+    files: ['runtime/artifacts/src/**/*.ts', 'runtime/profile-v1/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: ['**/worker/**'] }] },
   },
 ];

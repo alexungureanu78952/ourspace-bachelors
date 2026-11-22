@@ -5,7 +5,14 @@ const steps = [
   ['Formatting', ['node_modules/prettier/bin/prettier.cjs', '--check', '.']],
   ['Compile', ['node_modules/typescript/bin/tsc']],
   ['Schema drift', ['.build/runtime/profile-v1/export-schemas.js', '--check']],
-  ['Unit and contract tests', ['--test', '.build/runtime/profile-v1/test/unit/*.test.js']],
+  [
+    'Unit and contract tests',
+    [
+      '--test',
+      '.build/runtime/profile-v1/test/unit/*.test.js',
+      '.build/runtime/worker/test/*.test.js',
+    ],
+  ],
   ['Spike regression', ['--test', 'runtime/profile-spike/test/policy.test.mjs']],
   ['Browser tests', ['--test', '.build/runtime/profile-v1/test/browser/*.test.js']],
 ];

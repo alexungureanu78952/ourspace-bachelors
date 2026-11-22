@@ -38,12 +38,32 @@ export type Translations = {
     title: string;
     subtitle: string;
     displayName: string;
+    tagline: string;
+    mood: string;
     bio: string;
-    bioOptional: string;
+    sections: string;
+    addSection: string;
+    sectionHeading: string;
+    sectionBody: string;
+    lists: string;
+    addList: string;
+    listTitle: string;
+    listItems: string;
+    listItemsHint: string;
+    facts: string;
+    addFact: string;
+    factTitle: string;
+    factLabel: string;
+    factValue: string;
+    addFactItem: string;
+    remove: string;
     submit: string;
     submitting: string;
     cancel: string;
     displayNameRequired: string;
+    versionConflict: string;
+    saved: string;
+    optional: string;
     fallbackError: string;
   };
   shell: {
@@ -120,14 +140,35 @@ const translations: Record<Locale, Translations> = {
     },
     edit: {
       title: 'Edit your profile',
-      subtitle: 'Changes take effect immediately.',
+      subtitle:
+        'This is the personal content your layout shows. It is never sent to the AI provider.',
       displayName: 'Display name',
+      tagline: 'Tagline',
+      mood: 'Mood',
       bio: 'Bio',
-      bioOptional: '— optional',
+      sections: 'Sections',
+      addSection: 'Add section',
+      sectionHeading: 'Heading',
+      sectionBody: 'Text',
+      lists: 'Lists',
+      addList: 'Add list',
+      listTitle: 'Title',
+      listItems: 'Items, one per line',
+      listItemsHint: 'One item per line.',
+      facts: 'Facts',
+      addFact: 'Add facts group',
+      factTitle: 'Title',
+      factLabel: 'Label',
+      factValue: 'Value',
+      addFactItem: 'Add fact',
+      remove: 'Remove',
       submit: 'Save changes',
       submitting: 'Saving…',
       cancel: 'Cancel',
       displayNameRequired: 'Display name is required.',
+      versionConflict: 'This content changed elsewhere. Reload before saving again.',
+      saved: 'Saved. New builds use the updated content.',
+      optional: '— optional',
       fallbackError: 'Something went wrong.',
     },
     shell: {
@@ -205,14 +246,36 @@ const translations: Record<Locale, Translations> = {
     },
     edit: {
       title: 'Editează-ți profilul',
-      subtitle: 'Modificările intră în vigoare imediat.',
+      subtitle:
+        'Acesta este conținutul personal pe care îl afișează aspectul tău. Nu este trimis niciodată furnizorului AI.',
       displayName: 'Nume afișat',
+      tagline: 'Slogan',
+      mood: 'Stare',
       bio: 'Bio',
-      bioOptional: '— opțional',
+      sections: 'Secțiuni',
+      addSection: 'Adaugă secțiune',
+      sectionHeading: 'Titlu',
+      sectionBody: 'Text',
+      lists: 'Liste',
+      addList: 'Adaugă listă',
+      listTitle: 'Titlu',
+      listItems: 'Elemente, câte unul pe linie',
+      listItemsHint: 'Câte un element pe linie.',
+      facts: 'Fapte',
+      addFact: 'Adaugă grup de fapte',
+      factTitle: 'Titlu',
+      factLabel: 'Etichetă',
+      factValue: 'Valoare',
+      addFactItem: 'Adaugă fapt',
+      remove: 'Elimină',
       submit: 'Salvează modificările',
       submitting: 'Se salvează…',
       cancel: 'Anulează',
       displayNameRequired: 'Numele afișat este obligatoriu.',
+      versionConflict:
+        'Conținutul a fost modificat în altă parte. Reîncarcă înainte de a salva din nou.',
+      saved: 'Salvat. Compilările noi folosesc conținutul actualizat.',
+      optional: '— opțional',
       fallbackError: 'Ceva nu a mers bine.',
     },
     shell: {

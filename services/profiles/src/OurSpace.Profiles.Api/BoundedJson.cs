@@ -9,6 +9,7 @@ namespace OurSpace.Profiles.Api;
 internal static class BoundedJson
 {
     public const int RevisionRequestBytes = 128 * 1024;
+    public const int ContentRequestBytes = 128 * 1024;
 
     public static async Task<(T? Value, IResult? Error)> ReadAsync<T>(HttpContext context, int maxBytes) where T : class
     {

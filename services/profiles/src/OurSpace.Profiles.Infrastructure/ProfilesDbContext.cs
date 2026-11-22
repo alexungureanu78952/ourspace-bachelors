@@ -37,10 +37,16 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var profile = modelBuilder.Entity<Profile>();
-        profile.ToTable("Profiles", table => table.HasCheckConstraint("CK_Profiles_DisplayName", "char_length(btrim(\"DisplayName\")) BETWEEN 1 AND 200"));
+        profile.ToTable("Profiles", table =>
+        {
+            table.HasCheckConstraint("CK_Profiles_DisplayName", "char_length(btrim(\"DisplayName\")) BETWEEN 1 AND 200");
+            table.HasCheckConstraint("CK_Profiles_ContentVersion", "\"ContentVersion\" >= 1");
+        });
         profile.HasKey(p => p.Id);
         profile.Property(p => p.DisplayName).HasMaxLength(200).IsRequired();
-        profile.Property(p => p.Bio).HasMaxLength(500).IsRequired().HasDefaultValue(string.Empty);
+        profile.Property(p => p.Bio).HasMaxLength(2000).IsRequired().HasDefaultValue(string.Empty);
+        profile.Property(p => p.Content).HasColumnType("jsonb");
+        profile.Property(p => p.ContentVersion).HasDefaultValue(1).IsConcurrencyToken();
         profile.HasIndex(p => p.OwnerId).IsUnique().HasFilter("NOT \"IsArchived\"");
 
         var revision = modelBuilder.Entity<ProfileRevision>();

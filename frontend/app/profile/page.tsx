@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { getMyProfile, type Profile } from '../../lib/api';
+import { getMyProfile, getProfileContent, type Profile, type ProfileContent } from '../../lib/api';
 import { useAuth, Shell, Spinner, ghostBtn } from '../../components/shared';
 import { useTranslation, dateLocaleMap } from '../../lib/i18n';
 
@@ -12,13 +12,19 @@ export default function ProfilePage() {
   const { t, locale } = useTranslation();
   const p = t.profile;
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
+  const [content, setContent] = useState<ProfileContent | null>(null);
 
   useEffect(() => {
     if (auth.kind !== 'ready') return;
     getMyProfile()
-      .then((prof) => {
+      .then(async (prof) => {
         setProfile(prof);
-        if (!prof) router.replace('/create');
+        if (!prof) {
+          router.replace('/create');
+          return;
+        }
+        const loaded = await getProfileContent(prof.id);
+        setContent(loaded.content);
       })
       .catch(() => {
         setProfile(null);
@@ -78,7 +84,42 @@ export default function ProfilePage() {
           }}
         >
           <Field label={p.displayName} value={profile.displayName} large />
+          {content?.tagline && <Field label={t.edit.tagline} value={content.tagline} />}
+          {content?.mood && <Field label={t.edit.mood} value={content.mood} />}
           {profile.bio && <Field label={p.bio} value={profile.bio} />}
+          {content?.sections.map((section) => (
+            <Field key={section.id} label={section.heading} value={section.body || '—'} />
+          ))}
+          {content?.lists.map((list) => (
+            <Field key={list.id} label={list.title} value={list.items.join(' · ')} />
+          ))}
+          {content?.facts.map((group) => (
+            <div key={group.id}>
+              {group.title && (
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 600,
+                    letterSpacing: '0.1em',
+                    textTransform: 'uppercase',
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  {group.title}
+                </span>
+              )}
+              <dl style={{ marginTop: 6, display: 'grid', gap: 6 }}>
+                {group.items.map((item, index) => (
+                  <div key={index} style={{ display: 'flex', gap: 10 }}>
+                    <dt style={{ fontSize: 13, color: 'var(--text-muted)', minWidth: 90 }}>
+                      {item.label}
+                    </dt>
+                    <dd style={{ margin: 0, fontSize: 15 }}>{item.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ))}
         </div>
       </div>
     </Shell>

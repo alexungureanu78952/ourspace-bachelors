@@ -171,6 +171,8 @@ public sealed class RevisionTests
             Task.FromResult(items.SingleOrDefault(p => p.OwnerId == ownerId));
 
         public Task UpdateAsync(Profile profile, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task UpdateContentAsync(Profile profile, int expectedVersion, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class MemoryRevisions : IRevisionStore

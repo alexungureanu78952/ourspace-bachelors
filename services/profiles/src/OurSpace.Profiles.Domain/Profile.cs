@@ -17,8 +17,29 @@ public sealed class Profile
     public Guid OwnerId { get; private set; }
     public string DisplayName { get; private set; } = string.Empty;
     public string Bio { get; private set; } = string.Empty;
+
+    /// <summary>profile-data-v2 JSON; null for profiles created before the document format.</summary>
+    public string? Content { get; private set; }
+
+    /// <summary>Optimistic concurrency token for the content form (also the If-Match value).</summary>
+    public int ContentVersion { get; private set; } = 1;
+
     public DateTimeOffset CreatedAt { get; private set; }
     public bool IsArchived { get; private set; }
+
+    public ProfileContent GetContent() =>
+        Content is null ? ProfileContent.FromLegacy(DisplayName, Bio) : ProfileContent.Parse(Content);
+
+    /// <summary>Replaces the content and keeps the legacy display name and bio columns in step.</summary>
+    public void SetContent(ProfileContent content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        content.Validate();
+        Content = content.Serialize();
+        DisplayName = content.DisplayName.Trim();
+        Bio = content.Bio.Trim();
+        ContentVersion++;
+    }
 
     public static Profile Create(Guid id, Guid ownerId, string displayName, string bio, DateTimeOffset createdAt)
     {
@@ -33,9 +54,9 @@ public sealed class Profile
 
         ArgumentNullException.ThrowIfNull(bio);
         var normalizedBio = bio.Trim();
-        if (normalizedBio.Length > 500 || bio.Any(c => char.IsControl(c) && c != '\n' && c != '\r'))
+        if (normalizedBio.Length > 2000 || bio.Any(c => char.IsControl(c) && c != '\n' && c != '\r'))
         {
-            throw new ProfileValidationException("Bio must be at most 500 characters without control characters.");
+            throw new ProfileValidationException("Bio must be at most 2000 characters without control characters.");
         }
 
         return new Profile(id, ownerId, normalized, normalizedBio, createdAt.ToUniversalTime());
@@ -52,13 +73,19 @@ public sealed class Profile
 
         ArgumentNullException.ThrowIfNull(bio);
         var normalizedBio = bio.Trim();
-        if (normalizedBio.Length > 500 || bio.Any(c => char.IsControl(c) && c != '\n' && c != '\r'))
+        if (normalizedBio.Length > 2000 || bio.Any(c => char.IsControl(c) && c != '\n' && c != '\r'))
         {
-            throw new ProfileValidationException("Bio must be at most 500 characters without control characters.");
+            throw new ProfileValidationException("Bio must be at most 2000 characters without control characters.");
         }
 
         DisplayName = normalized;
         Bio = normalizedBio;
+        if (Content is not null)
+        {
+            // Keep a v2 document in step when the legacy profile form edits name or bio.
+            Content = (GetContent() with { DisplayName = normalized, Bio = normalizedBio }).Serialize();
+            ContentVersion++;
+        }
     }
 
     public bool IsOwnedBy(Guid userId) => OwnerId == userId;

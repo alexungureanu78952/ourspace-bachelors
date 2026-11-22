@@ -41,9 +41,28 @@ public sealed class EfProfileStore(ProfilesDbContext database) : IProfileStore
     public Task<Profile?> FindByOwnerAsync(Guid ownerId, CancellationToken cancellationToken) =>
         database.Profiles.AsNoTracking().SingleOrDefaultAsync(p => p.OwnerId == ownerId && !p.IsArchived, cancellationToken);
 
-    public async Task UpdateAsync(Profile profile, CancellationToken cancellationToken)
+    public async Task UpdateAsync(Profile profile, CancellationToken cancellationToken) =>
+        await SaveAsync(profile, null, cancellationToken);
+
+    public async Task UpdateContentAsync(Profile profile, int expectedVersion, CancellationToken cancellationToken) =>
+        await SaveAsync(profile, expectedVersion, cancellationToken);
+
+    private async Task SaveAsync(Profile profile, int? expectedVersion, CancellationToken cancellationToken)
     {
-        database.Profiles.Update(profile);
-        await database.SaveChangesAsync(cancellationToken);
+        var entry = database.Profiles.Update(profile);
+        if (expectedVersion is { } version)
+        {
+            // The caller checked If-Match; make the database check the same version atomically.
+            entry.Property(p => p.ContentVersion).OriginalValue = version;
+        }
+
+        try
+        {
+            await database.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException exception)
+        {
+            throw new ConcurrentUpdateException(exception);
+        }
     }
 }

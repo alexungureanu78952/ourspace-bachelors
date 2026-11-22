@@ -18,6 +18,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
 builder.Services.AddScoped<IProfileStore, EfProfileStore>();
 builder.Services.AddScoped<ProfileOperations>();
+builder.Services.AddScoped<ContentOperations>();
 builder.Services.AddScoped<IRevisionStore, EfRevisionStore>();
 builder.Services.AddScoped<RevisionOperations>();
 builder.Services.AddScoped<IBuildStore, EfBuildStore>();
@@ -132,6 +133,27 @@ profiles.MapGet("/{profileId:guid}", async (Guid profileId, ProfileOperations op
     var profile = await operations.GetAsync(profileId, cancellationToken);
     return profile is null ? Results.NotFound() : Results.Ok(profile);
 });
+profiles.MapGet("/{profileId:guid}/content", async (Guid profileId, HttpContext context, ContentOperations operations, CancellationToken cancellationToken) =>
+{
+    var content = await operations.GetAsync(profileId, cancellationToken);
+    if (content is null) return Results.NotFound();
+    context.Response.Headers.ETag = "\"" + content.Version.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\"";
+    return Results.Ok(content);
+});
+profiles.MapPut("/{profileId:guid}/content", async (Guid profileId, HttpContext context, ContentOperations operations, CancellationToken cancellationToken) =>
+{
+    var ifMatch = context.Request.Headers.IfMatch.ToString();
+    if (string.IsNullOrWhiteSpace(ifMatch)) return Results.StatusCode(StatusCodes.Status428PreconditionRequired);
+    var version = ParseIfMatch(ifMatch);
+    if (version is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["If-Match"] = ["If-Match must be a strong entity tag with a numeric version."] });
+    var (content, error) = await BoundedJson.ReadAsync<ProfileContent>(context, BoundedJson.ContentRequestBytes);
+    if (error is not null) return error;
+    content!.Validate();
+    var updated = await operations.UpdateAsync(profileId, version.Value, content, cancellationToken);
+    if (updated is null) return Results.NotFound();
+    context.Response.Headers.ETag = "\"" + updated.Version.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\"";
+    return Results.Ok(updated);
+});
 profiles.MapPost("/{profileId:guid}/revisions", async (Guid profileId, HttpContext context, RevisionOperations operations, CancellationToken cancellationToken) =>
 {
     var (request, error) = await BoundedJson.ReadAsync<CreateRevisionRequest>(context, BoundedJson.RevisionRequestBytes);
@@ -170,6 +192,16 @@ app.MapGroup("/api/v1").RequireAuthorization("StableUser").MapCreatorGenerationE
 app.MapGroup("/internal/v1/generation-runs").RequireAuthorization(BuildEndpoints.WorkerPolicy).MapGenerationWorkerEndpoints();
 app.MapPreviewContent();
 app.Run();
+
+static int? ParseIfMatch(string value)
+{
+    var text = value.Trim();
+    if (text.StartsWith("W/", StringComparison.Ordinal)) return null;
+    if (text.Length >= 2 && text[0] == '"' && text[^1] == '"') text = text[1..^1];
+    return int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var version) && version > 0
+        ? version
+        : null;
+}
 
 #pragma warning disable CA1050 // Top-level entry-point hook for the ASP.NET Core test host.
 public partial class Program;

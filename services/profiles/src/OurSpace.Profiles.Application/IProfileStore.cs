@@ -8,4 +8,7 @@ public interface IProfileStore
     Task<Profile?> FindAsync(Guid profileId, CancellationToken cancellationToken);
     Task<Profile?> FindByOwnerAsync(Guid ownerId, CancellationToken cancellationToken);
     Task UpdateAsync(Profile profile, CancellationToken cancellationToken);
+
+    /// <summary>Persists content with optimistic concurrency on the If-Match version.</summary>
+    Task UpdateContentAsync(Profile profile, int expectedVersion, CancellationToken cancellationToken);
 }

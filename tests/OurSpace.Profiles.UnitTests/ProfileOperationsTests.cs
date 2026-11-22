@@ -132,5 +132,11 @@ public sealed class ProfileOperationsTests
             UpdateCount++;
             return Task.CompletedTask;
         }
+
+        public Task UpdateContentAsync(Profile profile, int expectedVersion, CancellationToken cancellationToken)
+        {
+            UpdateCount++;
+            return Task.CompletedTask;
+        }
     }
 }

@@ -24,8 +24,17 @@ public sealed class ProfilesBackend(BackendTokens tokens, IHttpClientFactory cli
         SendAsync(context, method, path, null);
 
     /// <summary>Forwards a bounded JSON body unchanged to a fixed, server-built Profiles path.</summary>
-    public Task<HttpResponseMessage?> SendJsonAsync(HttpContext context, HttpMethod method, string path, byte[] json) =>
-        SendAsync(context, method, path, new ByteArrayContent(json) { Headers = { ContentType = new MediaTypeHeaderValue("application/json") } });
+    public Task<HttpResponseMessage?> SendJsonAsync(HttpContext context, HttpMethod method, string path, byte[] json)
+    {
+        var content = new ByteArrayContent(json) { Headers = { ContentType = new MediaTypeHeaderValue("application/json") } };
+        // Content writes are versioned by If-Match; the browser only ever sends a numeric version.
+        if (context.Request.Headers.TryGetValue("If-Match", out var ifMatch) && ifMatch.Count == 1)
+        {
+            content.Headers.TryAddWithoutValidation("If-Match", ifMatch.ToString());
+        }
+
+        return SendAsync(context, method, path, content);
+    }
 
     /// <summary>Relays the JSON document unchanged; the Profiles API owns the revision schema and its validation.</summary>
     public Task<HttpResponseMessage?> CreateRevisionAsync(HttpContext context, Guid profileId, byte[] json) =>

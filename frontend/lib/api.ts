@@ -62,6 +62,58 @@ export async function updateProfile(displayName: string, bio: string): Promise<P
   return res.json() as Promise<Profile>;
 }
 
+// ── Profile content (profile-data-v2) ───────────────────────────────────────
+
+export type ProfileContent = {
+  schemaVersion: 'profile-data-v2';
+  displayName: string;
+  tagline: string;
+  mood: string;
+  bio: string;
+  sections: { id: string; heading: string; body: string }[];
+  lists: { id: string; title: string; items: string[] }[];
+  facts: { id: string; title: string; items: { label: string; value: string }[] }[];
+};
+
+export type ProfileContentResponse = { version: number; content: ProfileContent };
+
+export class VersionConflictError extends Error {
+  constructor() {
+    super('The content version is stale.');
+    this.name = 'VersionConflictError';
+  }
+}
+
+export async function getProfileContent(profileId: string): Promise<ProfileContentResponse> {
+  const res = await fetch(`/bff/profiles/${profileId}/content`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`Loading profile content failed: ${res.status}`);
+  return res.json() as Promise<ProfileContentResponse>;
+}
+
+export async function updateProfileContent(
+  profileId: string,
+  version: number,
+  content: ProfileContent,
+): Promise<ProfileContentResponse> {
+  const csrf = await getCsrf();
+  const res = await fetch(`/bff/profiles/${profileId}/content`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRF-TOKEN': csrf,
+      'If-Match': `"${version}"`,
+    },
+    body: JSON.stringify(content),
+    cache: 'no-store',
+  });
+  if (res.status === 412) throw new VersionConflictError();
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { title?: string };
+    throw new Error(err?.title ?? `Saving profile content failed: ${res.status}`);
+  }
+  return res.json() as Promise<ProfileContentResponse>;
+}
+
 export async function signOut(): Promise<void> {
   // Sign-out must be a real browser navigation so the BFF can redirect through
   // the OIDC end-session endpoint and clear the identity server session.

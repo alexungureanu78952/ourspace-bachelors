@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using OurSpace.Bff.Infrastructure;
@@ -14,7 +15,12 @@ if (args[0] == "initialize")
     Directory.CreateDirectory(directory);
     if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     var marker = Path.Combine(directory, "initialized");
-    if (File.Exists(marker)) { Console.WriteLine("Local deployment secrets already initialized."); return; }
+    if (File.Exists(marker))
+    {
+        Upgrade(directory);
+        Console.WriteLine("Local deployment secrets already initialized; additive upgrades applied.");
+        return;
+    }
     if (Directory.EnumerateFiles(directory).Any()) throw new InvalidOperationException("Incomplete initialization: inspect .local/deployment before retrying.");
     var password = Secret();
     using var caKey = RSA.Create(3072);
@@ -24,17 +30,7 @@ if (args[0] == "initialize")
     using var ca = caRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(2));
     File.WriteAllText(Path.Combine(directory, "ca.crt"), ca.ExportCertificatePem());
     File.WriteAllBytes(Path.Combine(directory, "ca.pfx"), ca.Export(X509ContentType.Pfx, password));
-    using var tlsKey = RSA.Create(3072);
-    var tlsRequest = new CertificateRequest("CN=app.localhost", tlsKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-    var names = new SubjectAlternativeNameBuilder();
-    foreach (var name in new[] { "app.localhost", "identity.localhost", "profiles.localhost", "mailpit", "localhost" }) names.AddDnsName(name);
-    tlsRequest.CertificateExtensions.Add(names.Build());
-    tlsRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
-    tlsRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, true));
-    tlsRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.1") }, true));
-    using var issued = tlsRequest.Create(ca, DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(1), RandomNumberGenerator.GetBytes(16));
-    File.WriteAllText(Path.Combine(directory, "tls.crt"), issued.ExportCertificatePem() + "\n" + ca.ExportCertificatePem());
-    File.WriteAllText(Path.Combine(directory, "tls.key"), tlsKey.ExportPkcs8PrivateKeyPem());
+    IssueTls(directory, ca);
     foreach (var name in new[] { "signing", "encryption", "identity-protection", "bff-protection" })
     {
         using var key = RSA.Create(3072);
@@ -85,6 +81,7 @@ if (args[0] == "initialize")
         WriteJson(Path.Combine(directory, name + ".json"), settings);
     }
     WriteJson(Path.Combine(directory, "migrations.json"), migrations);
+    Upgrade(directory);
     File.WriteAllText(Path.Combine(directory, "initialized"), "Local-only credentials. Do not commit or distribute.\n");
     Console.WriteLine("Local deployment credentials and certificates initialized under ignored .local/deployment.");
 }
@@ -136,6 +133,62 @@ else if (args[0] == "migrate")
 else throw new ArgumentException("Unknown deployment command.");
 
 static string Secret() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+
+// Additive, idempotent upgrades for existing local deployments. Existing passwords, keys and secrets are never
+// regenerated; only missing settings are added and the TLS certificate is reissued (same CA) when a name is missing.
+static void Upgrade(string directory)
+{
+    const string contentOrigin = "https://content.localhost:7443";
+    var workerSecretPath = Path.Combine(directory, "worker-client-secret");
+    if (!File.Exists(workerSecretPath)) File.WriteAllText(workerSecretPath, Secret());
+    var workerSecret = File.ReadAllText(workerSecretPath).Trim();
+
+    var identityPath = Path.Combine(directory, "identity.json");
+    var identity = JsonNode.Parse(File.ReadAllText(identityPath))!.AsObject();
+    identity["Identity"]!["WorkerClientSecret"] = workerSecret;
+    WriteNode(identityPath, identity);
+
+    var profilesPath = Path.Combine(directory, "profiles.json");
+    var profiles = JsonNode.Parse(File.ReadAllText(profilesPath))!.AsObject();
+    profiles["AllowedHosts"] = "profiles.localhost;content.localhost;localhost";
+    profiles["Proxy"]!["AllowedHosts"] = new JsonArray("profiles.localhost", "content.localhost");
+    profiles["Authentication"]!["WorkerClientId"] = "ourspace-worker";
+    profiles["Preview"] = new JsonObject { ["ContentOrigin"] = contentOrigin };
+    WriteNode(profilesPath, profiles);
+
+    var bffPath = Path.Combine(directory, "bff.json");
+    var bff = JsonNode.Parse(File.ReadAllText(bffPath))!.AsObject();
+    bff["Bff"]!["ContentOrigin"] = contentOrigin;
+    WriteNode(bffPath, bff);
+
+    var tlsPath = Path.Combine(directory, "tls.crt");
+    using var current = X509Certificate2.CreateFromPem(File.ReadAllText(tlsPath));
+    if (!current.MatchesHostname("content.localhost"))
+    {
+        var password = identity["Identity"]!["SigningCertificatePassword"]!.GetValue<string>();
+        using var ca = X509CertificateLoader.LoadPkcs12FromFile(Path.Combine(directory, "ca.pfx"), password, X509KeyStorageFlags.Exportable);
+        IssueTls(directory, ca);
+        Console.WriteLine("TLS certificate reissued by the existing local CA to add content.localhost.");
+    }
+}
+
+static void IssueTls(string directory, X509Certificate2 ca)
+{
+    using var tlsKey = RSA.Create(3072);
+    var tlsRequest = new CertificateRequest("CN=app.localhost", tlsKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+    var names = new SubjectAlternativeNameBuilder();
+    foreach (var name in new[] { "app.localhost", "identity.localhost", "profiles.localhost", "content.localhost", "mailpit", "localhost" }) names.AddDnsName(name);
+    tlsRequest.CertificateExtensions.Add(names.Build());
+    tlsRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+    tlsRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, true));
+    tlsRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.1") }, true));
+    using var issued = tlsRequest.Create(ca, DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(1), RandomNumberGenerator.GetBytes(16));
+    File.WriteAllText(Path.Combine(directory, "tls.crt"), issued.ExportCertificatePem() + "\n" + ca.ExportCertificatePem());
+    File.WriteAllText(Path.Combine(directory, "tls.key"), tlsKey.ExportPkcs8PrivateKeyPem());
+}
+
+static void WriteNode(string path, JsonNode node) =>
+    File.WriteAllText(path, node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
 static string Connection(string service, string username, string password) =>
     new NpgsqlConnectionStringBuilder { Host = service + "-db", Database = "ourspace_" + service, Username = username, Password = password }.ConnectionString;
 static void WriteJson(string file, object value) => File.WriteAllText(file, JsonSerializer.Serialize(value, new JsonSerializerOptions { WriteIndented = true }) + "\n");

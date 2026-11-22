@@ -1,0 +1,18 @@
+# Build worker: trusted runtime, validator and job-protocol client. The TypeScript compiler (JSX parser) and
+# esbuild (runtime bundle) are needed at run time, so dev dependencies are kept.
+FROM node:24-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json tsconfig.json ./
+RUN npm ci --ignore-scripts && node node_modules/esbuild/install.js
+COPY runtime/ ./runtime/
+RUN node_modules/.bin/tsc
+
+FROM node:24-alpine
+WORKDIR /app
+COPY --from=build /app/package.json ./
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/.build ./.build
+ENV NODE_ENV=production \
+    NODE_EXTRA_CA_CERTS=/run/secrets/ca.crt
+USER node
+ENTRYPOINT ["node", ".build/runtime/worker/src/main.js"]

@@ -177,6 +177,40 @@ services:
       retries: 12
       start_period: 20s
 
+  worker:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.worker
+    environment:
+      WORKER_IDENTITY_ORIGIN: https://identity.localhost:7443
+      WORKER_PROFILES_ORIGIN: https://profiles.localhost:7443
+      WORKER_FRAMING_ORIGIN: https://app.localhost:7443
+      WORKER_CLIENT_SECRET_FILE: /run/secrets/worker-client-secret
+    secrets:
+      - ca.crt
+      - worker-client-secret
+    depends_on:
+      gateway:
+        condition: service_healthy
+    # Internal-only network: the gateway is the sole reachable peer and there is no outbound internet access.
+    networks:
+      - worker
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 768m
+    pids_limit: 64
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
   gateway:
     image: caddy:2-alpine@sha256:d8542f48d34a9cf4e4c11a478865229840e87e4c96ea3f439101f31a5d35f75f
     ports:
@@ -194,6 +228,11 @@ services:
         ipv4_address: 172.29.249.10
         aliases:
           - app.localhost
+          - identity.localhost
+          - profiles.localhost
+          - content.localhost
+      worker:
+        aliases:
           - identity.localhost
           - profiles.localhost
     read_only: true
@@ -252,6 +291,8 @@ networks:
     ipam:
       config:
         - subnet: 172.29.249.0/24
+  worker:
+    internal: true
 
 volumes:
   profiles-data:
@@ -290,3 +331,5 @@ secrets:
     file: ../.local/deployment/tls.crt
   tls.key:
     file: ../.local/deployment/tls.key
+  worker-client-secret:
+    file: ../.local/deployment/worker-client-secret

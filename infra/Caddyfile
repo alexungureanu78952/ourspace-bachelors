@@ -15,5 +15,20 @@ https://identity.localhost:7443 {
 }
 https://profiles.localhost:7443 {
     tls /run/secrets/tls.crt /run/secrets/tls.key
-    reverse_proxy profiles:8080
+    # Previews are served only from the content origin, which carries no application cookies.
+    handle /preview/* {
+        respond 404
+    }
+    handle {
+        reverse_proxy profiles:8080
+    }
+}
+https://content.localhost:7443 {
+    tls /run/secrets/tls.crt /run/secrets/tls.key
+    handle /preview/* {
+        reverse_proxy profiles:8080
+    }
+    handle {
+        respond 404
+    }
 }

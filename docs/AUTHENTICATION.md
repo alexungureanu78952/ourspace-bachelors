@@ -41,6 +41,7 @@ Identity configuration:
 - Identity__Issuer=https://localhost:7101
 - Identity__BffOrigin=https://localhost:7102
 - Identity__ClientSecret: a generated secret of at least 32 characters, also supplied to the BFF
+- Identity__WorkerClientSecret: a distinct generated secret of at least 32 characters for the build worker's client-credentials client (ourspace-worker, scope ourspace.worker)
 - Email__Host, Email__Port, Email__From
 - Email__UseTls=true by default: SMTP STARTTLS is required. Optional Email__Username and Email__Password configure SMTP authentication.
 - For a local email catcher only: Email__Host=localhost, Email__Port set to its SMTP port, Email__UseTls=false. Plain SMTP is restricted to Development. Confirmation remains mandatory.
@@ -51,12 +52,15 @@ BFF configuration:
 - Bff__Authority=https://localhost:7101
 - Bff__ClientSecret: the same confidential client secret
 - Bff__ProfilesOrigin=https://localhost:7103
+- Bff__ContentOrigin: the preview content origin, the only allowed frame-src
 
 Profiles configuration:
 
 - ConnectionStrings__Profiles
 - Authentication__Authority=https://localhost:7101
 - Authentication__Audience=ourspace.profiles
+- Preview__ContentOrigin: exact HTTPS origin serving /preview/{token}, without application cookies
+- Authentication__WorkerClientId (optional, default ourspace-worker)
 
 Start each service in its configured terminal using dotnet run --project services/identity/src/OurSpace.Identity.Api --urls https://localhost:7101, and the corresponding BFF/profiles projects and ports. Open Identity /account/register, confirm through the local mailbox, then open BFF /bff/login. The BFF root page includes sign-in/sign-out actions; JSON profile routes are /bff/profiles and /bff/profiles/{id}.
 

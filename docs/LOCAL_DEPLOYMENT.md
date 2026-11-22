@@ -18,8 +18,11 @@ Startup generates random passwords, client credentials, a local CA and separate 
 - Accounts/registration: https://identity.localhost:7443/account/register
 - Local mailbox: http://localhost:8025
 - Profiles readiness: https://profiles.localhost:7443/health/ready
+- Preview content origin: https://content.localhost:7443/preview/{token} (serves only sandboxed previews)
 
 The .localhost names resolve to loopback in the browser; Docker aliases resolve those same names to the HTTPS gateway inside the deployment. No hosts-file edit is required. Gateway and mailbox ports bind only to loopback. Database ports 55432/55433/55434 also bind only loopback for developer tooling. The fixed private Docker subnet is 172.29.249.0/24; change both Compose and the generated trusted-proxy configuration if that subnet conflicts with another local network.
+
+The build worker runs on an internal-only Docker network whose single peer is the gateway, so it has no outbound internet access. It authenticates with a client-credentials secret generated into .local/deployment/worker-client-secret. Upgrading an existing deployment is additive: initialize adds the worker secret and preview settings, and reissues the TLS certificate from the existing local CA when content.localhost is missing. Existing passwords, keys and the CA are never regenerated.
 
 Caddy terminates HTTPS and forwards to unexposed HTTP services on the private Docker network. Only its explicit IP is trusted for forwarded scheme/client-IP headers. Access logging is disabled to keep authorization codes, state and email tokens out of request logs.
 
@@ -90,5 +93,9 @@ This is a single-machine local deployment. Public hosting still needs real DNS/T
 Implementation references: [ASP.NET Core Data Protection](https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/configuration/overview?view=aspnetcore-10.0), [trusted forwarded headers](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer?view=aspnetcore-10.0), [Mailpit SMTP configuration](https://mailpit.axllent.org/docs/configuration/smtp/).
 
 ## Verification record
+
+Verified locally on 2026-11-22 after a backup: the additive upgrade left all existing secrets byte-identical, migrations applied, and all services including the worker became healthy. A seeded build job was claimed and built by the containerized worker and accepted by Profiles. The preview was served from the content origin with the runtime CSP and no cookies, while the Profiles origin and other content paths returned 404. The worker could not reach the internet. The browser scenario was not re-run: no Edge or Playwright Chromium was installed.
+
+Known local issue (2026-11-22): with Docker 29.9 on Windows, docker compose up --build (buildx bake) asks for an fs.read entitlement for infra/Dockerfile even though it is inside the build context, so npm run local:up fails at the build step. Workaround used: build each image with docker build -t ourspace-local-<service> -f <Dockerfile> . from the repository root, then docker compose -f infra/compose.yml up -d --no-build --wait.
 
 Verified locally on 2026-10-20: all services healthy, migration job exited successfully, full Docker browser scenario passed with actual STARTTLS email, confirmation links and BFF sessions survived forced container recreation, persisted key XML was encrypted, and runtime roles had no superuser/database/role creation flags. The backend gate passed 23 tests with zero build warnings; the runtime gate passed 77 tests. Database backups restored successfully into isolated scratch databases. Public SMTP delivery, internet hosting, key rotation and lost-host recovery have not been exercised.

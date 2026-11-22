@@ -111,3 +111,29 @@ Decision (2026-10-20, approved by the user): public email/password registration 
 ## ADR-012: Reproducible local Docker deployment
 
 Decision (2026-10-20, approved by the user): deploy locally using Caddy as the HTTPS gateway and Mailpit as the captured mailbox. Persist separate encrypted Identity/BFF key rings and databases; apply schema migrations through a one-shot privileged job and run services with limited database roles. Generate ignored credentials and certificates rather than embedding secrets in images or source. The user explicitly approved disabling SMTP revocation-list checks only for the generated local CA in LocalDocker, because that CA has no CRL service. Keep TLS, hostname and CA-chain validation; reject that setting in production. See [local deployment](LOCAL_DEPLOYMENT.md) for operational scope and verification.
+
+## ADR-013: Deliver the profile/AI pipeline before account lifecycle
+
+Decision (2026-11-22, approved by the user): implement owned profile revisions, the build/validation worker with private preview, and AI generation/repair through that pipeline before the [account lifecycle and service consistency](ACCOUNT_LIFECYCLE.md) increment. The lifecycle increment remains required work; its design is unchanged and is implemented afterwards, together with or before the social services that share its RabbitMQ outbox/inbox infrastructure. Until then, suspension/deletion guarantees are not available and must not be described as controls.
+
+Rationale: AI-assisted profiles are the thesis's primary contribution and need the most evaluation time; lifecycle controls add little to the demonstration. The reordering is accepted only while the following constraints keep the later lifecycle work additive rather than a refactor:
+
+- Every private Profiles operation (profiles, revisions, build jobs, generation runs, preview sessions, publication) authorizes through the application-layer current-user check in its operations class. No endpoint, worker or adapter reads ownership or the caller identity elsewhere. The future eligibility port is added at that single point.
+- Public artifact delivery resolves visibility through one query path, so a later local account-status projection is a single additional condition.
+- Long-running work (build jobs, generation runs) records the owner and supports a cancelled terminal state. A later suspension cancels queued work and re-checks eligibility before committing results, without changing job state machines.
+- Revision, job and publication records never store account status. Account state stays owned by Identity and is projected, not copied, into new tables.
+- Integration events continue to use the existing Profiles outbox envelope; adding a dispatcher later does not change producers.
+
+Consequence: the demo-critical path arrives months earlier; a period exists in which a suspended account is not blocked by Profiles. This is acceptable for the local-only deployment and must be resolved before any public hosting.
+
+## ADR-014: Validation worker, service credential and preview origin
+
+Status: implemented 2026-11-22 under ADR-013; recorded for user review. Each point can be revised independently.
+
+- Build worker: a TypeScript process under runtime/worker wraps the existing assembleArtifact. It claims jobs from Profiles over the contracted internal endpoints, with fencing tokens and 60-second leases. Profiles stays the only owner of job, attempt and artifact state; the worker has no database access.
+- Per-attempt bounding: each attempt runs in a new Node child process. The child gets an empty environment and runs under Node's permission model (reads limited to the compiled runtime, dependencies and package.json; no writes, child processes, worker threads or addons). It also has a 128 MB heap limit, a 10-second wall-clock limit and a 4 MB output limit. Timeouts and crashes are terminal failed results (BUILD_RESOURCE_LIMIT) and are not retried; only infrastructure failures are retried. This bounds a parser that never executes submitted code. It is not the adversarial arbitrary-code sandbox required by ADR-004, which stays disabled.
+- Network: in Docker, the worker sits on an internal network whose only peer is the gateway, so it has no outbound internet access. The Node permission model in Node 24 does not restrict sockets; the network boundary comes from the container.
+- Service credential: the worker uses OAuth client credentials from Identity (client ourspace-worker, scope ourspace.worker, audience ourspace.profiles), as planned for service credentials in ACCOUNT_LIFECYCLE.md. The browser client cannot request the worker scope. Worker tokens carry a non-GUID subject and are refused by user endpoints; user tokens are refused by worker endpoints.
+- Artifact acceptance: Profiles recomputes the HTML and header digests and binds sourceDigest to the revision. It accepts only the runtime's exact header set with the expected CSP shape, then stores the artifact immutably (UPDATE is rejected by trigger). It does not re-run JSX/CSS validation; the worker is trusted for that.
+- Preview delivery: previews are served only from a separate content origin (content.localhost locally) by an anonymous endpoint, authorized by a random 256-bit token. Only the token's SHA-256 is stored, and the token expires after 10 minutes. The content origin carries no application cookies; the artifact's own CSP sandboxes the document and restricts framing to the application origin. Locally, app.localhost and content.localhost are same-site; production needs a separate registrable domain.
+- Data: a build embeds a snapshot of the profile data taken when it is scheduled. Editing the display name or bio afterwards needs a new build.

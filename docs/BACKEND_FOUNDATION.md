@@ -94,10 +94,36 @@ Test signing keys and static issuer metadata live in the test assembly only. The
 
 Packages and the EF tool are pinned; NuGet lockfiles support --locked-mode. Recommended analyzers and warnings-as-errors apply to handwritten code. EF migration files are marked generated in EditorConfig. Use dotnet format OurSpace.slnx before committing C# changes. Keep the installed SDK/runtime security patches current; global.json currently records the available 10.0.204 SDK with compatible .NET 10 feature-band roll-forward; container SDK/runtime images are pinned by digest.
 
+### Profile revisions
+
+Owned, immutable source revisions (ADR-003) are stored in ProfileRevisions:
+
+- POST /api/v1/profiles/{profileId}/revisions appends a manual revision; 201 and Location. The body is {parentRevisionId?, source}, where source is a profile-source-v1 bundle (manifest plus exactly Profile.tsx and styles.css).
+- GET /api/v1/profiles/{profileId}/revisions lists metadata newest first, with an opaque cursor and limit (default 20, maximum 50).
+- GET /api/v1/profiles/{profileId}/revisions/{revisionId} returns the revision with its source.
+- The BFF relays these under /bff/profiles/{id}/revisions. Mutations require the CSRF token, like other BFF writes.
+
+The service enforces bundle shape only: exact version identifiers, entry point, the per-file and 64 KiB serialized-bundle limits from runtime policy, and well-formed Unicode. Unknown members are 400, missing fields 400 and unsupported bundles 422 with a code. Both the BFF and the API cap request bodies at 128 KiB (413). JSX grammar, CSS and tree policy are not checked here; the runtime worker will do that before any artifact exists, so an accepted revision is not a valid or publishable profile.
+
+sourceDigest is the SHA-256 of the runtime's canonical JSON for the bundle. A unit test pins it against the TypeScript serializer, so it equals the artifact metadata sourceDigest. A parent must belong to the same profile, and a repair revision requires a parent. A database trigger rejects UPDATE on revision rows. DELETE is left available for the future erasure workflow.
+
+All private Profiles operations authorize through ProfileAccess, the insertion point for account eligibility per ADR-013. Not yet implemented for revisions: Idempotency-Key handling, rate limits and audit events.
+
+### Build jobs, artifacts and previews
+
+Builds follow the job state machine in DOMAIN_AND_API_CONTRACTS.md; see ADR-014 for the decisions behind them.
+
+- Creators: POST /api/v1/profiles/{profileId}/revisions/{revisionId}/build-jobs schedules a build (202). GET /api/v1/build-jobs/{jobId} returns status, attempts and diagnostics. POST /api/v1/build-jobs/{jobId}/cancellation is idempotent. POST /api/v1/artifacts/{artifactId}/preview-sessions returns a short-lived preview URL on the content origin. The BFF relays all four under /bff.
+- Worker (scope ourspace.worker only): POST /internal/v1/build-jobs/claim, /{jobId}/heartbeat and /{jobId}/completion. Claims use FOR UPDATE SKIP LOCKED. Every claim increments the fencing token, and only the current token may heartbeat or complete. Completion is idempotent for the same attempt and outcome. A cancellation requested while running wins over any result.
+- Leases: an expired lease makes the job claimable again while attempts remain (3 by default). Otherwise the job settles as failed, or as cancelled when cancellation was requested.
+- Preview: GET /preview/{token} is anonymous and answers with the stored artifact bytes and headers. Caddy routes it only from the content origin.
+
+Tests cover the state machine and artifact verification (unit), the full HTTP protocol on PostgreSQL including six concurrent claimants and stale fencing, and real OpenIddict client-credentials tokens validated by Profiles. The deployed stack was also checked end to end on 2026-11-22: a seeded job was built by the containerized worker, the preview was served from the content origin with the runtime CSP and no cookies, the Profiles origin refused previews, and the worker had no outbound internet access. The SPA path (login, design page, iframe) has not been exercised by an automated browser test, because no browser was available on the validation machine.
+
 ## Remaining work and next decisions
 
-The approved immediate milestone is [account lifecycle and service consistency](ACCOUNT_LIFECYCLE.md), including staged suspension/deletion, service authentication and RabbitMQ. Its delivery status is tracked explicitly. One active profile per account is now enforced by a filtered unique index; pre-existing duplicates are preserved as archived profiles and excluded from profile lookup. Creating another active profile returns HTTP 409.
+Per ADR-013, the [account lifecycle and service consistency](ACCOUNT_LIFECYCLE.md) milestone follows the revision, validation-worker and AI pipeline. It includes staged suspension/deletion, service authentication and RabbitMQ. Its delivery status is tracked explicitly. One active profile per account is now enforced by a filtered unique index; pre-existing duplicates are preserved as archived profiles and excluded from profile lookup. Creating another active profile returns HTTP 409.
 
-OpenIddict and a dedicated ASP.NET Core BFF are now approved. The approved account flows are implemented; follow [AUTHENTICATION.md](AUTHENTICATION.md) for their configuration and operational limits. Profile revisions, durable validation jobs, private preview, publication, rollback, API idempotency, resource/rate limits and complete error/audit conventions follow this foundation. Social graph, content, feed and messaging remain separate required services.
+OpenIddict and a dedicated ASP.NET Core BFF are now approved. The approved account flows are implemented; follow [AUTHENTICATION.md](AUTHENTICATION.md) for their configuration and operational limits. Publication, rollback, API idempotency, resource/rate limits and complete error/audit conventions follow this foundation. Social graph, content, feed and messaging remain separate required services.
 
 References: [ASP.NET Core integration testing](https://learn.microsoft.com/en-us/aspnet/core/test/integration-tests?view=aspnetcore-10.0), [JWT validation](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/configure-jwt-bearer-authentication?view=aspnetcore-10.0), [EF migrations](https://learn.microsoft.com/en-us/ef/core/managing-schemas/migrations/).

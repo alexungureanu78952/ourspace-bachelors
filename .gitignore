@@ -5,6 +5,7 @@ runtime/profile-spike/artifacts/
 runtime/profile-spike/test-results/
 
 .build/
+*.tsbuildinfo
 runtime/profile-v1/artifacts/
 **/bin/
 **/obj/

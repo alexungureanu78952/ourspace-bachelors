@@ -63,6 +63,9 @@ export default function ProfilePage() {
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
+            <button onClick={() => router.push('/editor')} style={ghostBtn}>
+              {t.editor.open}
+            </button>
             <button onClick={() => router.push('/design')} style={ghostBtn}>
               {t.design.open}
             </button>

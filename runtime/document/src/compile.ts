@@ -320,7 +320,7 @@ export function compileDocument(document: ProfileDocument): CompiledProfile {
     if (++nodes > LIMITS.nodes)
       throw new ContractError('TREE_COMPLEXITY', 'Tree exceeds limits', '$');
   }
-  if (Buffer.byteLength(css, 'utf8') > LIMITS.cssBytes)
+  if (new TextEncoder().encode(css).length > LIMITS.cssBytes)
     throw new ContractError('SIZE_LIMIT', 'CSS exceeds byte limit', 'styles.css');
   if ((css.match(/\{/g) ?? []).length > LIMITS.cssRules)
     throw new ContractError('CSS_SELECTOR', 'Too many CSS rules', 'styles.css');

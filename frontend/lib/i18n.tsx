@@ -69,6 +69,61 @@ export type Translations = {
   shell: {
     signOut: string;
   };
+  editor: {
+    open: string;
+    title: string;
+    subtitle: string;
+    main: string;
+    aside: string;
+    addComponent: string;
+    empty: string;
+    dragHint: string;
+    layout: string;
+    surface: string;
+    align: string;
+    width: string;
+    heading: string;
+    variant: string;
+    presentation: string;
+    columns: string;
+    divider: string;
+    showTagline: string;
+    showMood: string;
+    contentItem: string;
+    moveUp: string;
+    moveDown: string;
+    toAside: string;
+    toMain: string;
+    remove: string;
+    theme: string;
+    palette: string;
+    backgroundKind: string;
+    angle: string;
+    stops: string;
+    headingFont: string;
+    bodyFont: string;
+    scale: string;
+    headingWeight: string;
+    headingCase: string;
+    letterSpacing: string;
+    spacing: string;
+    shadow: string;
+    hover: string;
+    radius: string;
+    borderWidth: string;
+    borderStyle: string;
+    contrast: string;
+    preview: string;
+    previewEmpty: string;
+    save: string;
+    saving: string;
+    saved: string;
+    diagnostics: string;
+    fromTemplate: string;
+    fromCurrent: string;
+    back: string;
+    fallbackError: string;
+  };
   design: {
     open: string;
     title: string;
@@ -173,6 +228,62 @@ const translations: Record<Locale, Translations> = {
     },
     shell: {
       signOut: 'Sign out',
+    },
+    editor: {
+      open: 'Visual editor',
+      title: 'Design without code',
+      subtitle:
+        'Arrange components and set a theme. The preview uses the same compiler and validator as the build worker. Saving creates a document revision and builds it.',
+      main: 'Main column',
+      aside: 'Aside',
+      addComponent: 'Add',
+      empty: 'No components yet.',
+      dragHint: 'Drag a card or use the arrows to reorder.',
+      layout: 'Layout',
+      surface: 'Surface',
+      align: 'Alignment',
+      width: 'Width',
+      heading: 'Heading',
+      variant: 'Variant',
+      presentation: 'Presentation',
+      columns: 'Columns',
+      divider: 'Divider',
+      showTagline: 'Show tagline',
+      showMood: 'Show mood',
+      contentItem: 'Content',
+      moveUp: 'Up',
+      moveDown: 'Down',
+      toAside: 'To aside',
+      toMain: 'To main',
+      remove: 'Remove',
+      theme: 'Theme',
+      palette: 'Palette',
+      backgroundKind: 'Background',
+      angle: 'Angle',
+      stops: 'Stops',
+      headingFont: 'Heading font',
+      bodyFont: 'Body font',
+      scale: 'Scale',
+      headingWeight: 'Heading weight',
+      headingCase: 'Heading case',
+      letterSpacing: 'Letter spacing',
+      spacing: 'Spacing',
+      shadow: 'Shadow',
+      hover: 'Hover',
+      radius: 'Radius',
+      borderWidth: 'Border width',
+      borderStyle: 'Border style',
+      contrast: 'Contrast warnings',
+      preview: 'Live preview',
+      previewEmpty: 'Add a header to see the profile.',
+      save: 'Save and build',
+      saving: 'Saving…',
+      saved: 'Saved. The preview updates when the build finishes.',
+      diagnostics: 'Build problems',
+      fromTemplate: 'Started from a template; your current revision is code.',
+      fromCurrent: 'Started from your current layout.',
+      back: 'Back to profile',
+      fallbackError: 'Something went wrong.',
     },
     design: {
       open: 'Design layout',
@@ -280,6 +391,62 @@ const translations: Record<Locale, Translations> = {
     },
     shell: {
       signOut: 'Deconectare',
+    },
+    editor: {
+      open: 'Editor vizual',
+      title: 'Proiectează fără cod',
+      subtitle:
+        'Aranjează componentele și alege o temă. Previzualizarea folosește același compilator și validator ca workerul de compilare. Salvează o revizie de document și o compilează.',
+      main: 'Coloana principală',
+      aside: 'Coloana laterală',
+      addComponent: 'Adaugă',
+      empty: 'Nicio componentă încă.',
+      dragHint: 'Trage un card sau folosește săgețile pentru a reordona.',
+      layout: 'Aspect',
+      surface: 'Suprafață',
+      align: 'Aliniere',
+      width: 'Lățime',
+      heading: 'Titlu',
+      variant: 'Variantă',
+      presentation: 'Prezentare',
+      columns: 'Coloane',
+      divider: 'Separator',
+      showTagline: 'Arată sloganul',
+      showMood: 'Arată starea',
+      contentItem: 'Conținut',
+      moveUp: 'Sus',
+      moveDown: 'Jos',
+      toAside: 'În lateral',
+      toMain: 'În principal',
+      remove: 'Elimină',
+      theme: 'Temă',
+      palette: 'Paletă',
+      backgroundKind: 'Fundal',
+      angle: 'Unghi',
+      stops: 'Opriri',
+      headingFont: 'Font titluri',
+      bodyFont: 'Font text',
+      scale: 'Scară',
+      headingWeight: 'Greutate titluri',
+      headingCase: 'Majuscule titluri',
+      letterSpacing: 'Spațiere litere',
+      spacing: 'Spațiere',
+      shadow: 'Umbră',
+      hover: 'Hover',
+      radius: 'Rază',
+      borderWidth: 'Grosime bordură',
+      borderStyle: 'Stil bordură',
+      contrast: 'Avertismente de contrast',
+      preview: 'Previzualizare live',
+      previewEmpty: 'Adaugă un antet pentru a vedea profilul.',
+      save: 'Salvează și compilează',
+      saving: 'Se salvează…',
+      saved: 'Salvat. Previzualizarea se actualizează când compilarea se termină.',
+      diagnostics: 'Probleme de compilare',
+      fromTemplate: 'Pornit de la un șablon; revizia actuală este cod.',
+      fromCurrent: 'Pornit de la aspectul actual.',
+      back: 'Înapoi la profil',
+      fallbackError: 'Ceva nu a mers greșit.',
     },
     design: {
       open: 'Design aspect',

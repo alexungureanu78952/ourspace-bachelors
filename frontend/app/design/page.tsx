@@ -77,10 +77,11 @@ export default function DesignPage() {
         return;
       }
       const latest = await getLatestRevision(profile.id);
+      const codeRevision = latest?.source.files['Profile.tsx'] !== undefined;
       setState({
         profile,
-        files: latest?.source.files ?? DEFAULT_SOURCE,
-        parentId: latest?.id ?? null,
+        files: codeRevision ? (latest!.source.files as SourceFiles) : DEFAULT_SOURCE,
+        parentId: codeRevision ? latest!.id : null,
       });
     })().catch(() => {
       setState(null);
@@ -115,6 +116,7 @@ function Designer({
   initialParent: string | null;
   onBack: () => void;
 }) {
+  const router = useRouter();
   const { t } = useTranslation();
   const d = t.design;
   const [files, setFiles] = useState<SourceFiles>(initial);
@@ -183,7 +185,12 @@ function Designer({
         (current.status === 'succeeded' || current.status === 'exhausted')
       ) {
         const revision = await getRevision(profile.id, current.currentRevisionId);
-        setFiles(revision.source.files);
+        if (revision.source.files['profile.json']) {
+          // The generator targets documents by default; the visual editor owns that format.
+          router.push('/editor');
+          return;
+        }
+        setFiles(revision.source.files as SourceFiles);
         setParentId(revision.id);
       }
       if (current.status === 'succeeded' && current.resultArtifactId) {

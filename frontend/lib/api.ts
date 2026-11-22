@@ -145,7 +145,7 @@ export type Revision = {
   createdAt: string;
   source: {
     manifest: Record<string, string>;
-    files: SourceFiles;
+    files: Record<string, string>;
   };
 };
 
@@ -190,6 +190,26 @@ async function postJson<T>(path: string, body?: unknown): Promise<T> {
     throw new Error(err.detail ?? err.title ?? `Request failed (${res.status}).`);
   }
   return res.json() as Promise<T>;
+}
+
+export const DOCUMENT_MANIFEST = {
+  schemaVersion: 'profile-source-v2',
+  runtimeVersion: 'profile-runtime-v2',
+  policyVersion: 'profile-policy-v2',
+  entryPoint: 'profile.json',
+  authoring: 'document',
+} as const;
+
+/** Saves a profile-document-v1 as a profile-source-v2 revision. */
+export function createDocumentRevision(
+  profileId: string,
+  document: unknown,
+  parentRevisionId: string | null,
+): Promise<Revision> {
+  return postJson<Revision>(`/bff/profiles/${profileId}/revisions`, {
+    parentRevisionId,
+    source: { manifest: DOCUMENT_MANIFEST, files: { 'profile.json': JSON.stringify(document) } },
+  });
 }
 
 export async function getLatestRevision(profileId: string): Promise<Revision | null> {

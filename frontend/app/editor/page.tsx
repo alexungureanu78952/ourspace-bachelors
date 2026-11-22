@@ -1,0 +1,1171 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useRouter } from 'next/navigation';
+import {
+  cancelGeneration,
+  createDocumentRevision,
+  createPreview,
+  getBuild,
+  getGeneration,
+  getLatestRevision,
+  getMyProfile,
+  getProfileContent,
+  startBuild,
+  startGeneration,
+  type BuildDiagnostic,
+  type BuildJob,
+  type GenerationRun,
+  type Profile,
+  type ProfileContent,
+} from '../../lib/api';
+import {
+  useAuth,
+  Shell,
+  Spinner,
+  ErrorBanner,
+  accentBtn,
+  ghostBtn,
+  input,
+  label,
+} from '../../components/shared';
+import { useTranslation } from '../../lib/i18n';
+import { compileDocument } from '../../../runtime/document/src/compile.js';
+import { contrastRatio } from '../../../runtime/document/src/contrast.js';
+import { documentSchema } from '../../../runtime/document/src/schema.js';
+import type {
+  ProfileComponent,
+  ProfileDocument,
+  Theme,
+} from '../../../runtime/document/src/schema.js';
+import { renderProfile } from '../../../runtime/renderer/src/render.js';
+
+const POLL_MS = 1000;
+const POLL_LIMIT = 120;
+const GENERATION_POLL_MS = 1500;
+const GENERATION_POLL_LIMIT = 400;
+const ACTIVE_RUN = new Set<GenerationRun['status']>(['queued', 'generating', 'building']);
+
+const COMPONENT_TYPES = [
+  'header',
+  'about',
+  'section',
+  'sections',
+  'list',
+  'facts',
+  'divider',
+] as const;
+
+const FONTS = [
+  'system-sans',
+  'humanist-sans',
+  'geometric-sans',
+  'serif-classic',
+  'serif-modern',
+  'slab',
+  'mono',
+  'rounded',
+  'handwritten',
+] as const;
+
+function defaultDocument(content: ProfileContent): ProfileDocument {
+  const main: ProfileComponent[] = [
+    { type: 'header', id: 'header', showTagline: true, showMood: true, avatar: 'none' },
+    { type: 'about', id: 'about', heading: 'About', style: { surface: 'card' } },
+  ];
+  for (const section of content.sections)
+    main.push({
+      type: 'section',
+      id: 'sec-' + section.id,
+      contentId: section.id,
+      variant: 'plain',
+    });
+  for (const list of content.lists)
+    main.push({ type: 'list', id: 'list-' + list.id, contentId: list.id, presentation: 'chips' });
+  for (const facts of content.facts)
+    main.push({
+      type: 'facts',
+      id: 'facts-' + facts.id,
+      contentId: facts.id,
+      presentation: 'rows',
+    });
+  return {
+    schemaVersion: 'profile-document-v1',
+    theme: {
+      palette: {
+        background: '#101322',
+        surface: '#1c2138',
+        text: '#f2f4ff',
+        mutedText: '#b6bdd6',
+        accent: '#5ad1a5',
+        accentText: '#062216',
+        border: '#38405e',
+      },
+      background: { kind: 'solid' },
+      typography: {
+        headingFont: 'serif-modern',
+        bodyFont: 'system-sans',
+        scale: 'normal',
+        headingWeight: 700,
+        headingCase: 'normal',
+        letterSpacing: 'normal',
+      },
+      shape: { radius: 12, borderWidth: 1, borderStyle: 'solid' },
+      spacing: 'normal',
+      shadow: 'soft',
+      hover: 'lift',
+    },
+    layout: { kind: 'single', regions: { main }, socialSlots: [] },
+  };
+}
+
+function normalizeDocument(value: unknown, content: ProfileContent): ProfileDocument {
+  const parsed = documentSchema.safeParse(value);
+  return parsed.success ? parsed.data : defaultDocument(content);
+}
+
+export default function EditorPage() {
+  const auth = useAuth();
+  const router = useRouter();
+  const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
+  const [content, setContent] = useState<ProfileContent | null>(null);
+  const [document, setDocument] = useState<ProfileDocument | null>(null);
+  const [revisionId, setRevisionId] = useState<string | null>(null);
+  const [fromTemplate, setFromTemplate] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (auth.kind !== 'ready') return;
+    getMyProfile()
+      .then(async (p) => {
+        setProfile(p);
+        if (!p) {
+          router.replace('/create');
+          return;
+        }
+        const [loadedContent, latest] = await Promise.all([
+          getProfileContent(p.id),
+          getLatestRevision(p.id),
+        ]);
+        setContent(loadedContent.content);
+        const json = latest?.source.files['profile.json'];
+        if (latest?.source.manifest.schemaVersion === 'profile-source-v2' && json) {
+          try {
+            setDocument(normalizeDocument(JSON.parse(json), loadedContent.content));
+            setRevisionId(latest.id);
+            setFromTemplate(false);
+            return;
+          } catch {
+            // Fall through to a template.
+          }
+        }
+        setDocument(defaultDocument(loadedContent.content));
+        setFromTemplate(true);
+      })
+      .catch((caught) => {
+        setProfile(null);
+        setError(caught instanceof Error ? caught.message : 'Could not load the editor.');
+      });
+  }, [auth.kind, router]);
+
+  if (auth.kind === 'loading') return <Spinner />;
+  if (auth.kind !== 'ready') return null;
+  if (profile === undefined || (profile && (!content || !document))) return <Spinner />;
+  if (profile === null || !content || !document)
+    return <ErrorBanner message={error || 'Could not load the editor.'} />;
+
+  return (
+    <Shell user={auth.user}>
+      <Editor
+        profile={profile}
+        content={content}
+        initialDocument={document}
+        initialRevisionId={revisionId}
+        fromTemplate={fromTemplate}
+      />
+    </Shell>
+  );
+}
+
+function Editor({
+  profile,
+  content,
+  initialDocument,
+  initialRevisionId,
+  fromTemplate,
+}: {
+  profile: Profile;
+  content: ProfileContent;
+  initialDocument: ProfileDocument;
+  initialRevisionId: string | null;
+  fromTemplate: boolean;
+}) {
+  const { t } = useTranslation();
+  const e = t.editor;
+  const router = useRouter();
+  const [document, setDocument] = useState(initialDocument);
+  const [revisionId, setRevisionId] = useState(initialRevisionId);
+  const [description, setDescription] = useState('');
+  const [run, setRun] = useState<GenerationRun | null>(null);
+  const [job, setJob] = useState<BuildJob | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [drag, setDrag] = useState<{ region: Region; index: number } | null>(null);
+  const cancelled = useRef(false);
+
+  const compiled = useMemo(() => {
+    try {
+      return { ...compileDocument(document), error: '' };
+    } catch (caught) {
+      return {
+        tree: null,
+        css: '',
+        error: caught instanceof Error ? caught.message : 'Invalid document.',
+      };
+    }
+  }, [document]);
+
+  const warnings = useMemo(() => contrastWarnings(document), [document]);
+  const preview = useMemo(
+    () => (compiled.tree ? renderProfile(compiled.tree, content) : null),
+    [compiled.tree, content],
+  );
+  const runActive = run !== null && ACTIVE_RUN.has(run.status);
+  const diagnostics: BuildDiagnostic[] = job?.diagnostics ?? [];
+
+  const update = (next: ProfileDocument): void => {
+    setDocument(next);
+    setSaved(false);
+  };
+
+  function changeTheme(patch: Partial<Theme>): void {
+    update({ ...document, theme: { ...document.theme, ...patch } });
+  }
+
+  function components(region: Region): ProfileComponent[] {
+    return region === 'main' ? document.layout.regions.main : (document.layout.regions.aside ?? []);
+  }
+
+  function setRegions(main: ProfileComponent[], aside: ProfileComponent[]): void {
+    update({
+      ...document,
+      layout: { ...document.layout, regions: { main, aside } },
+    });
+  }
+
+  function setComponents(region: Region, list: ProfileComponent[]): void {
+    setRegions(
+      region === 'main' ? list : document.layout.regions.main,
+      region === 'aside' ? list : (document.layout.regions.aside ?? []),
+    );
+  }
+
+  function patchComponent(region: Region, index: number, patch: Partial<ProfileComponent>): void {
+    setComponents(
+      region,
+      components(region).map((component, at) =>
+        at === index ? ({ ...component, ...patch } as ProfileComponent) : component,
+      ),
+    );
+  }
+
+  function move(region: Region, index: number, delta: number, to?: Region): void {
+    const list = [...components(region)];
+    const [item] = list.splice(index, 1);
+    if (!item) return;
+    if (to && to !== region) {
+      const target = [...components(to), item];
+      setRegions(region === 'main' ? list : target, region === 'aside' ? list : target);
+      return;
+    }
+    list.splice(Math.max(0, Math.min(list.length, index + delta)), 0, item);
+    setComponents(region, list);
+  }
+
+  function add(type: (typeof COMPONENT_TYPES)[number]): void {
+    const base = { id: newId(type), style: {} } as const;
+    let component: ProfileComponent;
+    switch (type) {
+      case 'header':
+        component = { ...base, type, showTagline: true, showMood: true, avatar: 'none' };
+        break;
+      case 'about':
+        component = { ...base, type, heading: 'About' };
+        break;
+      case 'sections':
+        component = { ...base, type, variant: 'plain', columns: '1' };
+        break;
+      case 'divider':
+        component = { ...base, type, divider: 'line' };
+        break;
+      case 'section':
+        component = {
+          ...base,
+          type,
+          contentId: content.sections[0]?.id ?? '',
+          variant: 'plain',
+        };
+        break;
+      case 'list':
+        component = {
+          ...base,
+          type,
+          contentId: content.lists[0]?.id ?? '',
+          presentation: 'bullets',
+        };
+        break;
+      case 'facts':
+        component = {
+          ...base,
+          type,
+          contentId: content.facts[0]?.id ?? '',
+          presentation: 'rows',
+        };
+        break;
+    }
+    setComponents('main', [...components('main'), component]);
+  }
+
+  async function save(): Promise<void> {
+    setBusy(true);
+    setError('');
+    setSaved(false);
+    setJob(null);
+    try {
+      const revision = await createDocumentRevision(profile.id, document, revisionId);
+      setRevisionId(revision.id);
+      const build = await startBuild(profile.id, revision.id);
+      setJob(build);
+      let current = build;
+      for (
+        let i = 0;
+        i < POLL_LIMIT && (current.status === 'queued' || current.status === 'running');
+        i++
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+        if (cancelled.current) return;
+        current = await getBuild(current.id);
+        setJob(current);
+      }
+      if (current.status === 'succeeded' && current.artifactId) {
+        const session = await createPreview(current.artifactId);
+        setPreviewUrl(session.url);
+      }
+      if (current.status === 'failed' || current.status === 'rejected') setSaved(false);
+      else setSaved(true);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : e.fallbackError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function generate(): Promise<void> {
+    setBusy(true);
+    setError('');
+    setJob(null);
+    try {
+      let current = await startGeneration(profile.id, description, revisionId);
+      setRun(current);
+      for (let i = 0; i < GENERATION_POLL_LIMIT && ACTIVE_RUN.has(current.status); i++) {
+        await new Promise((resolve) => setTimeout(resolve, GENERATION_POLL_MS));
+        if (cancelled.current) return;
+        current = await getGeneration(current.id);
+        setRun(current);
+      }
+      if (current.currentRevisionId) {
+        const latest = await getLatestRevision(profile.id);
+        const json = latest?.source.files['profile.json'];
+        if (json) {
+          setDocument(normalizeDocument(JSON.parse(json), content));
+          setRevisionId(latest?.id ?? null);
+        }
+      }
+      if (current.status === 'succeeded' && current.resultArtifactId) {
+        const session = await createPreview(current.resultArtifactId);
+        setPreviewUrl(session.url);
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : e.fallbackError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function stop(): Promise<void> {
+    if (!run) return;
+    try {
+      setRun(await cancelGeneration(run.id));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : e.fallbackError);
+    }
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div>
+          <h2 style={{ fontSize: 24, fontWeight: 800 }}>{e.title}</h2>
+          <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 4, maxWidth: 720 }}>
+            {e.subtitle}
+          </p>
+          <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 4 }}>
+            {fromTemplate ? e.fromTemplate : e.fromCurrent}
+          </p>
+        </div>
+        <button onClick={() => router.push('/profile')} style={ghostBtn}>
+          {e.back}
+        </button>
+      </div>
+
+      <section aria-label="AI" style={panel}>
+        <textarea
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          rows={2}
+          maxLength={2000}
+          placeholder="A calm, green, nature-inspired page with large serif headings"
+          style={{ ...input, resize: 'vertical' }}
+        />
+        <div style={{ display: 'flex', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
+          <button
+            onClick={() => void generate()}
+            disabled={busy || description.trim().length === 0}
+            style={accentBtn}
+          >
+            {t.design.ai.generate}
+          </button>
+          {runActive && (
+            <button onClick={() => void stop()} style={ghostBtn}>
+              {t.design.ai.cancel}
+            </button>
+          )}
+          {run && (
+            <span style={{ fontSize: 13, color: 'var(--text-muted)', alignSelf: 'center' }}>
+              {t.design.ai[run.status]}
+            </span>
+          )}
+        </div>
+      </section>
+
+      <div style={columns}>
+        <section aria-label={e.preview} style={{ ...panel, minWidth: 0 }}>
+          <h3 style={heading}>{e.preview}</h3>
+          {compiled.error && <ErrorBanner message={compiled.error} />}
+          {!compiled.error && compiled.tree && (
+            <>
+              <style>{compiled.css}</style>
+              <div style={{ background: '#ffffff', borderRadius: 10, overflow: 'hidden' }}>
+                {preview ?? <p style={{ padding: 16 }}>{e.previewEmpty}</p>}
+              </div>
+            </>
+          )}
+          {previewUrl && (
+            <iframe
+              title="Built preview"
+              sandbox="allow-scripts"
+              src={previewUrl}
+              style={{
+                width: '100%',
+                height: 420,
+                border: '1px solid var(--border)',
+                marginTop: 12,
+              }}
+            />
+          )}
+        </section>
+
+        <section aria-label={e.theme} style={panel}>
+          <h3 style={heading}>{e.theme}</h3>
+          <label style={label}>{e.layout}</label>
+          <select
+            value={document.layout.kind}
+            onChange={(event) => {
+              const kind = event.target.value as ProfileDocument['layout']['kind'];
+              const aside = document.layout.regions.aside ?? [];
+              update({
+                ...document,
+                layout: {
+                  ...document.layout,
+                  kind,
+                  regions:
+                    kind === 'single'
+                      ? { main: [...document.layout.regions.main, ...aside] }
+                      : { main: document.layout.regions.main, aside },
+                },
+              });
+            }}
+            style={input}
+          >
+            {['single', 'two-column', 'sidebar-left', 'sidebar-right'].map((kind) => (
+              <option key={kind}>{kind}</option>
+            ))}
+          </select>
+
+          <label style={{ ...label, marginTop: 12 }}>{e.palette}</label>
+          {(Object.keys(document.theme.palette) as (keyof Theme['palette'])[]).map((key) => (
+            <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
+              <input
+                type="color"
+                value={document.theme.palette[key]}
+                onChange={(event) =>
+                  changeTheme({ palette: { ...document.theme.palette, [key]: event.target.value } })
+                }
+                style={{ width: 34, height: 28, border: 0, background: 'none' }}
+              />
+              <span style={{ fontSize: 12 }}>{key}</span>
+            </div>
+          ))}
+
+          <label style={{ ...label, marginTop: 12 }}>{e.backgroundKind}</label>
+          <select
+            value={document.theme.background.kind}
+            onChange={(event) => {
+              const kind = event.target.value as Theme['background']['kind'];
+              changeTheme({
+                background:
+                  kind === 'solid'
+                    ? { kind: 'solid' }
+                    : kind === 'linear'
+                      ? {
+                          kind: 'linear',
+                          angle: 135,
+                          stops: [
+                            { color: document.theme.palette.background, at: 0 },
+                            { color: document.theme.palette.surface, at: 100 },
+                          ],
+                        }
+                      : {
+                          kind: 'radial',
+                          stops: [
+                            { color: document.theme.palette.background, at: 0 },
+                            { color: document.theme.palette.surface, at: 100 },
+                          ],
+                        },
+              });
+            }}
+            style={input}
+          >
+            <option value="solid">solid</option>
+            <option value="linear">linear</option>
+            <option value="radial">radial</option>
+          </select>
+          {document.theme.background.kind !== 'solid' && (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
+              {document.theme.background.kind === 'linear' && (
+                <>
+                  <span style={{ fontSize: 12 }}>{e.angle}</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={359}
+                    value={document.theme.background.angle}
+                    onChange={(event) =>
+                      changeTheme({
+                        background: {
+                          kind: 'linear',
+                          angle: Number(event.target.value),
+                          stops:
+                            document.theme.background.kind === 'linear'
+                              ? document.theme.background.stops
+                              : [],
+                        },
+                      })
+                    }
+                    style={{ ...input, width: 80 }}
+                  />
+                </>
+              )}
+              {document.theme.background.stops.map((stop, index) => (
+                <div key={index} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <input
+                    type="color"
+                    value={stop.color}
+                    onChange={(event) => {
+                      const background = document.theme.background;
+                      if (background.kind === 'solid') return;
+                      changeTheme({
+                        background: {
+                          ...background,
+                          stops: background.stops.map((item, at) =>
+                            at === index ? { ...item, color: event.target.value } : item,
+                          ),
+                        },
+                      });
+                    }}
+                    style={{ width: 30, height: 26, border: 0, background: 'none' }}
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={stop.at}
+                    onChange={(event) => {
+                      const background = document.theme.background;
+                      if (background.kind === 'solid') return;
+                      changeTheme({
+                        background: {
+                          ...background,
+                          stops: background.stops.map((item, at) =>
+                            at === index ? { ...item, at: Number(event.target.value) } : item,
+                          ),
+                        },
+                      });
+                    }}
+                    style={{ ...input, width: 64 }}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div style={two}>
+            <Choice
+              label={e.headingFont}
+              value={document.theme.typography.headingFont}
+              options={FONTS}
+              onChange={(value) =>
+                changeTheme({
+                  typography: {
+                    ...document.theme.typography,
+                    headingFont: value as Theme['typography']['headingFont'],
+                  },
+                })
+              }
+            />
+            <Choice
+              label={e.bodyFont}
+              value={document.theme.typography.bodyFont}
+              options={FONTS}
+              onChange={(value) =>
+                changeTheme({
+                  typography: {
+                    ...document.theme.typography,
+                    bodyFont: value as Theme['typography']['bodyFont'],
+                  },
+                })
+              }
+            />
+            <Choice
+              label={e.scale}
+              value={document.theme.typography.scale}
+              options={['compact', 'normal', 'large']}
+              onChange={(value) =>
+                changeTheme({
+                  typography: {
+                    ...document.theme.typography,
+                    scale: value as Theme['typography']['scale'],
+                  },
+                })
+              }
+            />
+            <Choice
+              label={e.headingWeight}
+              value={String(document.theme.typography.headingWeight)}
+              options={['400', '600', '700', '800']}
+              onChange={(value) =>
+                changeTheme({
+                  typography: {
+                    ...document.theme.typography,
+                    headingWeight: Number(value) as Theme['typography']['headingWeight'],
+                  },
+                })
+              }
+            />
+            <Choice
+              label={e.headingCase}
+              value={document.theme.typography.headingCase}
+              options={['normal', 'uppercase']}
+              onChange={(value) =>
+                changeTheme({
+                  typography: {
+                    ...document.theme.typography,
+                    headingCase: value as Theme['typography']['headingCase'],
+                  },
+                })
+              }
+            />
+            <Choice
+              label={e.letterSpacing}
+              value={document.theme.typography.letterSpacing}
+              options={['tight', 'normal', 'wide']}
+              onChange={(value) =>
+                changeTheme({
+                  typography: {
+                    ...document.theme.typography,
+                    letterSpacing: value as Theme['typography']['letterSpacing'],
+                  },
+                })
+              }
+            />
+            <Choice
+              label={e.spacing}
+              value={document.theme.spacing}
+              options={['compact', 'normal', 'relaxed']}
+              onChange={(value) => changeTheme({ spacing: value as Theme['spacing'] })}
+            />
+            <Choice
+              label={e.shadow}
+              value={document.theme.shadow}
+              options={['none', 'soft', 'strong']}
+              onChange={(value) => changeTheme({ shadow: value as Theme['shadow'] })}
+            />
+            <Choice
+              label={e.hover}
+              value={document.theme.hover}
+              options={['none', 'lift', 'accent']}
+              onChange={(value) => changeTheme({ hover: value as Theme['hover'] })}
+            />
+            <Choice
+              label={e.radius}
+              value={String(document.theme.shape.radius)}
+              options={['0', '4', '8', '12', '16', '24']}
+              onChange={(value) =>
+                changeTheme({
+                  shape: {
+                    ...document.theme.shape,
+                    radius: Number(value) as Theme['shape']['radius'],
+                  },
+                })
+              }
+            />
+            <Choice
+              label={e.borderWidth}
+              value={String(document.theme.shape.borderWidth)}
+              options={['0', '1', '2', '4']}
+              onChange={(value) =>
+                changeTheme({
+                  shape: {
+                    ...document.theme.shape,
+                    borderWidth: Number(value) as Theme['shape']['borderWidth'],
+                  },
+                })
+              }
+            />
+            <Choice
+              label={e.borderStyle}
+              value={document.theme.shape.borderStyle}
+              options={['solid', 'dashed', 'dotted', 'double']}
+              onChange={(value) =>
+                changeTheme({
+                  shape: {
+                    ...document.theme.shape,
+                    borderStyle: value as Theme['shape']['borderStyle'],
+                  },
+                })
+              }
+            />
+          </div>
+        </section>
+      </div>
+
+      {warnings.length > 0 && (
+        <section aria-label={e.contrast} style={panel}>
+          <h3 style={heading}>{e.contrast}</h3>
+          <ul style={{ paddingLeft: 18, fontSize: 13 }}>
+            {warnings.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        {COMPONENT_TYPES.map((type) => (
+          <button
+            key={type}
+            style={ghostBtn}
+            onClick={() => add(type)}
+            disabled={
+              (type === 'header' && components('main').some((c) => c.type === 'header')) ||
+              (type === 'sections' &&
+                [...components('main'), ...components('aside')].some((c) => c.type === 'sections'))
+            }
+          >
+            {e.addComponent} {type}
+          </button>
+        ))}
+      </div>
+
+      <Region
+        region="main"
+        document={document}
+        content={content}
+        drag={drag}
+        setDrag={setDrag}
+        move={move}
+        remove={(index) =>
+          setComponents(
+            'main',
+            components('main').filter((_, at) => at !== index),
+          )
+        }
+        patch={(index, patch) => patchComponent('main', index, patch)}
+        showAside={document.layout.kind !== 'single'}
+      />
+      {document.layout.kind !== 'single' && (
+        <Region
+          region="aside"
+          document={document}
+          content={content}
+          drag={drag}
+          setDrag={setDrag}
+          move={move}
+          remove={(index) =>
+            setComponents(
+              'aside',
+              components('aside').filter((_, at) => at !== index),
+            )
+          }
+          patch={(index, patch) => patchComponent('aside', index, patch)}
+          showAside
+        />
+      )}
+
+      {error && <ErrorBanner message={error} />}
+      {diagnostics.length > 0 && (
+        <section aria-label={e.diagnostics} style={panel}>
+          <h3 style={heading}>{e.diagnostics}</h3>
+          <ul style={{ paddingLeft: 18, fontSize: 13 }}>
+            {diagnostics.map((item, index) => (
+              <li key={index}>
+                <code style={{ fontSize: 12 }}>{item.path}</code> — {item.message}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+        <button onClick={() => void save()} disabled={busy} style={accentBtn}>
+          {busy ? e.saving : e.save}
+        </button>
+        {saved && <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{e.saved}</span>}
+        {job && <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{job.status}</span>}
+      </div>
+    </div>
+  );
+}
+
+type Region = 'main' | 'aside';
+
+function Region({
+  region,
+  document,
+  content,
+  drag,
+  setDrag,
+  move,
+  remove,
+  patch,
+  showAside,
+}: {
+  region: Region;
+  document: ProfileDocument;
+  content: ProfileContent;
+  drag: { region: Region; index: number } | null;
+  setDrag: (value: { region: Region; index: number } | null) => void;
+  move: (region: Region, index: number, delta: number, to?: Region) => void;
+  remove: (index: number) => void;
+  patch: (index: number, patch: Partial<ProfileComponent>) => void;
+  showAside: boolean;
+}) {
+  const { t } = useTranslation();
+  const e = t.editor;
+  const list =
+    region === 'main' ? document.layout.regions.main : (document.layout.regions.aside ?? []);
+  return (
+    <section aria-label={region === 'main' ? e.main : e.aside} style={panel}>
+      <h3 style={heading}>{region === 'main' ? e.main : e.aside}</h3>
+      <p style={{ color: 'var(--text-muted)', fontSize: 12, marginBottom: 10 }}>{e.dragHint}</p>
+      {list.length === 0 && <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>{e.empty}</p>}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {list.map((component, index) => (
+          <div
+            key={component.id}
+            draggable
+            onDragStart={() => setDrag({ region, index })}
+            onDragOver={(event) => event.preventDefault()}
+            onDrop={() => {
+              if (drag && drag.region === region && drag.index !== index)
+                move(region, drag.index, index - drag.index);
+              setDrag(null);
+            }}
+            style={card}
+          >
+            <div
+              style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}
+            >
+              <strong style={{ fontSize: 14 }}>
+                {component.type} <code style={{ fontSize: 11 }}>{component.id}</code>
+              </strong>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button style={tiny} onClick={() => move(region, index, -1)}>
+                  {e.moveUp}
+                </button>
+                <button style={tiny} onClick={() => move(region, index, 1)}>
+                  {e.moveDown}
+                </button>
+                {showAside && (
+                  <button
+                    style={tiny}
+                    onClick={() => move(region, index, 0, region === 'main' ? 'aside' : 'main')}
+                  >
+                    {region === 'main' ? e.toAside : e.toMain}
+                  </button>
+                )}
+                <button style={{ ...tiny, color: '#ffb4b4' }} onClick={() => remove(index)}>
+                  {e.remove}
+                </button>
+              </div>
+            </div>
+
+            <div style={two}>
+              <Choice
+                label={e.surface}
+                value={component.style?.surface ?? 'plain'}
+                options={['plain', 'card', 'outlined', 'accent']}
+                onChange={(value) =>
+                  patch(index, { style: { ...component.style, surface: value as never } })
+                }
+              />
+              <Choice
+                label={e.align}
+                value={component.style?.align ?? 'start'}
+                options={['start', 'center']}
+                onChange={(value) =>
+                  patch(index, { style: { ...component.style, align: value as never } })
+                }
+              />
+              <Choice
+                label={e.width}
+                value={component.style?.width ?? 'normal'}
+                options={['narrow', 'normal', 'wide']}
+                onChange={(value) =>
+                  patch(index, { style: { ...component.style, width: value as never } })
+                }
+              />
+            </div>
+
+            {component.type === 'about' && (
+              <Field
+                label={e.heading}
+                value={component.heading ?? ''}
+                onChange={(value) => patch(index, { heading: value })}
+              />
+            )}
+            {component.type === 'header' && (
+              <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 13 }}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={component.showTagline}
+                    onChange={(event) => patch(index, { showTagline: event.target.checked })}
+                  />{' '}
+                  {e.showTagline}
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={component.showMood}
+                    onChange={(event) => patch(index, { showMood: event.target.checked })}
+                  />{' '}
+                  {e.showMood}
+                </label>
+              </div>
+            )}
+            {'contentId' in component && (
+              <ContentChoice
+                label={e.contentItem}
+                type={
+                  component.type === 'section'
+                    ? 'section'
+                    : component.type === 'list'
+                      ? 'list'
+                      : 'facts'
+                }
+                value={component.contentId}
+                content={content}
+                onChange={(value) => patch(index, { contentId: value })}
+              />
+            )}
+            {component.type === 'section' && (
+              <Choice
+                label={e.variant}
+                value={component.variant}
+                options={['plain', 'quote', 'highlight']}
+                onChange={(value) => patch(index, { variant: value as never })}
+              />
+            )}
+            {component.type === 'sections' && (
+              <>
+                <Choice
+                  label={e.variant}
+                  value={component.variant}
+                  options={['plain', 'quote', 'highlight']}
+                  onChange={(value) => patch(index, { variant: value as never })}
+                />
+                <Choice
+                  label={e.columns}
+                  value={component.columns}
+                  options={['1', 'auto']}
+                  onChange={(value) => patch(index, { columns: value as never })}
+                />
+              </>
+            )}
+            {component.type === 'list' && (
+              <Choice
+                label={e.presentation}
+                value={component.presentation}
+                options={['bullets', 'numbered', 'chips']}
+                onChange={(value) => patch(index, { presentation: value as never })}
+              />
+            )}
+            {component.type === 'facts' && (
+              <Choice
+                label={e.presentation}
+                value={component.presentation}
+                options={['rows', 'grid']}
+                onChange={(value) => patch(index, { presentation: value as never })}
+              />
+            )}
+            {component.type === 'divider' && (
+              <Choice
+                label={e.divider}
+                value={component.divider}
+                options={['line', 'space', 'dots']}
+                onChange={(value) => patch(index, { divider: value as never })}
+              />
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Choice({
+  label: text,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: readonly string[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div style={{ minWidth: 0 }}>
+      <label style={label}>{text}</label>
+      <select value={value} onChange={(event) => onChange(event.target.value)} style={input}>
+        {options.map((option) => (
+          <option key={option}>{option}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function Field({
+  label: text,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div style={{ marginTop: 8 }}>
+      <label style={label}>{text}</label>
+      <input
+        value={value}
+        maxLength={80}
+        onChange={(event) => onChange(event.target.value)}
+        style={input}
+      />
+    </div>
+  );
+}
+
+function ContentChoice({
+  label: text,
+  type,
+  value,
+  content,
+  onChange,
+}: {
+  label: string;
+  type: 'section' | 'list' | 'facts';
+  value: string;
+  content: ProfileContent;
+  onChange: (value: string) => void;
+}) {
+  const items =
+    type === 'section' ? content.sections : type === 'list' ? content.lists : content.facts;
+  return (
+    <div style={{ marginTop: 8 }}>
+      <label style={label}>{text}</label>
+      <select value={value} onChange={(event) => onChange(event.target.value)} style={input}>
+        {items.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.id}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function contrastWarnings(document: ProfileDocument): string[] {
+  const { palette, background } = document.theme;
+  const warnings: string[] = [];
+  const check = (foreground: string, color: string, text: string): void => {
+    const ratio = contrastRatio(foreground, color);
+    if (ratio < 4.5) warnings.push(`${text}: ${ratio.toFixed(2)}:1`);
+  };
+  check(palette.text, palette.surface, 'Text on surface');
+  check(palette.mutedText, palette.surface, 'Muted text on surface');
+  check(palette.accentText, palette.accent, 'Accent text on accent');
+  if (background.kind === 'solid') check(palette.text, palette.background, 'Text on background');
+  else
+    for (const stop of background.stops) check(palette.text, stop.color, 'Text on background stop');
+  return warnings;
+}
+
+function newId(prefix: string): string {
+  return (prefix + '-' + Math.random().toString(36).slice(2, 8)).slice(0, 40);
+}
+
+const panel: CSSProperties = {
+  background: 'var(--surface)',
+  border: '1px solid var(--border)',
+  borderRadius: 14,
+  padding: '16px 18px',
+};
+const heading: CSSProperties = { fontSize: 15, fontWeight: 700, marginBottom: 10 };
+const columns: CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 3fr) minmax(16rem, 2fr)',
+  gap: 16,
+  alignItems: 'start',
+};
+const two: CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(9rem, 1fr))',
+  gap: 10,
+  marginTop: 8,
+};
+const card: CSSProperties = {
+  border: '1px solid var(--border)',
+  borderRadius: 10,
+  padding: '12px 14px',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 6,
+  cursor: 'grab',
+};
+const tiny: CSSProperties = { ...ghostBtn, padding: '3px 8px', fontSize: 11 };

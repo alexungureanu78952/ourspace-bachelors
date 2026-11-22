@@ -3,13 +3,19 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  cancelGeneration,
   createPreview,
   createRevision,
   getBuild,
+  getGeneration,
   getLatestRevision,
   getMyProfile,
+  getRevision,
   startBuild,
+  startGeneration,
+  type BuildDiagnostic,
   type BuildJob,
+  type GenerationRun,
   type Profile,
   type SourceFiles,
 } from '../../lib/api';
@@ -50,6 +56,10 @@ h1 {
 
 const POLL_MS = 1000;
 const POLL_LIMIT = 90;
+// A run makes up to a few model calls, each followed by a build; allow several minutes.
+const GENERATION_POLL_MS = 1500;
+const GENERATION_POLL_LIMIT = 400;
+const ACTIVE_RUN = new Set<GenerationRun['status']>(['queued', 'generating', 'building']);
 
 export default function DesignPage() {
   const auth = useAuth();
@@ -113,6 +123,9 @@ function Designer({
   const [job, setJob] = useState<BuildJob | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [description, setDescription] = useState('');
+  const [fromCurrent, setFromCurrent] = useState(initialParent !== null);
+  const [run, setRun] = useState<GenerationRun | null>(null);
   const cancelled = useRef(false);
 
   useEffect(
@@ -151,7 +164,51 @@ function Designer({
     }
   }
 
+  async function generate() {
+    setBusy(true);
+    setError('');
+    setJob(null);
+    try {
+      let current = await startGeneration(profile.id, description, fromCurrent ? parentId : null);
+      setRun(current);
+      for (let i = 0; i < GENERATION_POLL_LIMIT && ACTIVE_RUN.has(current.status); i++) {
+        await new Promise((resolve) => setTimeout(resolve, GENERATION_POLL_MS));
+        if (cancelled.current) return;
+        current = await getGeneration(current.id);
+        setRun(current);
+      }
+      // Success and budget exhaustion both leave a candidate worth showing; the creator can keep editing it.
+      if (
+        current.currentRevisionId &&
+        (current.status === 'succeeded' || current.status === 'exhausted')
+      ) {
+        const revision = await getRevision(profile.id, current.currentRevisionId);
+        setFiles(revision.source.files);
+        setParentId(revision.id);
+      }
+      if (current.status === 'succeeded' && current.resultArtifactId) {
+        const session = await createPreview(current.resultArtifactId);
+        setPreviewUrl(session.url);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : d.fallbackError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function stopGeneration() {
+    if (!run) return;
+    try {
+      setRun(await cancelGeneration(run.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : d.fallbackError);
+    }
+  }
+
   const status = job ? d[job.status] : null;
+  const runActive = run !== null && ACTIVE_RUN.has(run.status);
+  const diagnostics: BuildDiagnostic[] = run && !job ? run.diagnostics : (job?.diagnostics ?? []);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -166,6 +223,65 @@ function Designer({
           {d.back}
         </button>
       </div>
+
+      <section aria-label={d.ai.title} style={panel}>
+        <h3 style={{ fontSize: 15, fontWeight: 700 }}>{d.ai.title}</h3>
+        <p style={{ color: 'var(--text-muted)', fontSize: 13, margin: '4px 0 10px' }}>
+          {d.ai.hint}
+        </p>
+        <label htmlFor="ai-description" style={label}>
+          {d.ai.title}
+        </label>
+        <textarea
+          id="ai-description"
+          value={description}
+          rows={3}
+          maxLength={2000}
+          placeholder={d.ai.placeholder}
+          onChange={(event) => setDescription(event.target.value)}
+          style={{ ...code, fontFamily: 'inherit', marginTop: 6 }}
+        />
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 14,
+            flexWrap: 'wrap',
+            marginTop: 10,
+          }}
+        >
+          <button
+            onClick={() => void generate()}
+            disabled={busy || description.trim().length === 0}
+            style={accentBtn}
+          >
+            {d.ai.generate}
+          </button>
+          {runActive && (
+            <button onClick={() => void stopGeneration()} style={ghostBtn}>
+              {d.ai.cancel}
+            </button>
+          )}
+          {parentId && (
+            <label style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center' }}>
+              <input
+                type="checkbox"
+                checked={fromCurrent}
+                onChange={(event) => setFromCurrent(event.target.checked)}
+              />
+              {d.ai.fromCurrent}
+            </label>
+          )}
+        </div>
+        {run && !job && (
+          <p role="status" style={{ fontSize: 14, color: 'var(--text-muted)', marginTop: 10 }}>
+            {runActive &&
+              run.modelCalls > 0 &&
+              `${d.ai.attempt} ${run.modelCalls}/${run.maxModelCalls} · `}
+            {d.ai[run.status]}
+          </p>
+        )}
+      </section>
 
       <SourceEditor
         id="profile-tsx"
@@ -183,7 +299,14 @@ function Designer({
       />
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-        <button onClick={() => void saveAndBuild()} disabled={busy} style={accentBtn}>
+        <button
+          onClick={() => {
+            setRun(null);
+            void saveAndBuild();
+          }}
+          disabled={busy}
+          style={accentBtn}
+        >
           {busy && !job ? d.saving : d.build}
         </button>
         {status && (
@@ -195,11 +318,11 @@ function Designer({
 
       {error && <ErrorBanner message={error} />}
 
-      {job && job.diagnostics.length > 0 && (
+      {diagnostics.length > 0 && (
         <section aria-label={d.diagnostics} style={panel}>
           <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>{d.diagnostics}</h3>
           <ul style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingLeft: 18 }}>
-            {job.diagnostics.map((item, index) => (
+            {diagnostics.map((item, index) => (
               <li key={index} style={{ fontSize: 14, lineHeight: 1.5 }}>
                 <code style={{ fontSize: 12 }}>{item.path}</code> — {item.message}
                 {item.recommendation && (

@@ -23,6 +23,16 @@ builder.Services.AddScoped<RevisionOperations>();
 builder.Services.AddScoped<IBuildStore, EfBuildStore>();
 builder.Services.AddScoped<BuildOperations>();
 builder.Services.AddScoped<WorkerOperations>();
+builder.Services.AddScoped<IGenerationStore, EfGenerationStore>();
+builder.Services.AddScoped<GenerationOperations>();
+builder.Services.AddScoped<GenerationWorkerOperations>();
+var generationSettings = builder.Configuration.GetSection("Generation").Get<GenerationSettings>() ?? new GenerationSettings();
+if (generationSettings.MaxModelCalls is < 1 or > 10 || generationSettings.MaxTokensPerRun is < 1000 or > 1_000_000 || generationSettings.MaxRunsPerOwnerPerDay < 1)
+{
+    throw new InvalidOperationException("Generation limits must be 1-10 model calls, 1000-1000000 tokens and at least one run per day.");
+}
+
+builder.Services.AddSingleton(generationSettings);
 builder.Services.AddOptions<PreviewSettings>()
     .BindConfiguration("Preview")
     .Validate(settings => Uri.TryCreate(settings.ContentOrigin, UriKind.Absolute, out var origin) &&
@@ -156,6 +166,8 @@ profiles.MapGet("/{profileId:guid}/revisions/{revisionId:guid}", async (Guid pro
 });
 app.MapGroup("/api/v1").RequireAuthorization("StableUser").MapCreatorBuildEndpoints();
 app.MapGroup("/internal/v1/build-jobs").RequireAuthorization(BuildEndpoints.WorkerPolicy).MapWorkerEndpoints();
+app.MapGroup("/api/v1").RequireAuthorization("StableUser").MapCreatorGenerationEndpoints();
+app.MapGroup("/internal/v1/generation-runs").RequireAuthorization(BuildEndpoints.WorkerPolicy).MapGenerationWorkerEndpoints();
 app.MapPreviewContent();
 app.Run();
 

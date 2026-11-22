@@ -150,6 +150,185 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("OurSpace.Profiles.Domain.GenerationRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("BaseRevisionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("CancellationRequested")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CurrentBuildJobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CurrentRevisionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Diagnostics")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Feedback")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<long>("FencingToken")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("LeaseExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("MaxModelCalls")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MaxTokens")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ModelCalls")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Prompt")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<int>("ProviderRetries")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("ResultArtifactId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("TokensUsed")
+                        .HasColumnType("integer");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CurrentBuildJobId");
+
+                    b.HasIndex("ProfileId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_GenerationRuns_ProfileId_Active")
+                        .HasFilter("\"Status\" IN ('queued', 'generating', 'building')");
+
+                    b.HasIndex("OwnerId", "CreatedAt");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("GenerationRuns", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_GenerationRuns_Budget", "\"ModelCalls\" BETWEEN 0 AND \"MaxModelCalls\" AND \"TokensUsed\" >= 0");
+
+                            t.HasCheckConstraint("CK_GenerationRuns_Lease", "(\"Status\" = 'generating') = (\"LeaseExpiresAt\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_GenerationRuns_Result", "(\"Status\" = 'succeeded') = (\"ResultArtifactId\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_GenerationRuns_Status", "\"Status\" IN ('queued', 'generating', 'building', 'succeeded', 'failed', 'exhausted', 'cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("OurSpace.Profiles.Domain.GenerationStep", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("BuildJobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BuildOutcome")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Diagnostics")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<long>("FencingToken")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("InputTokens")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("LatencyMs")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Outcome")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("OutputTokens")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PromptVersion")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Provider")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid?>("RevisionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("WorkerId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("GenerationSteps", (string)null);
+                });
+
             modelBuilder.Entity("OurSpace.Profiles.Domain.PreviewSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -457,6 +636,24 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OurSpace.Profiles.Domain.GenerationRun", b =>
+                {
+                    b.HasOne("OurSpace.Profiles.Domain.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OurSpace.Profiles.Domain.GenerationStep", b =>
+                {
+                    b.HasOne("OurSpace.Profiles.Domain.GenerationRun", null)
+                        .WithMany("Steps")
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OurSpace.Profiles.Domain.PreviewSession", b =>
                 {
                     b.HasOne("OurSpace.Profiles.Domain.ProfileArtifact", null)
@@ -498,6 +695,11 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
             modelBuilder.Entity("OurSpace.Profiles.Domain.BuildJob", b =>
                 {
                     b.Navigation("Attempts");
+                });
+
+            modelBuilder.Entity("OurSpace.Profiles.Domain.GenerationRun", b =>
+                {
+                    b.Navigation("Steps");
                 });
 #pragma warning restore 612, 618
         }

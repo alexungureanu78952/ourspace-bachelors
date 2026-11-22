@@ -11,6 +11,28 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
     public DbSet<BuildJob> BuildJobs => Set<BuildJob>();
     public DbSet<ProfileArtifact> Artifacts => Set<ProfileArtifact>();
     public DbSet<PreviewSession> PreviewSessions => Set<PreviewSession>();
+    public DbSet<GenerationRun> GenerationRuns => Set<GenerationRun>();
+
+    /// <summary>
+    /// A build job can become terminal through worker completion, creator cancellation or lease expiry. Whichever
+    /// path saves it, the generation run waiting on that job advances in the same transaction.
+    /// </summary>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        ChangeTracker.DetectChanges();
+        var finished = ChangeTracker.Entries<BuildJob>()
+            .Where(entry => entry.State == EntityState.Modified && entry.Property(j => j.Status).IsModified && entry.Entity.IsTerminal)
+            .Select(entry => entry.Entity)
+            .ToList();
+        foreach (var job in finished)
+        {
+            var run = await GenerationRuns.Include(r => r.Steps)
+                .SingleOrDefaultAsync(r => r.CurrentBuildJobId == job.Id, cancellationToken);
+            run?.OnBuildFinished(job, job.CompletedAt ?? DateTimeOffset.UtcNow);
+        }
+
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -104,6 +126,49 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
         preview.HasIndex(p => p.TokenHash).IsUnique();
         preview.HasIndex(p => p.ExpiresAt);
         preview.HasOne<ProfileArtifact>().WithMany().HasForeignKey(p => p.ArtifactId).OnDelete(DeleteBehavior.Cascade);
+
+        var run = modelBuilder.Entity<GenerationRun>();
+        run.ToTable("GenerationRuns", table =>
+        {
+            table.HasCheckConstraint("CK_GenerationRuns_Status", "\"Status\" IN ('queued', 'generating', 'building', 'succeeded', 'failed', 'exhausted', 'cancelled')");
+            table.HasCheckConstraint("CK_GenerationRuns_Budget", "\"ModelCalls\" BETWEEN 0 AND \"MaxModelCalls\" AND \"TokensUsed\" >= 0");
+            table.HasCheckConstraint("CK_GenerationRuns_Lease", "(\"Status\" = 'generating') = (\"LeaseExpiresAt\" IS NOT NULL)");
+            table.HasCheckConstraint("CK_GenerationRuns_Result", "(\"Status\" = 'succeeded') = (\"ResultArtifactId\" IS NOT NULL)");
+        });
+        run.HasKey(r => r.Id);
+        run.Property(r => r.Id).ValueGeneratedNever();
+        run.Property(r => r.Status).HasConversion(
+            status => status.ToString().ToLowerInvariant(),
+            value => Enum.Parse<GenerationRunStatus>(value, true)).HasMaxLength(16);
+        run.Property(r => r.Prompt).HasMaxLength(GenerationRun.MaxPromptLength);
+        run.Property(r => r.Feedback).HasColumnType("jsonb");
+        run.Property(r => r.Diagnostics).HasColumnType("jsonb");
+        run.Property(r => r.Version).IsRowVersion();
+        run.Ignore(r => r.IsTerminal);
+        run.Ignore(r => r.NextCallIsRepair);
+        run.HasIndex(r => new { r.Status, r.CreatedAt });
+        run.HasIndex(r => new { r.OwnerId, r.CreatedAt });
+        run.HasIndex(r => r.CurrentBuildJobId);
+        // At most one unfinished run per profile, enforced by the database as well as the application.
+        run.HasIndex(r => r.ProfileId).IsUnique().HasFilter("\"Status\" IN ('queued', 'generating', 'building')")
+            .HasDatabaseName("IX_GenerationRuns_ProfileId_Active");
+        run.HasOne<Profile>().WithMany().HasForeignKey(r => r.ProfileId).OnDelete(DeleteBehavior.Restrict);
+        run.HasMany(r => r.Steps).WithOne().HasForeignKey(s => s.RunId).OnDelete(DeleteBehavior.Cascade);
+        run.Navigation(r => r.Steps).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        var step = modelBuilder.Entity<GenerationStep>();
+        step.ToTable("GenerationSteps");
+        step.HasKey(s => s.Id);
+        step.Property(s => s.Id).ValueGeneratedNever();
+        step.Property(s => s.Kind).HasMaxLength(16);
+        step.Property(s => s.Outcome).HasMaxLength(16);
+        step.Property(s => s.WorkerId).HasMaxLength(100);
+        step.Property(s => s.Provider).HasMaxLength(100);
+        step.Property(s => s.Model).HasMaxLength(100);
+        step.Property(s => s.PromptVersion).HasMaxLength(100);
+        step.Property(s => s.BuildOutcome).HasMaxLength(16);
+        step.Property(s => s.Diagnostics).HasColumnType("jsonb");
+        step.HasIndex(s => new { s.RunId, s.Number }).IsUnique();
 
         var outbox = modelBuilder.Entity<OutboxMessage>();
         outbox.ToTable("OutboxMessages");

@@ -38,6 +38,16 @@ Mailpit captures actual SMTP messages and does not forward them externally. The 
 
 These are ordinary HTML forms using the existing server-side authentication and ownership rules. Profile creation requires a CSRF token. The current profile data is a display name and ownership metadata; the customizable profile editor and Next.js interface remain later milestones.
 
+## Enabling AI generation
+
+The generator service is disabled until a provider is configured. Initialize creates two files in .local/deployment:
+
+1. Put the API key, and nothing else, in llm-api-key.
+2. Edit llm.env: set LLM_PROVIDER and uncomment the matching block. For Anthropic, LLM_PROVIDER=anthropic and LLM_API_KEY_FILE=/run/secrets/llm-api-key; LLM_MODEL defaults to claude-opus-5-5. For an OpenAI-compatible API, also set LLM_BASE_URL and LLM_MODEL. A local Ollama server needs no key: LLM_BASE_URL=http://host.docker.internal:11434/v1.
+3. Run docker compose -f infra/compose.yml up -d --force-recreate generator. Its log reports the provider and model, or the configuration error.
+
+The same variables drive npm run benchmark (for example, set LLM_API_KEY_FILE=.local/deployment/llm-api-key in the shell). Without --yes it only prints the worst-case number of calls. Reports are written to .local/benchmarks.
+
 ## Browser certificate trust
 
 The local CA is intentionally not installed in your operating system automatically. To trust it for your own Windows account, review .local/deployment/ca.crt and optionally run:
@@ -95,6 +105,8 @@ Implementation references: [ASP.NET Core Data Protection](https://learn.microsof
 ## Verification record
 
 Verified locally on 2026-11-22 after a backup: the additive upgrade left all existing secrets byte-identical, migrations applied, and all services including the worker became healthy. A seeded build job was claimed and built by the containerized worker and accepted by Profiles. The preview was served from the content origin with the runtime CSP and no cookies, while the Profiles origin and other content paths returned 404. The worker could not reach the internet. The browser scenario was not re-run: no Edge or Playwright Chromium was installed.
+
+Also verified on 2026-11-22: with the generator pointed at a fake OpenAI-compatible server, a seeded generation run went through generate, a build rejected for a :hover selector, a repair that received the rejected CSS and the CSS_SELECTOR finding, and a successful build. Revisions recorded ai then repair with parent provenance, and usage was recorded per step. With LLM_PROVIDER=none the generator idles without restarting.
 
 Known local issue (2026-11-22): with Docker 29.9 on Windows, docker compose up --build (buildx bake) asks for an fs.read entitlement for infra/Dockerfile even though it is inside the build context, so npm run local:up fails at the build step. Workaround used: build each image with docker build -t ourspace-local-<service> -f <Dockerfile> . from the repository root, then docker compose -f infra/compose.yml up -d --no-build --wait.
 

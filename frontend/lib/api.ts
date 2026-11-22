@@ -177,3 +177,45 @@ export async function getBuild(jobId: string): Promise<BuildJob> {
 export function createPreview(artifactId: string): Promise<{ url: string; expiresAt: string }> {
   return postJson(`/bff/artifacts/${artifactId}/preview-sessions`);
 }
+
+// ── AI generation runs ────────────────────────────────────────────────────────
+
+export type GenerationRun = {
+  id: string;
+  status: 'queued' | 'generating' | 'building' | 'succeeded' | 'failed' | 'exhausted' | 'cancelled';
+  modelCalls: number;
+  maxModelCalls: number;
+  tokensUsed: number;
+  currentRevisionId: string | null;
+  resultArtifactId: string | null;
+  diagnostics: BuildDiagnostic[];
+};
+
+export function startGeneration(
+  profileId: string,
+  prompt: string,
+  baseRevisionId: string | null,
+): Promise<GenerationRun> {
+  return postJson<GenerationRun>(`/bff/profiles/${profileId}/generation-runs`, {
+    prompt,
+    baseRevisionId,
+  });
+}
+
+export async function getGeneration(runId: string): Promise<GenerationRun> {
+  const res = await fetch(`/bff/generation-runs/${runId}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`Loading generation failed: ${res.status}`);
+  return res.json() as Promise<GenerationRun>;
+}
+
+export function cancelGeneration(runId: string): Promise<GenerationRun> {
+  return postJson<GenerationRun>(`/bff/generation-runs/${runId}/cancellation`);
+}
+
+export async function getRevision(profileId: string, revisionId: string): Promise<Revision> {
+  const res = await fetch(`/bff/profiles/${profileId}/revisions/${revisionId}`, {
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(`Loading revision failed: ${res.status}`);
+  return res.json() as Promise<Revision>;
+}

@@ -23,6 +23,10 @@ public sealed class ProfilesBackend(BackendTokens tokens, IHttpClientFactory cli
     public Task<HttpResponseMessage?> SendBodylessAsync(HttpContext context, HttpMethod method, string path) =>
         SendAsync(context, method, path, null);
 
+    /// <summary>Forwards a bounded JSON body unchanged to a fixed, server-built Profiles path.</summary>
+    public Task<HttpResponseMessage?> SendJsonAsync(HttpContext context, HttpMethod method, string path, byte[] json) =>
+        SendAsync(context, method, path, new ByteArrayContent(json) { Headers = { ContentType = new MediaTypeHeaderValue("application/json") } });
+
     /// <summary>Relays the JSON document unchanged; the Profiles API owns the revision schema and its validation.</summary>
     public Task<HttpResponseMessage?> CreateRevisionAsync(HttpContext context, Guid profileId, byte[] json) =>
         SendAsync(context, HttpMethod.Post, $"/api/v1/profiles/{profileId}/revisions",

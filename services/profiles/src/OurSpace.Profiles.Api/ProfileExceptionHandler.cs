@@ -11,7 +11,7 @@ public sealed class ProfileExceptionHandler(IProblemDetailsService problems) : I
     {
         if (exception is not (ProfileValidationException or UnauthorizedAccessException or ProfileAlreadyExistsException
             or RevisionRejectedException or InvalidCursorException or StaleLeaseException or InvalidWorkerResultException
-            or ArtifactRejectedException or ConcurrentUpdateException))
+            or ArtifactRejectedException or ConcurrentUpdateException or GenerationRejectedException or GenerationLimitException))
         {
             return false;
         }
@@ -26,6 +26,8 @@ public sealed class ProfileExceptionHandler(IProblemDetailsService problems) : I
             ConcurrentUpdateException => (StatusCodes.Status409Conflict, "Concurrent update"),
             InvalidWorkerResultException => (StatusCodes.Status400BadRequest, "Malformed worker result"),
             ArtifactRejectedException => (StatusCodes.Status422UnprocessableEntity, "Artifact rejected"),
+            GenerationRejectedException => (StatusCodes.Status422UnprocessableEntity, "Generation rejected"),
+            GenerationLimitException => (StatusCodes.Status429TooManyRequests, "Generation limit reached"),
             _ => (StatusCodes.Status401Unauthorized, "Authentication required"),
         };
         httpContext.Response.StatusCode = status;
@@ -37,6 +39,7 @@ public sealed class ProfileExceptionHandler(IProblemDetailsService problems) : I
             Extensions = { ["correlationId"] = httpContext.TraceIdentifier },
         };
         if (exception is RevisionRejectedException rejected) details.Extensions["code"] = rejected.Code;
+        if (exception is GenerationRejectedException generation) details.Extensions["code"] = generation.Code;
         return await problems.TryWriteAsync(new ProblemDetailsContext { HttpContext = httpContext, ProblemDetails = details });
     }
 }

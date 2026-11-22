@@ -68,6 +68,22 @@ export type Translations = {
     diagnostics: string;
     back: string;
     fallbackError: string;
+    ai: {
+      title: string;
+      hint: string;
+      placeholder: string;
+      fromCurrent: string;
+      generate: string;
+      cancel: string;
+      attempt: string;
+      queued: string;
+      generating: string;
+      building: string;
+      succeeded: string;
+      failed: string;
+      exhausted: string;
+      cancelled: string;
+    };
   };
 };
 
@@ -137,6 +153,23 @@ const translations: Record<Locale, Translations> = {
       diagnostics: 'Problems',
       back: 'Back to profile',
       fallbackError: 'Something went wrong.',
+      ai: {
+        title: 'Generate with AI',
+        hint: 'Describe the look and feel you want. Your name, bio and sections are never sent to the AI provider; your description is (and your current layout code, if you start from it), so leave personal details out. The result is validated like any manual edit and can be changed afterwards.',
+        placeholder: 'e.g. A calm, green, nature-inspired page with large serif headings',
+        fromCurrent: 'Start from my current layout',
+        generate: 'Generate',
+        cancel: 'Stop',
+        attempt: 'Attempt',
+        queued: 'Waiting for the generator…',
+        generating: 'Designing your page…',
+        building: 'Validating the design…',
+        succeeded: 'Done. The new layout is in the editor and the preview.',
+        failed: 'Generation failed:',
+        exhausted:
+          'The AI could not produce a valid layout within its attempts. Its last try is in the editor; these problems remain:',
+        cancelled: 'Generation stopped.',
+      },
     },
   },
   ro: {
@@ -205,6 +238,23 @@ const translations: Record<Locale, Translations> = {
       diagnostics: 'Probleme',
       back: 'Înapoi la profil',
       fallbackError: 'Ceva nu a mers bine.',
+      ai: {
+        title: 'Generează cu AI',
+        hint: 'Descrie aspectul dorit. Numele, bio-ul și secțiunile tale nu sunt trimise niciodată furnizorului AI; descrierea este trimisă (și codul aspectului actual, dacă pornești de la el), așa că nu include detalii personale. Rezultatul este validat ca orice editare manuală și poate fi modificat ulterior.',
+        placeholder: 'ex. O pagină calmă, verde, inspirată din natură, cu titluri mari serif',
+        fromCurrent: 'Pornește de la aspectul meu actual',
+        generate: 'Generează',
+        cancel: 'Oprește',
+        attempt: 'Încercarea',
+        queued: 'Se așteaptă generatorul…',
+        generating: 'Se creează pagina…',
+        building: 'Se validează designul…',
+        succeeded: 'Gata. Noul aspect este în editor și în previzualizare.',
+        failed: 'Generarea a eșuat:',
+        exhausted:
+          'AI-ul nu a reușit să creeze un aspect valid în limita încercărilor. Ultima încercare este în editor; au rămas aceste probleme:',
+        cancelled: 'Generarea a fost oprită.',
+      },
     },
   },
 };

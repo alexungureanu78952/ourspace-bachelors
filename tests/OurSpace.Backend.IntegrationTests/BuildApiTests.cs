@@ -192,7 +192,7 @@ public sealed class BuildApiTests(PostgresFixture postgres)
         return (profileId, (await created.Content.ReadFromJsonAsync<RevisionResponse>())!);
     }
 
-    private static object Artifact(string sourceDigest)
+    internal static object Artifact(string sourceDigest)
     {
         const string html = "<!doctype html><html><body>built</body></html>";
         var headers = new Dictionary<string, string>

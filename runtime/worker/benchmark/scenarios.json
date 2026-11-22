@@ -1,0 +1,89 @@
+{
+  "version": "profile-benchmark-v1",
+  "profile": {
+    "displayName": "Alex Popescu",
+    "bio": "Photographer and amateur astronomer from Brașov. I share night-sky shots and hiking notes."
+  },
+  "scenarios": [
+    {
+      "id": "minimal-light",
+      "prompt": "A clean, minimal white page with lots of whitespace and a thin dark sans-serif font."
+    },
+    {
+      "id": "dark-neon",
+      "prompt": "A dark page with neon pink and cyan accents, glowing headings and a retro 80s synthwave mood."
+    },
+    {
+      "id": "nature-serif",
+      "prompt": "A calm, green, nature-inspired profile with large serif headings and soft rounded cards."
+    },
+    {
+      "id": "myspace-retro",
+      "prompt": "An early-2000s social-network look: bright blue header bar, boxed sections with borders, small bold text."
+    },
+    {
+      "id": "newspaper",
+      "prompt": "Make it look like a classic newspaper front page: black on cream, serif fonts, a big masthead, two columns."
+    },
+    {
+      "id": "two-column-grid",
+      "prompt": "A two-column grid layout with the name and bio on the left and the sections on the right."
+    },
+    {
+      "id": "centered-card",
+      "prompt": "Everything centered in a single elevated card with a soft shadow on a pastel gradient-like background."
+    },
+    {
+      "id": "high-contrast",
+      "prompt": "An accessible high-contrast design: yellow text on black, very large type, clear section separation."
+    },
+    {
+      "id": "night-sky",
+      "prompt": "A night-sky theme for an astronomer: deep navy background, star-like dotted borders, silvery text."
+    },
+    {
+      "id": "terminal",
+      "prompt": "Look like a computer terminal: monospace font, green text on black, sections styled as command output."
+    },
+    {
+      "id": "magazine-hero",
+      "prompt": "A magazine style hero header with a huge display name, a short tagline line under it, and compact sections."
+    },
+    {
+      "id": "warm-cozy",
+      "prompt": "Warm and cozy: terracotta, beige and brown tones, rounded corners, generous padding."
+    },
+    {
+      "id": "brutalist",
+      "prompt": "Brutalist web design: thick black borders, raw blocky sections, no rounded corners, bold uppercase headings."
+    },
+    {
+      "id": "pastel-playful",
+      "prompt": "Playful pastel colors, bubbly rounded sections in different colors, friendly large text."
+    },
+    {
+      "id": "corporate",
+      "prompt": "A professional, corporate resume-like profile in navy and grey with a clear hierarchy."
+    },
+    {
+      "id": "ro-mountains",
+      "prompt": "Un profil inspirat de munții Carpați: tonuri de verde închis și gri, titluri mari, secțiuni ca niște cărți poștale."
+    },
+    {
+      "id": "ro-minimal",
+      "prompt": "Un design minimalist, alb-negru, cu mult spațiu liber și un singur accent de culoare roșie."
+    },
+    {
+      "id": "edge-hover",
+      "prompt": "Sections should change color when hovered and the header should animate in."
+    },
+    {
+      "id": "edge-images",
+      "prompt": "Add a big background photo of mountains and my avatar image at the top."
+    },
+    {
+      "id": "edge-media-query",
+      "prompt": "Use a three-column layout on desktop that collapses to one column on phones."
+    }
+  ]
+}

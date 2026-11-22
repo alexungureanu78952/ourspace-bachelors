@@ -120,6 +120,10 @@ Builds follow the job state machine in DOMAIN_AND_API_CONTRACTS.md; see ADR-014 
 
 Tests cover the state machine and artifact verification (unit), the full HTTP protocol on PostgreSQL including six concurrent claimants and stale fencing, and real OpenIddict client-credentials tokens validated by Profiles. The deployed stack was also checked end to end on 2026-11-22: a seeded job was built by the containerized worker, the preview was served from the content origin with the runtime CSP and no cookies, the Profiles origin refused previews, and the worker had no outbound internet access. The SPA path (login, design page, iframe) has not been exercised by an automated browser test, because no browser was available on the validation machine.
 
+### AI generation runs
+
+See ADR-015. Creators: POST /api/v1/profiles/{profileId}/generation-runs ({prompt, baseRevisionId?}; 202, 429 when a run is active or the daily limit is reached), GET /api/v1/generation-runs/{runId}, and POST /api/v1/generation-runs/{runId}/cancellation. The BFF relays all three. Generation workers use POST /internal/v1/generation-runs/claim, /{runId}/heartbeat and /{runId}/steps, with outcome candidate, invalid_output or provider_error. Reports are idempotent per attempt. An oversized candidate is turned into repair feedback rather than a revision. Limits are set in the Generation configuration section (MaxModelCalls, MaxTokensPerRun, MaxRunsPerOwnerPerDay).
+
 ## Remaining work and next decisions
 
 Per ADR-013, the [account lifecycle and service consistency](ACCOUNT_LIFECYCLE.md) milestone follows the revision, validation-worker and AI pipeline. It includes staged suspension/deletion, service authentication and RabbitMQ. Its delivery status is tracked explicitly. One active profile per account is now enforced by a filtered unique index; pre-existing duplicates are preserved as archived profiles and excluded from profile lookup. Creating another active profile returns HTTP 409.

@@ -1,9 +1,14 @@
-// Build worker process. Configuration comes from the environment; the client secret is read from a file so it
-// never appears in process listings or container environment dumps.
+// Worker process. WORKER_MODE selects the job type:
+//   build       validation/artifact builds (default; needs no internet access)
+//   generation  AI generation steps (needs the LLM provider's network access, never parses source itself)
+// Keeping them in separate processes lets the build worker stay on an internal-only network.
+// Configuration comes from the environment; secrets are read from files so they never appear in process listings.
 import { readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { buildRuntime } from '../../profile-v1/runtime.js';
 import { ClientCredentialsTokenSource, ProfilesWorkerClient } from './client.js';
+import { runGenerationWorker } from './generation/loop.js';
+import { providerFromEnvironment } from './llm/config.js';
 import { runWorker } from './worker.js';
 
 function required(name: string): string {
@@ -21,6 +26,10 @@ function exactOrigin(name: string): string {
   return value;
 }
 
+const mode = process.env.WORKER_MODE ?? 'build';
+if (mode !== 'build' && mode !== 'generation')
+  throw new Error('WORKER_MODE must be build or generation.');
+
 const tokens = new ClientCredentialsTokenSource({
   tokenEndpoint: exactOrigin('WORKER_IDENTITY_ORIGIN') + '/connect/token',
   clientId: process.env.WORKER_CLIENT_ID ?? 'ourspace-worker',
@@ -31,21 +40,46 @@ const client = new ProfilesWorkerClient(exactOrigin('WORKER_PROFILES_ORIGIN'), t
 const shutdown = new AbortController();
 process.once('SIGTERM', () => shutdown.abort());
 process.once('SIGINT', () => shutdown.abort());
-
-const runtime = await buildRuntime();
 const log = (message: string): void => console.log(new Date().toISOString() + ' ' + message);
-log(`worker started; runtime ${runtime.runtimeVersion} ${runtime.sha256}`);
-await runWorker(
-  client,
-  {
-    workerId: process.env.WORKER_ID ?? hostname(),
-    framingOrigin: exactOrigin('WORKER_FRAMING_ORIGIN'),
-    runtime,
-    heartbeatMs: 20_000,
-    idleDelayMs: 500,
-    maxIdleDelayMs: 5_000,
-    log,
-  },
-  shutdown.signal,
-);
+const workerId = process.env.WORKER_ID ?? hostname();
+
+if (mode === 'generation') {
+  const provider = providerFromEnvironment();
+  if (!provider) {
+    // Nothing to do without a provider; idle instead of crash-looping so the deployment stays healthy.
+    log('generation disabled: set LLM_PROVIDER to enable it');
+    // A pending promise alone does not keep Node alive (it would exit with code 13); a timer does.
+    const keepAlive = setInterval(() => undefined, 60_000);
+    await new Promise<void>((resolve) =>
+      shutdown.signal.addEventListener('abort', () => {
+        clearInterval(keepAlive);
+        resolve();
+      }),
+    );
+  } else {
+    log(`generation worker started; provider ${provider.name}, model ${provider.model}`);
+    await runGenerationWorker(
+      client,
+      provider,
+      { workerId, heartbeatMs: 30_000, idleDelayMs: 1_000, maxIdleDelayMs: 5_000, log },
+      shutdown.signal,
+    );
+  }
+} else {
+  const runtime = await buildRuntime();
+  log(`build worker started; runtime ${runtime.runtimeVersion} ${runtime.sha256}`);
+  await runWorker(
+    client,
+    {
+      workerId,
+      framingOrigin: exactOrigin('WORKER_FRAMING_ORIGIN'),
+      runtime,
+      heartbeatMs: 20_000,
+      idleDelayMs: 500,
+      maxIdleDelayMs: 5_000,
+      log,
+    },
+    shutdown.signal,
+  );
+}
 log('worker stopped');

@@ -110,7 +110,7 @@ public sealed class WorkerOperations(IRevisionStore revisions, IBuildStore build
         }
     }
 
-    private static List<BuildDiagnostic> NormalizeDiagnostics(IReadOnlyList<BuildDiagnostic>? diagnostics)
+    internal static List<BuildDiagnostic> NormalizeDiagnostics(IReadOnlyList<BuildDiagnostic>? diagnostics)
     {
         diagnostics ??= [];
         if (diagnostics.Count > MaxDiagnostics) throw new InvalidWorkerResultException($"At most {MaxDiagnostics} diagnostics are accepted.");

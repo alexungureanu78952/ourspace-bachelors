@@ -143,6 +143,34 @@ static void Upgrade(string directory)
     if (!File.Exists(workerSecretPath)) File.WriteAllText(workerSecretPath, Secret());
     var workerSecret = File.ReadAllText(workerSecretPath).Trim();
 
+    // AI generation is disabled until the operator adds a provider key and selects a provider in llm.env.
+    var llmKeyPath = Path.Combine(directory, "llm-api-key");
+    if (!File.Exists(llmKeyPath)) File.WriteAllText(llmKeyPath, string.Empty);
+    var llmEnvPath = Path.Combine(directory, "llm.env");
+    if (!File.Exists(llmEnvPath))
+    {
+        File.WriteAllText(llmEnvPath, """
+            # AI generation provider for the generator service. Put the API key alone in llm-api-key (same folder).
+            # Then run: docker compose -f infra/compose.yml up -d generator
+            LLM_PROVIDER=none
+
+            # Anthropic (default model claude-opus-5-5):
+            # LLM_PROVIDER=anthropic
+            # LLM_API_KEY_FILE=/run/secrets/llm-api-key
+            # LLM_MODEL=claude-opus-5-5
+            # LLM_EFFORT=medium
+
+            # Any OpenAI-compatible API (OpenAI, OpenRouter, Mistral, Groq, a local Ollama or vLLM server):
+            # LLM_PROVIDER=openai-compatible
+            # LLM_API_KEY_FILE=/run/secrets/llm-api-key
+            # LLM_BASE_URL=https://api.openai.com/v1
+            # LLM_MODEL=<model id>
+            # LLM_STRUCTURED_OUTPUT=json_schema
+            # LLM_MAX_TOKENS_PARAM=max_completion_tokens
+
+            """.Replace("\r\n", "\n", StringComparison.Ordinal));
+    }
+
     var identityPath = Path.Combine(directory, "identity.json");
     var identity = JsonNode.Parse(File.ReadAllText(identityPath))!.AsObject();
     identity["Identity"]!["WorkerClientSecret"] = workerSecret;

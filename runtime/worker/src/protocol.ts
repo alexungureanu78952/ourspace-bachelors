@@ -51,3 +51,30 @@ export interface Completion {
   diagnostics: (Diagnostic | WorkerDiagnostic)[];
   artifact?: SubmittedArtifact;
 }
+
+/** Response of POST /internal/v1/generation-runs/claim. */
+export interface GenerationClaim {
+  runId: string;
+  stepNumber: number;
+  kind: 'generate' | 'repair';
+  fencingToken: number;
+  leaseExpiresAt: string;
+  prompt: string;
+  previousSource: { files: { 'Profile.tsx': string; 'styles.css': string } } | null;
+  feedback: WorkerDiagnostic[];
+  remainingTokens: number;
+}
+
+export interface GenerationReport {
+  fencingToken: number;
+  outcome: 'candidate' | 'invalid_output' | 'provider_error';
+  transient: boolean;
+  provider: string;
+  model: string;
+  promptVersion: string;
+  inputTokens: number;
+  outputTokens: number;
+  latencyMs: number;
+  diagnostics: WorkerDiagnostic[];
+  files?: { 'Profile.tsx': string; 'styles.css': string };
+}

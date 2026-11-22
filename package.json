@@ -14,6 +14,7 @@
     "format:check": "prettier --check .",
     "test": "tsc && node --test .build/runtime/profile-v1/test/unit/*.test.js .build/runtime/worker/test/*.test.js",
     "worker": "tsc && node .build/runtime/worker/src/main.js",
+    "benchmark": "tsc && node .build/runtime/worker/src/benchmark/run.js",
     "test:browser": "tsc && node --test .build/runtime/profile-v1/test/browser/*.test.js",
     "schemas:check": "tsc && node .build/runtime/profile-v1/export-schemas.js --check",
     "check": "node scripts/check.mjs",
@@ -30,6 +31,7 @@
     "test:deployment": "node scripts/test-docker.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.12.0",
     "entities": "7.0.1",
     "postcss": "8.5.30",
     "postcss-value-parser": "4.2.0",

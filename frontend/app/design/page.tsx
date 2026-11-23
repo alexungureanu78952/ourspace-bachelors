@@ -303,7 +303,7 @@ export default function DesignPage() {
                 <iframe
                   key={previewUrl}
                   src={previewUrl}
-                  sandbox="allow-scripts"
+                  sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
                   title={d.preview}
                   style={{ width: '100%', height: 480, border: 'none', display: 'block' }}
                 />

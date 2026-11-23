@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { tryNormalizeExternalUrl } from './external-links.js';
 import {
   ATTRIBUTES,
   CAPABILITIES,
@@ -109,7 +110,8 @@ export type ProfileNodeV2 =
     }
   | { kind: 'section'; ref: string; variant: 'plain' | 'quote' | 'highlight' }
   | { kind: 'list'; ref: string; presentation: 'bullets' | 'numbered' | 'chips' }
-  | { kind: 'facts'; ref: string; presentation: 'rows' | 'grid' };
+  | { kind: 'facts'; ref: string; presentation: 'rows' | 'grid' }
+  | { kind: 'links'; presentation: 'buttons' | 'list' };
 
 export const collectionIdSchema = z.string().regex(/^[a-z0-9-]{1,40}$/);
 export const profileSectionV2Schema = z.strictObject({
@@ -134,6 +136,22 @@ export const profileFactsV2Schema = z.strictObject({
     )
     .max(LIMITS.factItems),
 });
+export const profileLinkV2Schema = z.strictObject({
+  id: collectionIdSchema,
+  label: z.string().min(1).max(LIMITS.linkLabel),
+  url: z
+    .string()
+    .min(1)
+    .max(LIMITS.linkUrl)
+    .superRefine((value, context) => {
+      if (tryNormalizeExternalUrl(value) === undefined)
+        context.addIssue({
+          code: 'custom',
+          message:
+            'Links must be absolute https URLs on a public hostname without credentials or IP literals.',
+        });
+    }),
+});
 export const dataV2Schema = z.strictObject({
   schemaVersion: z.literal(VERSIONS.dataV2),
   displayName: z.string().min(1).max(LIMITS.displayName),
@@ -143,6 +161,7 @@ export const dataV2Schema = z.strictObject({
   sections: z.array(profileSectionV2Schema).max(LIMITS.sections),
   lists: z.array(profileListV2Schema).max(LIMITS.lists),
   facts: z.array(profileFactsV2Schema).max(LIMITS.facts),
+  links: z.array(profileLinkV2Schema).max(LIMITS.links).default([]),
 });
 export const nodeV2Schema: z.ZodType<ProfileNodeV2> = z.lazy(() =>
   z.discriminatedUnion('kind', [
@@ -163,6 +182,10 @@ export const nodeV2Schema: z.ZodType<ProfileNodeV2> = z.lazy(() =>
       kind: z.literal('facts'),
       ref: collectionIdSchema,
       presentation: z.enum(['rows', 'grid']),
+    }),
+    z.strictObject({
+      kind: z.literal('links'),
+      presentation: z.enum(['buttons', 'list']),
     }),
     elementV2Schema,
   ]),
@@ -242,6 +265,7 @@ export type ProfileDataV2 = z.infer<typeof dataV2Schema>;
 export type ProfileSectionV2 = z.infer<typeof profileSectionV2Schema>;
 export type ProfileListV2 = z.infer<typeof profileListV2Schema>;
 export type ProfileFactsV2 = z.infer<typeof profileFactsV2Schema>;
+export type ProfileLinkV2 = z.infer<typeof profileLinkV2Schema>;
 export type ProfileTreeV2 = z.infer<typeof treeV2Schema>;
 export type RuntimeDescriptorV2 = z.infer<typeof runtimeDescriptorV2Schema>;
 export type ArtifactMetadataV2 = z.infer<typeof artifactMetadataV2Schema>;

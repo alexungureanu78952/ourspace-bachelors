@@ -219,6 +219,19 @@ export default function ModerationPage() {
                     ))}
                   </div>
                 ))}
+                {(detail.content.links ?? []).length > 0 && (
+                  <div>
+                    <strong>Links</strong>
+                    {detail.content.links.map((link) => (
+                      <p
+                        key={link.id}
+                        style={{ color: 'var(--text-muted)', overflowWrap: 'anywhere' }}
+                      >
+                        {link.label}: {link.url}
+                      </p>
+                    ))}
+                  </div>
+                )}
               </div>
               <div style={{ marginTop: 14 }}>
                 <label htmlFor="moderation-notes" style={label}>

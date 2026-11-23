@@ -14,6 +14,7 @@ import {
   HOVERS,
   LAYOUT_KINDS,
   LETTER_SPACINGS,
+  LINKS_PRESENTATIONS,
   LIST_PRESENTATIONS,
   RADII,
   SCALES,
@@ -74,6 +75,12 @@ export const factsComponentSchema = z.strictObject({
   contentId: componentId,
   presentation: z.enum(FACTS_PRESENTATIONS),
 });
+export const linksComponentSchema = z.strictObject({
+  ...common,
+  type: z.literal('links'),
+  heading: heading.optional(),
+  presentation: z.enum(LINKS_PRESENTATIONS),
+});
 export const dividerComponentSchema = z.strictObject({
   ...common,
   type: z.literal('divider'),
@@ -87,6 +94,7 @@ export const componentSchema = z.discriminatedUnion('type', [
   sectionsComponentSchema,
   listComponentSchema,
   factsComponentSchema,
+  linksComponentSchema,
   dividerComponentSchema,
 ]);
 export type ProfileComponent = z.infer<typeof componentSchema>;
@@ -179,6 +187,7 @@ export const DOCUMENT_VOCABULARY = Object.freeze({
   sectionVariants: SECTION_VARIANTS,
   listPresentations: LIST_PRESENTATIONS,
   factsPresentations: FACTS_PRESENTATIONS,
+  linksPresentations: LINKS_PRESENTATIONS,
   avatarShapes: AVATAR_SHAPES,
   dividerStyles: DIVIDER_STYLES,
   scales: SCALES,

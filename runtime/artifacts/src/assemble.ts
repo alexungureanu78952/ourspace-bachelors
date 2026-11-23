@@ -169,7 +169,7 @@ function assembleV2(
       cspHash(css) +
       "'; connect-src 'none'; img-src 'none'; font-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors " +
       origin +
-      '; sandbox allow-scripts',
+      '; sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
     'Cache-Control': 'no-store',

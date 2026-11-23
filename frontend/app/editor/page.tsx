@@ -53,6 +53,7 @@ const COMPONENT_TYPES = [
   'sections',
   'list',
   'facts',
+  'links',
   'divider',
 ] as const;
 const UNIQUE_TYPES = new Set<(typeof COMPONENT_TYPES)[number]>([
@@ -219,6 +220,7 @@ function defaultDocument(content: ProfileContent): ProfileDocument {
       contentId: facts.id,
       presentation: 'rows',
     });
+  if (content.links.length > 0) main.push({ type: 'links', id: 'links', presentation: 'buttons' });
   return {
     schemaVersion: 'profile-document-v1',
     theme: {
@@ -486,6 +488,9 @@ function Editor({
           presentation: 'rows',
         };
         break;
+      case 'links':
+        component = { ...base, type, presentation: 'buttons' };
+        break;
     }
     const index = components('main').length;
     setComponents('main', [...components('main'), component]);
@@ -645,7 +650,7 @@ function Editor({
           {previewUrl && (
             <iframe
               title="Built preview"
-              sandbox="allow-scripts"
+              sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
               src={previewUrl}
               style={{
                 width: '100%',
@@ -1103,6 +1108,8 @@ function componentSummary(component: ProfileComponent, content: ProfileContent):
       const facts = content.facts.find((item) => item.id === component.contentId);
       return facts?.items[0]?.label ?? facts?.id ?? component.contentId;
     }
+    case 'links':
+      return `${content.links.length} link${content.links.length === 1 ? '' : 's'}`;
     case 'divider':
       return component.divider;
   }
@@ -1147,7 +1154,8 @@ function LayoutPanel({
               (type === 'section' && content.sections.length === 0) ||
               (type === 'sections' && content.sections.length === 0) ||
               (type === 'list' && content.lists.length === 0) ||
-              (type === 'facts' && content.facts.length === 0)
+              (type === 'facts' && content.facts.length === 0) ||
+              (type === 'links' && content.links.length === 0)
             }
           >
             + {type}
@@ -1370,7 +1378,7 @@ function ComponentInspector({
         />
       </div>
 
-      {component.type === 'about' && (
+      {(component.type === 'about' || component.type === 'links') && (
         <Field
           label={e.heading}
           value={component.heading ?? ''}
@@ -1445,6 +1453,14 @@ function ComponentInspector({
           label={e.presentation}
           value={component.presentation}
           options={['rows', 'grid']}
+          onChange={(value) => onPatch({ presentation: value as never })}
+        />
+      )}
+      {component.type === 'links' && (
+        <Choice
+          label={e.presentation}
+          value={component.presentation}
+          options={['buttons', 'list']}
           onChange={(value) => onPatch({ presentation: value as never })}
         />
       )}

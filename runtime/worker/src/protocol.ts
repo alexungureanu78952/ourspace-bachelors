@@ -58,7 +58,7 @@ export interface Completion {
 }
 
 export interface GenerationContentItem {
-  type: 'section' | 'list' | 'facts';
+  type: 'section' | 'list' | 'facts' | 'links';
   id: string;
 }
 
@@ -74,6 +74,7 @@ export interface ModerationClaim {
   sections: { id: string; heading: string; body: string }[];
   lists: { id: string; title: string; items: string[] }[];
   facts: { id: string; title: string; items: { label: string; value: string }[] }[];
+  links: { id: string; label: string; url: string }[];
 }
 
 export interface ModerationReport {

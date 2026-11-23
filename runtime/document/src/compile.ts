@@ -104,6 +104,13 @@ function renderComponent(component: ProfileComponent): ProfileNodeV2 {
         ref: component.contentId,
         presentation: component.presentation,
       });
+    case 'links': {
+      const children: ProfileNodeV2[] = [];
+      if (component.heading)
+        children.push(element('h2', '', [{ kind: 'text', value: component.heading }]));
+      children.push({ kind: 'links', presentation: component.presentation });
+      return element('section', componentClasses(component), children);
+    }
     case 'divider':
       switch (component.divider) {
         case 'line':
@@ -208,7 +215,7 @@ function themeCss(theme: Theme): string {
     '.os-layout-sidebar-left .os-region-aside { grid-column: 1; }',
     '.os-layout-sidebar-right .os-region-aside { grid-column: 2; }',
     '.os-region-main, .os-region-aside { display: grid; gap: ' + space.gap + '; }',
-    '.os-component, .os-header, .os-about, .os-section, .os-list, .os-facts { margin: 0; }',
+    '.os-component, .os-header, .os-about, .os-section, .os-list, .os-facts, .os-links { margin: 0; }',
     '.os-surface-card { background: ' +
       palette.surface +
       '; border: ' +
@@ -271,6 +278,15 @@ function themeCss(theme: Theme): string {
     '.os-facts-grid div, .os-facts-rows div { display: grid; gap: 0.15em; }',
     '.os-facts strong { color: ' + palette.mutedText + '; font-weight: 600; }',
     '.os-facts dt, .os-facts dd { margin: 0; }',
+    '.os-links ul { display: grid; gap: 0.5em; margin: 0; padding: 0; list-style-type: none; }',
+    '.os-links-buttons ul { display: flex; flex-wrap: wrap; gap: 0.5em; }',
+    '.os-links a { color: ' + palette.accent + '; text-decoration: underline; }',
+    '.os-links-buttons a { background: ' +
+      palette.surface +
+      '; border: 1px solid ' +
+      palette.border +
+      '; border-radius: 999px; padding: 0.35em 0.8em; text-decoration: none; }',
+    '.os-links a:focus-visible { box-shadow: 0 0 0 3px ' + palette.accent + '; }',
     '.os-divider-line { height: 1px; border: 0; background: ' + palette.border + '; }',
     '.os-divider-space { height: ' + space.block + '; }',
     '.os-divider-dots { display: flex; justify-content: center; gap: 0.5em; }',

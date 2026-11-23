@@ -62,6 +62,7 @@ public sealed class GenerationWorkerOperations(
             .Concat(content.Lists.Select(item => new GenerationContentItem("list", item.Id)))
             .Concat(content.Facts.Select(item => new GenerationContentItem("facts", item.Id)))
             .ToList();
+        if ((content.Links ?? []).Count > 0) catalog.Add(new GenerationContentItem("links", "links"));
 
         return new GenerationClaim(run.Id, step.Number, step.Kind, run.FencingToken, run.LeaseExpiresAt!.Value, run.Prompt,
             previous, catalog, JsonSerializer.Deserialize<List<BuildDiagnostic>>(run.Feedback, BuildOperations.Json) ?? [],

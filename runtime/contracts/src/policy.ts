@@ -43,6 +43,9 @@ export const LIMITS = Object.freeze({
   factItems: 20,
   factLabel: 60,
   factValue: 200,
+  links: 20,
+  linkLabel: 80,
+  linkUrl: 2048,
   // profile-document-v1 limits (section 5).
   components: 40,
   componentIdChars: 40,

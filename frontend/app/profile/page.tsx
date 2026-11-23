@@ -396,7 +396,7 @@ export default function ProfilePage() {
                 <iframe
                   key={page.artifactId + page.url}
                   title={p.yourPage}
-                  sandbox="allow-scripts"
+                  sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
                   src={page.url}
                   className="os-preview-frame"
                 />
@@ -763,7 +763,8 @@ export default function ProfilePage() {
               )}
               {content.sections.length === 0 &&
               content.lists.length === 0 &&
-              content.facts.length === 0 ? (
+              content.facts.length === 0 &&
+              content.links.length === 0 ? (
                 <p style={{ color: 'var(--text-muted)', fontSize: 13, lineHeight: 1.5 }}>
                   {p.noContent}
                 </p>
@@ -785,6 +786,12 @@ export default function ProfilePage() {
                     <ContentGroup
                       label={t.edit.facts}
                       values={content.facts.map((facts) => facts.items[0]?.label || facts.id)}
+                    />
+                  )}
+                  {content.links.length > 0 && (
+                    <ContentGroup
+                      label={t.edit.links}
+                      values={content.links.map((link) => link.label)}
                     />
                   )}
                 </div>

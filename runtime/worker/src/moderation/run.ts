@@ -38,6 +38,7 @@ function userPrompt(claim: ModerationClaim): string {
     sections: claim.sections,
     lists: claim.lists,
     facts: claim.facts,
+    links: claim.links,
   };
   const json = JSON.stringify(content);
   const longest = Math.max(2, ...(json.match(/`+/g) ?? []).map((run) => run.length));

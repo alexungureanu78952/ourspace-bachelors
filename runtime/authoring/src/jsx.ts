@@ -80,6 +80,15 @@ export const SOURCE_V2_BINDINGS: Record<string, Binding> = {
       };
     },
   },
+  Links: {
+    props: ['presentation'],
+    build: (props) => {
+      const presentation = props['presentation'];
+      if (!['buttons', 'list'].includes(presentation ?? ''))
+        fail('SOURCE_COMPONENT', 'Unsupported links presentation', 'Profile.tsx');
+      return { kind: 'links', presentation: presentation as 'buttons' | 'list' };
+    },
+  },
   Sections: { props: [], build: () => ({ kind: 'sections' }) },
 };
 

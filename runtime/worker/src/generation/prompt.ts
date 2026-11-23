@@ -16,6 +16,7 @@ import {
   HOVERS,
   LAYOUT_KINDS,
   LETTER_SPACINGS,
+  LINKS_PRESENTATIONS,
   LIST_PRESENTATIONS,
   RADII,
   SCALES,
@@ -180,12 +181,14 @@ COMPONENTS (fields are exact; optional fields may be omitted)
 - {"type":"sections","id","variant","columns":"1"|"auto"} - every section not placed individually. Use at most one.
 - {"type":"list","id","contentId","presentation":"${list(LIST_PRESENTATIONS)}"} - one list item.
 - {"type":"facts","id","contentId","presentation":"${list(FACTS_PRESENTATIONS)}"} - one facts group.
+- {"type":"links","id","heading"?,"presentation":"${list(LINKS_PRESENTATIONS)}"} - the external links added in the content form. The renderer always shows the destination host next to the label.
 - {"type":"divider","id","divider":"${list(DIVIDER_STYLES)}"}.
 - Every component may carry "style":{"surface":"${list(SURFACES)}","align":"${list(ALIGNS)}","width":"${list(WIDTHS)}"}; all three fields are optional, defaulting to plain/start/normal.
 
 CONTENT REFERENCES
 - contentId must be one of the ids in CONTENT CATALOG of the matching type. Never invent an id and never place a section/list/facts whose type has no catalog entry.
 - Use each content id at most once, except that "sections" may cover the remaining section items.
+- Add a "links" component only when the catalog contains an entry of type "links"; it renders every external link the creator entered.
 
 THEME
 - palette: #rrggbb colors for background, surface, text, mutedText, accent, accentText, border.

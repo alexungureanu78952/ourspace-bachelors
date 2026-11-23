@@ -87,7 +87,7 @@ export default function PublicProfilePage() {
           <iframe
             title={`${profile.displayName} — OurSpace`}
             src={profile.pageUrl}
-            sandbox="allow-scripts"
+            sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
             style={{
               width: '100%',
               flex: 1,

@@ -47,6 +47,7 @@ public sealed class Profile
     public void SetContent(ProfileContent content)
     {
         ArgumentNullException.ThrowIfNull(content);
+        content = content.Normalize();
         content.Validate();
         Content = content.Serialize();
         DisplayName = content.DisplayName.Trim();

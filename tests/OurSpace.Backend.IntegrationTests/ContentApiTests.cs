@@ -33,6 +33,7 @@ public sealed class ContentApiTests(PostgresFixture postgres) : IClassFixture<Po
         Assert.Equal(2, read!.Version);
         Assert.Equal("A quiet corner", read.Content.Tagline);
         Assert.Equal("Jazz", read.Content.Lists[0].Items[1]);
+        Assert.Equal("https://xn--mnich-kva.example/notes", read.Content.Links![0].Url);
 
         var profile = await client.GetFromJsonAsync<ProfileResponse>($"/api/v1/profiles/{profileId}");
         Assert.Equal("Alex", profile!.DisplayName);
@@ -71,6 +72,10 @@ public sealed class ContentApiTests(PostgresFixture postgres) : IClassFixture<Po
             """{"schemaVersion":"profile-data-v2","displayName":"Alex","tagline":"","mood":"","bio":"","sections":[{"id":"About","heading":"About","body":""}],"lists":[],"facts":[]}""");
         Assert.Equal(HttpStatusCode.BadRequest, invalidId.StatusCode);
 
+        using var unsafeLink = await PutRawAsync(owner, profileId, 1,
+            """{"schemaVersion":"profile-data-v2","displayName":"Alex","tagline":"","mood":"","bio":"","sections":[],"lists":[],"facts":[],"links":[{"id":"bad","label":"Bad","url":"javascript:alert(1)"}]}""");
+        Assert.Equal(HttpStatusCode.BadRequest, unsafeLink.StatusCode);
+
         using var stranger = await OwnerClientAsync(factory);
         using var foreign = await PutContentAsync(stranger, profileId, 1, Content());
         Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
@@ -87,7 +92,8 @@ public sealed class ContentApiTests(PostgresFixture postgres) : IClassFixture<Po
             "My corner of OurSpace.",
             [new ProfileContentSection("about-me", "About me", "A flexible profile.")],
             [new ProfileContentList("music", "Music", ["Ambient", "Jazz"])],
-            [new ProfileContentFacts("basics", "Basics", [new ProfileContentFactItem("Location", "Bucharest")])]);
+            [new ProfileContentFacts("basics", "Basics", [new ProfileContentFactItem("Location", "Bucharest")])],
+            [new ProfileContentLink("blog", "Blog", "https://MÜNICH.example/notes")]);
 
     private static string ContentJson() => Content().Serialize();
 

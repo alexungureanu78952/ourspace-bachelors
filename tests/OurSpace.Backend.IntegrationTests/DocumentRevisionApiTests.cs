@@ -43,6 +43,8 @@ public sealed class DocumentRevisionApiTests(PostgresFixture postgres) : IClassF
         Assert.Equal("profile-data-v2", json.RootElement.GetProperty("schemaVersion").GetString());
         Assert.Equal("A quiet corner", json.RootElement.GetProperty("tagline").GetString());
         Assert.Equal("about-me", json.RootElement.GetProperty("sections")[0].GetProperty("id").GetString());
+        Assert.Equal("https://xn--mnich-kva.example/notes",
+            json.RootElement.GetProperty("links")[0].GetProperty("url").GetString());
     }
 
     [Fact]
@@ -124,7 +126,8 @@ public sealed class DocumentRevisionApiTests(PostgresFixture postgres) : IClassF
         {
             Content = JsonContent.Create(new ProfileContent(
                 "profile-data-v2", "Alex", "A quiet corner", "Curious", "My corner of OurSpace.",
-                [new ProfileContentSection("about-me", "About me", "A flexible profile.")], [], [])),
+                [new ProfileContentSection("about-me", "About me", "A flexible profile.")], [], [],
+                [new ProfileContentLink("blog", "Blog", "https://MÜNICH.example/notes")])),
         };
         request.Headers.TryAddWithoutValidation("If-Match", "\"1\"");
         return await client.SendAsync(request);

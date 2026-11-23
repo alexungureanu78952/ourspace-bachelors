@@ -167,8 +167,9 @@ profiles.MapPut("/{profileId:guid}/content", async (Guid profileId, HttpContext 
     if (version is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["If-Match"] = ["If-Match must be a strong entity tag with a numeric version."] });
     var (content, error) = await BoundedJson.ReadAsync<ProfileContent>(context, BoundedJson.ContentRequestBytes);
     if (error is not null) return error;
-    content!.Validate();
-    var updated = await operations.UpdateAsync(profileId, version.Value, content, cancellationToken);
+    var normalized = content!.Normalize();
+    normalized.Validate();
+    var updated = await operations.UpdateAsync(profileId, version.Value, normalized, cancellationToken);
     if (updated is null) return Results.NotFound();
     context.Response.Headers.ETag = "\"" + updated.Version.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\"";
     return Results.Ok(updated);

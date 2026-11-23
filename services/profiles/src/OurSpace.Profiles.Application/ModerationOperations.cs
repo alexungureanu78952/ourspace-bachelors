@@ -15,7 +15,8 @@ public sealed record ModerationClaim(
     string DisplayName, string Tagline, string Mood, string Bio,
     IReadOnlyList<ProfileContentSection> Sections,
     IReadOnlyList<ProfileContentList> Lists,
-    IReadOnlyList<ProfileContentFacts> Facts);
+    IReadOnlyList<ProfileContentFacts> Facts,
+    IReadOnlyList<ProfileContentLink> Links);
 
 public sealed class ModerationForbiddenException() : Exception("Administrator access is required.");
 public sealed class ModerationStateException(string message) : Exception(message);
@@ -121,7 +122,7 @@ public sealed class ModerationOperations(
         return new ModerationClaim(
             review.Id, review.FencingToken, review.LeaseExpiresAt!.Value,
             content.DisplayName, content.Tagline, content.Mood, content.Bio,
-            content.Sections, content.Lists, content.Facts);
+            content.Sections, content.Lists, content.Facts, content.Links ?? []);
     }
 
     public async Task HeartbeatAsync(Guid reviewId, long fencingToken, CancellationToken cancellationToken)

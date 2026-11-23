@@ -46,6 +46,10 @@ const data: ProfileDataV2 = {
       ],
     },
   ],
+  links: [
+    { id: 'blog', label: 'My blog', url: 'https://example.com/notes' },
+    { id: 'photos', label: 'Photos', url: 'https://photos.example.org/' },
+  ],
 };
 
 const header: ProfileComponent = {
@@ -98,6 +102,7 @@ const document: ProfileDocument = {
         { type: 'section', id: 'now', contentId: 'now', variant: 'quote' },
         { type: 'list', id: 'music', contentId: 'music', presentation: 'chips' },
         { type: 'facts', id: 'facts', contentId: 'basics', presentation: 'grid' },
+        { type: 'links', id: 'links', heading: 'Find me', presentation: 'buttons' },
         { type: 'divider', id: 'divider', divider: 'dots' },
       ],
       aside: [
@@ -141,6 +146,8 @@ void test('every catalog component validates, compiles and renders content as te
     { type: 'sections', id: 'sections', variant: 'highlight', columns: 'auto' },
     { type: 'list', id: 'music', contentId: 'music', presentation: 'bullets' },
     { type: 'facts', id: 'facts', contentId: 'basics', presentation: 'rows' },
+    { type: 'links', id: 'links', presentation: 'buttons' },
+    { type: 'links', id: 'links-list', presentation: 'list' },
     { type: 'divider', id: 'line', divider: 'line' },
     { type: 'divider', id: 'space', divider: 'space' },
   ];
@@ -156,7 +163,65 @@ void test('every catalog component validates, compiles and renders content as te
       assert.match(html, /A quiet corner/);
       assert.match(html, /Mood: /);
     }
+    if (component.type === 'links') {
+      assert.match(html, /<nav class="os-links/);
+      assert.match(html, /href="https:\/\/example\.com\/notes"/);
+      assert.match(html, /My blog \(example\.com\)/);
+      assert.match(html, /rel="noopener noreferrer nofollow ugc"/);
+    }
   }
+});
+
+void test('external links enforce the public HTTPS policy and display the destination host', () => {
+  for (const url of [
+    'javascript:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'http://example.com/',
+    'https://user:pass@example.com/',
+    'https://127.0.0.1/',
+    'https://[::1]/',
+    'https://localhost/',
+    'https://printer.local/',
+    'https://example.com/a b',
+    'JaVaScRiPt:alert(1)',
+  ]) {
+    assert.throws(
+      () =>
+        validateDataV2({
+          ...data,
+          links: [{ id: 'bad', label: 'Bad', url }],
+        }),
+      ContractError,
+      url,
+    );
+  }
+
+  const international = validateDataV2({
+    ...data,
+    links: [
+      { id: 'blog', label: 'Blog', url: 'https://münich.example/notes' },
+      { id: 'empty', label: 'Root', url: 'https://example.com:443' },
+    ],
+  });
+  const validation = validateDocument(
+    documentFor({ type: 'links', id: 'links', presentation: 'buttons' }),
+    international,
+  );
+  assert.equal(validation.ok, true);
+  if (!validation.ok) return;
+  const html = renderToStaticMarkup(renderProfile(validation.tree, international));
+  assert.match(html, /href="https:\/\/xn--mnich-kva\.example\/notes"/);
+  assert.match(html, /Blog \(xn--mnich-kva\.example\)/);
+  assert.match(html, /href="https:\/\/example\.com\/"/);
+  assert.match(html, /Root \(example\.com\)/);
+  assert.match(html, /target="_blank"/);
+  assert.throws(
+    () =>
+      parseJsxV2(
+        'export default function Profile({ data }) { return <main><a href="https://example.com">x</a></main>; }',
+      ),
+    ContractError,
+  );
 });
 
 void test('the sections component renders only items no section component placed', () => {
@@ -473,7 +538,10 @@ void test('artifact v2 binds the document, content, compiler and policy versions
   assert.equal(artifact.metadata.sourceDigest, sha256(canonicalJson(documentSource)));
   assert.equal(artifact.metadata.htmlDigest, sha256(artifact.html));
   assert.match(artifact.headers['Content-Security-Policy'] ?? '', /img-src 'none'/);
-  assert.match(artifact.headers['Content-Security-Policy'] ?? '', /sandbox allow-scripts/);
+  assert.match(
+    artifact.headers['Content-Security-Policy'] ?? '',
+    /sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox/,
+  );
   assert.ok(artifact.html.includes('Alex &amp; friends') === false);
   assert.ok(artifact.html.includes('Alex & friends'));
   const hostile = assembleDocumentArtifact(

@@ -25,7 +25,7 @@ interface Scenario {
 interface ScenarioFile {
   version: string;
   profile: { displayName: string; bio: string };
-  content: Pick<ProfileDataV2, 'sections' | 'lists' | 'facts'>;
+  content: Pick<ProfileDataV2, 'sections' | 'lists' | 'facts' | 'links'>;
   scenarios: Scenario[];
 }
 

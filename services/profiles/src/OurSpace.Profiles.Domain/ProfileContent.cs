@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -16,7 +17,8 @@ public sealed record ProfileContent(
     [property: JsonPropertyName("bio")] string Bio,
     [property: JsonPropertyName("sections")] IReadOnlyList<ProfileContentSection> Sections,
     [property: JsonPropertyName("lists")] IReadOnlyList<ProfileContentList> Lists,
-    [property: JsonPropertyName("facts")] IReadOnlyList<ProfileContentFacts> Facts)
+    [property: JsonPropertyName("facts")] IReadOnlyList<ProfileContentFacts> Facts,
+    [property: JsonPropertyName("links")] IReadOnlyList<ProfileContentLink>? Links = null)
 {
     public const string SchemaVersionV2 = "profile-data-v2";
     private const int MaxDisplayName = 200;
@@ -35,6 +37,9 @@ public sealed record ProfileContent(
     private const int MaxFactItems = 20;
     private const int MaxFactLabel = 60;
     private const int MaxFactValue = 200;
+    private const int MaxLinks = 20;
+    private const int MaxLinkLabel = 80;
+    private const int MaxLinkUrl = 2048;
 
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -44,7 +49,7 @@ public sealed record ProfileContent(
 
     /// <summary>Maps legacy v1 profile text to v2. Everything new starts empty; section ids become slugs.</summary>
     public static ProfileContent FromLegacy(string displayName, string bio) =>
-        new(SchemaVersionV2, displayName, string.Empty, string.Empty, bio, [], [], []);
+        new(SchemaVersionV2, displayName, string.Empty, string.Empty, bio, [], [], [], []);
 
     public static ProfileContent Parse(string json)
     {
@@ -60,8 +65,18 @@ public sealed record ProfileContent(
         }
 
         if (content is null) throw new ProfileValidationException("Content is required.");
+        content = content.Normalize();
         content.Validate();
         return content;
+    }
+
+    /// <summary>Returns the stored form with external URLs normalized according to the link policy.</summary>
+    public ProfileContent Normalize()
+    {
+        var links = (Links ?? [])
+            .Select(link => link with { Url = NormalizeExternalUrl(link.Url) })
+            .ToArray();
+        return this with { Links = links };
     }
 
     public string Serialize() => JsonSerializer.Serialize(this, JsonOptions);
@@ -130,6 +145,66 @@ public sealed record ProfileContent(
                 Text(item.Value, MaxFactValue, "facts.items.value", multiline: false, required: true);
             }
         }
+
+        var links = Links ?? [];
+        if (links.Count > MaxLinks)
+        {
+            throw new ProfileValidationException($"content.links must contain at most {MaxLinks} items.");
+        }
+
+        Unique(links.Select(item => item.Id), "links");
+        foreach (var link in links)
+        {
+            Id(link.Id, "links.id");
+            Text(link.Label, MaxLinkLabel, "links.label", multiline: false, required: true);
+            NormalizeExternalUrl(link.Url);
+        }
+    }
+
+    private static string NormalizeExternalUrl(string? value)
+    {
+        if (value is null || value.Length is < 1 or > MaxLinkUrl)
+        {
+            throw new ProfileValidationException(
+                $"content.links.url must be 1-{MaxLinkUrl} characters.");
+        }
+
+        if (value.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
+        {
+            throw new ProfileValidationException(
+                "content.links.url must not contain whitespace or control characters.");
+        }
+
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttps)
+        {
+            throw new ProfileValidationException("content.links.url must be an absolute https URL.");
+        }
+
+        if (!string.IsNullOrEmpty(uri.UserInfo) ||
+            uri.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6 ||
+            IPAddress.TryParse(uri.IdnHost, out _) ||
+            string.IsNullOrEmpty(uri.IdnHost) ||
+            uri.IdnHost.Contains(':'))
+        {
+            throw new ProfileValidationException(
+                "content.links.url must use a public hostname without credentials or IP literals.");
+        }
+
+        var host = uri.IdnHost.ToLowerInvariant();
+        if (host == "localhost" || host.EndsWith(".local", StringComparison.Ordinal) ||
+            !host.Contains('.'))
+        {
+            throw new ProfileValidationException(
+                "content.links.url must use a public hostname.");
+        }
+
+        return new UriBuilder(uri)
+        {
+            Scheme = Uri.UriSchemeHttps,
+            Host = uri.IdnHost,
+            Port = uri.IsDefaultPort ? -1 : uri.Port,
+        }.Uri.AbsoluteUri;
     }
 
     private static void Unique(IEnumerable<string> ids, string field)
@@ -195,3 +270,9 @@ public sealed record ProfileContentFacts(
 public sealed record ProfileContentFactItem(
     [property: JsonPropertyName("label")] string Label,
     [property: JsonPropertyName("value")] string Value);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ProfileContentLink(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("label")] string Label,
+    [property: JsonPropertyName("url")] string Url);

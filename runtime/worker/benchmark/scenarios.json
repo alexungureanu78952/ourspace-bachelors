@@ -38,7 +38,8 @@
           { "label": "Languages", "value": "Romanian, English" }
         ]
       }
-    ]
+    ],
+    "links": [{ "id": "blog", "label": "Photo notes", "url": "https://example.com/photo-notes" }]
   },
   "scenarios": [
     {

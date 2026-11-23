@@ -15,7 +15,7 @@ import type { GenerationClaim } from '../src/protocol.js';
 
 const runtime = await buildRuntime();
 const runtimeV2 = await buildRuntimeV2();
-const noContent = { sections: [], lists: [], facts: [] };
+const noContent = { sections: [], lists: [], facts: [], links: [] };
 
 const claim = (overrides: Partial<GenerationClaim> = {}): GenerationClaim => ({
   runId: '00000000-0000-0000-0000-0000000000aa',

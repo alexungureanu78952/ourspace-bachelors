@@ -1,5 +1,6 @@
 import { createElement } from 'react';
 import type { ReactNode } from 'react';
+import { normalizeExternalUrl } from '../../contracts/src/external-links.js';
 import { VERSIONS } from '../../contracts/src/policy.js';
 import type {
   ProfileData,
@@ -109,6 +110,37 @@ function renderProfileV2(tree: ProfileTreeV2, data: ProfileDataV2): ReactNode {
           ),
         );
         return createElement('section', { key, className: 'os-facts' }, rows);
+      }
+      case 'links': {
+        const links = data.links ?? [];
+        if (links.length === 0) return null;
+        const items = links.map((link, index) => {
+          const href = normalizeExternalUrl(link.url);
+          const host = new URL(href).hostname;
+          return createElement(
+            'li',
+            { key: index },
+            createElement(
+              'a',
+              {
+                href,
+                target: '_blank',
+                rel: 'noopener noreferrer nofollow ugc',
+                referrerPolicy: 'no-referrer',
+              },
+              link.label + ' (' + host + ')',
+            ),
+          );
+        });
+        return createElement(
+          'nav',
+          {
+            key,
+            className: 'os-links os-links-' + node.presentation,
+            'aria-label': 'Links',
+          },
+          createElement('ul', null, ...items),
+        );
       }
       case 'element':
         return createElement(

@@ -78,6 +78,7 @@ export type ProfileContent = {
   sections: { id: string; heading: string; body: string }[];
   lists: { id: string; title: string; items: string[] }[];
   facts: { id: string; title: string; items: { label: string; value: string }[] }[];
+  links: { id: string; label: string; url: string }[];
 };
 
 export type ProfileContentResponse = { version: number; content: ProfileContent };

@@ -62,6 +62,7 @@ export function validateDataV2(value: unknown): ProfileDataV2 {
     ['sections', data.sections],
     ['lists', data.lists],
     ['facts', data.facts],
+    ['links', data.links],
   ] as const) {
     const ids = new Set<string>();
     for (const item of items) {
@@ -99,6 +100,7 @@ export function upgradeDataV1(value: unknown): ProfileDataV2 {
     sections,
     lists: [],
     facts: [],
+    links: [],
   });
 }
 

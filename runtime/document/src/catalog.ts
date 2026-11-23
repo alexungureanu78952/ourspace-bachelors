@@ -29,6 +29,7 @@ export const WIDTHS = ['narrow', 'normal', 'wide'] as const;
 export const SECTION_VARIANTS = ['plain', 'quote', 'highlight'] as const;
 export const LIST_PRESENTATIONS = ['bullets', 'numbered', 'chips'] as const;
 export const FACTS_PRESENTATIONS = ['rows', 'grid'] as const;
+export const LINKS_PRESENTATIONS = ['buttons', 'list'] as const;
 export const AVATAR_SHAPES = ['none', 'circle', 'rounded', 'square'] as const;
 export const DIVIDER_STYLES = ['line', 'space', 'dots'] as const;
 
@@ -51,6 +52,7 @@ export const COMPONENT_TYPES = [
   'sections',
   'list',
   'facts',
+  'links',
   'divider',
 ] as const;
 export type ComponentType = (typeof COMPONENT_TYPES)[number];

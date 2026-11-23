@@ -115,6 +115,11 @@ export type Translations = {
     factLabel: string;
     factValue: string;
     addFactItem: string;
+    links: string;
+    linksHint: string;
+    addLink: string;
+    linkLabel: string;
+    linkUrl: string;
     remove: string;
     submit: string;
     submitting: string;
@@ -366,6 +371,12 @@ const translations: Record<Locale, Translations> = {
       listTitle: 'Title',
       listItems: 'Items, one per line',
       listItemsHint: 'One item per line.',
+      links: 'Links',
+      linksHint:
+        'Only public https links. The page shows the destination host next to every label and opens links in a new tab.',
+      addLink: 'Add link',
+      linkLabel: 'Label',
+      linkUrl: 'https URL',
       facts: 'Facts',
       factsHint:
         'A short list of label and value pairs, such as Location → Bucharest or Languages → Romanian, English.',
@@ -631,6 +642,12 @@ const translations: Record<Locale, Translations> = {
       listTitle: 'Titlu',
       listItems: 'Elemente, câte unul pe linie',
       listItemsHint: 'Câte un element pe linie.',
+      links: 'Linkuri',
+      linksHint:
+        'Doar linkuri https publice. Pagina afișează gazda destinației lângă fiecare etichetă și deschide linkurile într-un tab nou.',
+      addLink: 'Adaugă link',
+      linkLabel: 'Etichetă',
+      linkUrl: 'URL https',
       facts: 'Fapte',
       factsHint:
         'O listă scurtă de perechi etichetă și valoare, de exemplu Locație → București sau Limbi → română, engleză.',

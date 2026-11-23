@@ -106,7 +106,10 @@ internal static class AvatarEndpoints
             if (asset is null) return Results.NotFound();
             context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
             context.Response.Headers["X-Content-Type-Options"] = "nosniff";
-            context.Response.Headers["Cross-Origin-Resource-Policy"] = "same-site";
+            // The profile artifact is sandboxed with an opaque origin, so a same-site CORP policy would block
+            // its own avatar. The unguessable asset id is the capability; public assets are safe to fetch
+            // cross-origin.
+            context.Response.Headers["Cross-Origin-Resource-Policy"] = "cross-origin";
             context.Response.Headers.ETag = "\"" + asset.Sha256 + "\"";
             return Results.Bytes(asset.Bytes, asset.ContentType);
         }).AllowAnonymous();

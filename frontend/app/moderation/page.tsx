@@ -196,6 +196,24 @@ export default function ModerationPage() {
                 </p>
               )}
               <div style={{ display: 'grid', gap: 10, marginTop: 12, fontSize: 14 }}>
+                {detail.content.avatar && (
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                    <img
+                      src={`/bff/assets/${detail.content.avatar.assetId}`}
+                      alt={detail.content.avatar.alt}
+                      style={{
+                        width: 80,
+                        height: 80,
+                        objectFit: 'cover',
+                        borderRadius: 12,
+                        border: '1px solid var(--border)',
+                      }}
+                    />
+                    <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+                      Alt: {detail.content.avatar.alt}
+                    </span>
+                  </div>
+                )}
                 {detail.content.tagline && <p>{detail.content.tagline}</p>}
                 {detail.content.bio && <p style={{ lineHeight: 1.55 }}>{detail.content.bio}</p>}
                 {detail.content.sections.map((section) => (

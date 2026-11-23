@@ -14,8 +14,10 @@ import type {
 export function renderProfile(
   tree: ProfileTree | ProfileTreeV2,
   data: ProfileData | ProfileDataV2,
+  assetOrigin = '',
 ): ReactNode {
-  if (tree.schemaVersion === VERSIONS.treeV2) return renderProfileV2(tree, data as ProfileDataV2);
+  if (tree.schemaVersion === VERSIONS.treeV2)
+    return renderProfileV2(tree, data as ProfileDataV2, assetOrigin);
   return renderProfileV1(tree, data as ProfileData);
 }
 
@@ -46,7 +48,7 @@ function renderProfileV1(tree: ProfileTree, data: ProfileData): ReactNode {
   return render(tree.root, 'root');
 }
 
-function renderProfileV2(tree: ProfileTreeV2, data: ProfileDataV2): ReactNode {
+function renderProfileV2(tree: ProfileTreeV2, data: ProfileDataV2, assetOrigin: string): ReactNode {
   // "sections" renders the items that no explicit section component placed.
   const placed = new Set<string>();
   const collect = (node: ProfileNodeV2): void => {
@@ -110,6 +112,20 @@ function renderProfileV2(tree: ProfileTreeV2, data: ProfileDataV2): ReactNode {
           ),
         );
         return createElement('section', { key, className: 'os-facts' }, rows);
+      }
+      case 'avatar': {
+        const avatar = data.avatar;
+        if (!avatar || !assetOrigin) return null;
+        return createElement('img', {
+          key,
+          className: 'os-avatar os-avatar-' + node.shape,
+          src: assetOrigin + '/assets/' + avatar.assetId,
+          alt: avatar.alt,
+          width: 512,
+          height: 512,
+          loading: 'lazy',
+          decoding: 'async',
+        });
       }
       case 'links': {
         const links = data.links ?? [];

@@ -249,6 +249,38 @@ services:
         max-size: '10m'
         max-file: '3'
 
+  assets:
+    # Bounded avatar decoding/re-encoding. It has no provider access and never serves HTTP.
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.worker
+    environment:
+      WORKER_MODE: assets
+      WORKER_IDENTITY_ORIGIN: https://identity.localhost:7443
+      WORKER_PROFILES_ORIGIN: https://profiles.localhost:7443
+      WORKER_CLIENT_SECRET_FILE: /run/secrets/worker-client-secret
+    secrets:
+      - ca.crt
+      - worker-client-secret
+    depends_on:
+      gateway:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 384m
+    pids_limit: 32
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
   moderator:
     # AI content-safety reviews. Same provider configuration as the generator; it receives consented profile text.
     build:

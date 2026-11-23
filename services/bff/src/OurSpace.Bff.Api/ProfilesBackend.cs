@@ -37,6 +37,12 @@ public sealed class ProfilesBackend(BackendTokens tokens, IHttpClientFactory cli
         });
     }
 
+    /// <summary>Forwards a bounded binary body to a fixed, server-built Profiles path.</summary>
+    public Task<HttpResponseMessage?> SendBytesAsync(
+        HttpContext context, HttpMethod method, string path, byte[] bytes, string contentType) =>
+        SendAsync(context, method, path,
+            new ByteArrayContent(bytes) { Headers = { ContentType = MediaTypeHeaderValue.Parse(contentType) } });
+
     /// <summary>Relays the JSON document unchanged; the Profiles API owns the revision schema and its validation.</summary>
     public Task<HttpResponseMessage?> CreateRevisionAsync(HttpContext context, Guid profileId, byte[] json) =>
         SendAsync(context, HttpMethod.Post, $"/api/v1/profiles/{profileId}/revisions",
@@ -55,6 +61,12 @@ public sealed class ProfilesBackend(BackendTokens tokens, IHttpClientFactory cli
     public Task<HttpResponseMessage> GetPublicProfileAsync(string handle, CancellationToken cancellationToken) =>
         clients.CreateClient("profiles").GetAsync(
             settings.Value.ProfilesOrigin + "/api/v1/public/profiles/" + Uri.EscapeDataString(handle),
+            cancellationToken);
+
+    /// <summary>Anonymous avatar bytes for owner previews and moderator review; the asset id is the capability.</summary>
+    public Task<HttpResponseMessage> GetAssetAsync(Guid assetId, CancellationToken cancellationToken) =>
+        clients.CreateClient("profiles").GetAsync(
+            settings.Value.ProfilesOrigin + "/assets/" + assetId.ToString("D"),
             cancellationToken);
 
     public Task<HttpResponseMessage?> GetRevisionAsync(HttpContext context, Guid profileId, Guid revisionId) =>

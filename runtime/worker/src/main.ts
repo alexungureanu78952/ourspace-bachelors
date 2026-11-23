@@ -2,11 +2,13 @@
 //   build       validation/artifact builds (default; needs no internet access)
 //   generation  AI generation steps (needs the LLM provider's network access, never parses source itself)
 //   moderation  AI content-safety reviews of consented published drafts
+//   assets      bounded avatar decoding/re-encoding (separate process, no provider access)
 // Keeping them in separate processes lets the build worker stay on an internal-only network.
 // Configuration comes from the environment; secrets are read from files so they never appear in process listings.
 import { readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { buildRuntime, buildRuntimeV2 } from '../../profile-v1/runtime.js';
+import { runAvatarWorker } from './assets/run.js';
 import { ClientCredentialsTokenSource, ProfilesWorkerClient } from './client.js';
 import { runGenerationWorker } from './generation/loop.js';
 import { generationTarget, providerFromEnvironment } from './llm/config.js';
@@ -29,8 +31,8 @@ function exactOrigin(name: string): string {
 }
 
 const mode = process.env.WORKER_MODE ?? 'build';
-if (mode !== 'build' && mode !== 'generation' && mode !== 'moderation')
-  throw new Error('WORKER_MODE must be build, generation or moderation.');
+if (mode !== 'build' && mode !== 'generation' && mode !== 'moderation' && mode !== 'assets')
+  throw new Error('WORKER_MODE must be build, generation, moderation or assets.');
 
 const tokens = new ClientCredentialsTokenSource({
   tokenEndpoint: exactOrigin('WORKER_IDENTITY_ORIGIN') + '/connect/token',
@@ -45,7 +47,14 @@ process.once('SIGINT', () => shutdown.abort());
 const log = (message: string): void => console.log(new Date().toISOString() + ' ' + message);
 const workerId = process.env.WORKER_ID ?? hostname();
 
-if (mode === 'moderation') {
+if (mode === 'assets') {
+  log('avatar worker started');
+  await runAvatarWorker(
+    client,
+    { heartbeatMs: 30_000, idleDelayMs: 1_000, maxIdleDelayMs: 5_000, log },
+    shutdown.signal,
+  );
+} else if (mode === 'moderation') {
   const provider = providerFromEnvironment();
   if (!provider) {
     log('moderation disabled: set LLM_PROVIDER to enable it');

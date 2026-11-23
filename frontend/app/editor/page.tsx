@@ -201,7 +201,13 @@ const THEME_PRESETS: { name: string; theme: Theme }[] = [
 
 function defaultDocument(content: ProfileContent): ProfileDocument {
   const main: ProfileComponent[] = [
-    { type: 'header', id: 'header', showTagline: true, showMood: true, avatar: 'none' },
+    {
+      type: 'header',
+      id: 'header',
+      showTagline: true,
+      showMood: true,
+      avatar: content.avatar ? 'circle' : 'none',
+    },
     { type: 'about', id: 'about', heading: 'About', style: { surface: 'card' } },
   ];
   for (const section of content.sections)
@@ -1386,24 +1392,32 @@ function ComponentInspector({
         />
       )}
       {component.type === 'header' && (
-        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 13, marginTop: 10 }}>
-          <label>
-            <input
-              type="checkbox"
-              checked={component.showTagline}
-              onChange={(event) => onPatch({ showTagline: event.target.checked })}
-            />{' '}
-            {e.showTagline}
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={component.showMood}
-              onChange={(event) => onPatch({ showMood: event.target.checked })}
-            />{' '}
-            {e.showMood}
-          </label>
-        </div>
+        <>
+          <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 13, marginTop: 10 }}>
+            <label>
+              <input
+                type="checkbox"
+                checked={component.showTagline}
+                onChange={(event) => onPatch({ showTagline: event.target.checked })}
+              />{' '}
+              {e.showTagline}
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={component.showMood}
+                onChange={(event) => onPatch({ showMood: event.target.checked })}
+              />{' '}
+              {e.showMood}
+            </label>
+          </div>
+          <Choice
+            label={e.avatar}
+            value={component.avatar}
+            options={['none', 'circle', 'rounded', 'square']}
+            onChange={(value) => onPatch({ avatar: value as never })}
+          />
+        </>
       )}
       {'contentId' in component && (
         <ContentChoice

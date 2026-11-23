@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { CAPABILITIES, VERSIONS } from '../../../contracts/src/policy.js';
 import {
   ALIGNS,
+  AVATAR_SHAPES,
   BACKGROUND_KINDS,
   BORDER_STYLES,
   BORDER_WIDTHS,
@@ -175,7 +176,7 @@ LAYOUT
 - At most one about, one sections and one facts component. They describe a single part of the page; repeat list, section and divider components instead.
 
 COMPONENTS (fields are exact; optional fields may be omitted)
-- {"type":"header","id","showTagline":bool,"showMood":bool,"avatar":"none"} - the single h1. avatar must be "none" for now.
+- {"type":"header","id","showTagline":bool,"showMood":bool,"avatar":"${list(AVATAR_SHAPES)}"} - the single h1. Set avatar to "circle", "rounded" or "square" when the creator has uploaded a profile picture, otherwise "none".
 - {"type":"about","id","heading"?} - the bio.
 - {"type":"section","id","contentId","variant":"plain"|"quote"|"highlight"} - one section item.
 - {"type":"sections","id","variant","columns":"1"|"auto"} - every section not placed individually. Use at most one.

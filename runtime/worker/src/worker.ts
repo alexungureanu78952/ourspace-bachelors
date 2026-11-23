@@ -65,6 +65,7 @@ export async function processClaim(
         data: claim.data,
         runtime,
         framingOrigin: options.framingOrigin,
+        assetOrigin: claim.assetOrigin,
       },
       attempt.signal,
     );

@@ -291,13 +291,6 @@ void test('unknown fields, duplicate ids, multiple headers and single-layout asi
       showMood: false,
       avatar: 'none',
     }),
-    documentFor({
-      type: 'header',
-      id: 'picture',
-      showTagline: false,
-      showMood: false,
-      avatar: 'circle',
-    }),
   ];
   for (const variant of variants) assert.equal(validateDocument(variant, data).ok, false);
 });
@@ -552,6 +545,39 @@ void test('artifact v2 binds the document, content, compiler and policy versions
   );
   assert.ok(!hostile.html.includes('<script>steal()'));
   assert.ok(hostile.html.includes('\\u003c/script>'));
+});
+
+void test('avatar assets render an absolute content-origin image with the matching CSP', () => {
+  const avatar = {
+    assetId: 'a'.repeat(32),
+    alt: 'Portrait',
+  };
+  const avatarDocument = documentFor({ ...header, avatar: 'circle' });
+  const avatarData = { ...data, avatar };
+  const validated = validateDocument(avatarDocument, avatarData);
+  assert.equal(validated.ok, true);
+  if (!validated.ok) return;
+  const html = renderToStaticMarkup(
+    renderProfile(validated.tree, avatarData, 'https://content.example.test'),
+  );
+  assert.match(
+    html,
+    new RegExp('<img[^>]+src="https://content\\.example\\.test/assets/' + avatar.assetId + '"'),
+  );
+  assert.match(html, /alt="Portrait"/);
+
+  const artifact = assembleDocumentArtifact(
+    { ...documentSource, files: { 'profile.json': JSON.stringify(avatarDocument) } },
+    avatarData,
+    runtimeV2,
+    'https://app.example.test',
+    'https://content.example.test',
+  );
+  assert.match(artifact.html, /"assetOrigin":"https:\/\/content\.example\.test"/);
+  assert.match(
+    artifact.headers['Content-Security-Policy'] ?? '',
+    /img-src https:\/\/content\.example\.test/,
+  );
 });
 
 void test('artifact v2 rejects a mismatched document or authoring mode', () => {

@@ -18,6 +18,8 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
     public DbSet<ModerationReview> ModerationReviews => Set<ModerationReview>();
     public DbSet<ArtifactRevocation> ArtifactRevocations => Set<ArtifactRevocation>();
     public DbSet<ProfileHandleAlias> HandleAliases => Set<ProfileHandleAlias>();
+    public DbSet<AvatarJob> AvatarJobs => Set<AvatarJob>();
+    public DbSet<ProfileAsset> ProfileAssets => Set<ProfileAsset>();
 
     /// <summary>
     /// A build job can become terminal through worker completion, creator cancellation or lease expiry. Whichever
@@ -249,6 +251,39 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
         revocation.HasOne<Profile>().WithMany().HasForeignKey(r => r.ProfileId).OnDelete(DeleteBehavior.Restrict);
         revocation.HasOne<ProfileArtifact>().WithMany().HasForeignKey(r => r.ArtifactId).OnDelete(DeleteBehavior.Restrict);
 
+        var avatarJob = modelBuilder.Entity<AvatarJob>();
+        avatarJob.ToTable("AvatarJobs", table =>
+        {
+            table.HasCheckConstraint("CK_AvatarJobs_Status", "\"Status\" IN ('queued', 'processing', 'completed', 'failed')");
+            table.HasCheckConstraint("CK_AvatarJobs_Attempts", "\"AttemptCount\" BETWEEN 0 AND 3");
+        });
+        avatarJob.HasKey(j => j.Id);
+        avatarJob.Property(j => j.Id).ValueGeneratedNever();
+        avatarJob.Property(j => j.Status).HasConversion(
+            status => AvatarStatusName(status),
+            value => ParseAvatarStatus(value)).HasMaxLength(16);
+        avatarJob.Property(j => j.OriginalBytes).HasColumnType("bytea");
+        avatarJob.Property(j => j.FailureReason).HasMaxLength(AvatarJob.MaxFailureLength);
+        avatarJob.Property(j => j.Version).IsRowVersion();
+        avatarJob.HasIndex(j => new { j.Status, j.CreatedAt });
+        avatarJob.HasIndex(j => j.LeaseExpiresAt);
+        avatarJob.HasOne<Profile>().WithMany().HasForeignKey(j => j.ProfileId).OnDelete(DeleteBehavior.Cascade);
+        avatarJob.HasOne<ProfileAsset>().WithMany().HasForeignKey(j => j.AssetId).OnDelete(DeleteBehavior.Restrict);
+
+        var asset = modelBuilder.Entity<ProfileAsset>();
+        asset.ToTable("ProfileAssets", table =>
+        {
+            table.HasCheckConstraint("CK_ProfileAssets_Dimensions",
+                "\"Width\" BETWEEN 1 AND 512 AND \"Height\" BETWEEN 1 AND 512");
+        });
+        asset.HasKey(a => a.Id);
+        asset.Property(a => a.Id).ValueGeneratedNever();
+        asset.Property(a => a.ContentType).HasMaxLength(32).HasDefaultValue("image/webp");
+        asset.Property(a => a.Bytes).HasColumnType("bytea");
+        asset.Property(a => a.Sha256).HasMaxLength(64).IsFixedLength();
+        asset.HasIndex(a => new { a.ProfileId, a.CreatedAt });
+        asset.HasOne<Profile>().WithMany().HasForeignKey(a => a.ProfileId).OnDelete(DeleteBehavior.Cascade);
+
         var validation = modelBuilder.Entity<PublicationValidation>();
         validation.ToTable("PublicationValidations", table =>
             table.HasCheckConstraint("CK_PublicationValidations_Status", "\"Status\" IN ('accepted')"));
@@ -286,6 +321,24 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
         "pending_human" => ModerationStatus.PendingHuman,
         "approved" => ModerationStatus.Approved,
         "rejected" => ModerationStatus.Rejected,
+        _ => throw new ArgumentOutOfRangeException(nameof(value)),
+    };
+
+    private static string AvatarStatusName(AvatarJobStatus status) => status switch
+    {
+        AvatarJobStatus.Queued => "queued",
+        AvatarJobStatus.Processing => "processing",
+        AvatarJobStatus.Completed => "completed",
+        AvatarJobStatus.Failed => "failed",
+        _ => throw new ArgumentOutOfRangeException(nameof(status)),
+    };
+
+    private static AvatarJobStatus ParseAvatarStatus(string value) => value switch
+    {
+        "queued" => AvatarJobStatus.Queued,
+        "processing" => AvatarJobStatus.Processing,
+        "completed" => AvatarJobStatus.Completed,
+        "failed" => AvatarJobStatus.Failed,
         _ => throw new ArgumentOutOfRangeException(nameof(value)),
     };
 }

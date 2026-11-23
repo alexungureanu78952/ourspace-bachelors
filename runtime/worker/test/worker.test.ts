@@ -124,6 +124,7 @@ const claim: Claim = {
   leaseExpiresAt: new Date().toISOString(),
   source: sourceFixture,
   data: dataFixture,
+  assetOrigin: 'https://content.example.test',
 };
 
 const options = (run?: WorkerOptions['run']): WorkerOptions => ({

@@ -162,16 +162,6 @@ function semanticDiagnostics(document: ProfileDocument): DocumentDiagnostic[] {
         ),
       );
   }
-  for (const { component, path } of all)
-    if (component.type === 'header' && component.avatar !== 'none')
-      diagnostics.push(
-        error(
-          'DOCUMENT_AVATAR_UNAVAILABLE',
-          'Profile pictures are not available yet; set avatar to "none".',
-          path + '/avatar',
-          'Use avatar "none" until the profile picture capability is enabled.',
-        ),
-      );
   return diagnostics;
 }
 

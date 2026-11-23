@@ -128,6 +128,14 @@ app.MapGet("/bff/login", (string? returnUrl, HttpContext context) =>
 });
 app.MapGet("/bff/public/profiles/{handle}", async (string handle, ProfilesBackend profiles, CancellationToken cancellationToken) =>
     await Forward(await profiles.GetPublicProfileAsync(handle, cancellationToken), cancellationToken)).AllowAnonymous();
+app.MapGet("/bff/assets/{assetId:guid}", async (
+    Guid assetId, ProfilesBackend profiles, CancellationToken cancellationToken) =>
+{
+    using var response = await profiles.GetAssetAsync(assetId, cancellationToken);
+    if (!response.IsSuccessStatusCode) return Results.NotFound();
+    var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+    return Results.Bytes(bytes, response.Content.Headers.ContentType?.MediaType ?? "image/webp");
+}).AllowAnonymous();
 var api = app.MapGroup("/bff").RequireAuthorization();
 api.AddEndpointFilter(async (context, next) =>
 {
@@ -299,6 +307,29 @@ api.MapPost("/moderation/reviews/{reviewId:guid}/decision", async (Guid reviewId
     return await Forward(await profiles.SendJsonAsync(context, HttpMethod.Post,
         $"/api/v1/moderation/reviews/{reviewId}/decision", buffer.ToArray()), context.RequestAborted);
 });
+api.MapPost("/profiles/{profileId:guid}/avatar", async (Guid profileId, HttpContext context, ProfilesBackend profiles) =>
+{
+    const int maxBytes = 5 * 1024 * 1024;
+    if (context.Request.ContentLength > maxBytes) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+    using var buffer = new MemoryStream();
+    var chunk = new byte[81920];
+    int read;
+    while ((read = await context.Request.Body.ReadAsync(chunk, context.RequestAborted)) > 0)
+    {
+        if (buffer.Length + read > maxBytes) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        buffer.Write(chunk, 0, read);
+    }
+
+    if (buffer.Length == 0) return Results.BadRequest(new { error = "An image is required." });
+    // The asset worker detects the format from bytes; the request MIME type is never trusted.
+    return await Forward(await profiles.SendBytesAsync(context, HttpMethod.Post,
+        $"/api/v1/profiles/{profileId}/avatar", buffer.ToArray(), "application/octet-stream"),
+        context.RequestAborted);
+});
+api.MapGet("/profiles/{profileId:guid}/avatar-jobs/{jobId:guid}", async (
+    Guid profileId, Guid jobId, HttpContext context, ProfilesBackend profiles) =>
+    await Forward(await profiles.SendBodylessAsync(context, HttpMethod.Get,
+        $"/api/v1/profiles/{profileId}/avatar-jobs/{jobId}"), context.RequestAborted));
 api.MapPost("/artifacts/{artifactId:guid}/revocation", async (Guid artifactId, HttpContext context, ProfilesBackend profiles) =>
 {
     const int maxBytes = 8 * 1024;

@@ -79,6 +79,7 @@ export type ProfileContent = {
   lists: { id: string; title: string; items: string[] }[];
   facts: { id: string; title: string; items: { label: string; value: string }[] }[];
   links: { id: string; label: string; url: string }[];
+  avatar: { assetId: string; alt: string } | null;
 };
 
 export type ProfileContentResponse = { version: number; content: ProfileContent };
@@ -94,6 +95,38 @@ export async function getProfileContent(profileId: string): Promise<ProfileConte
   const res = await fetch(`/bff/profiles/${profileId}/content`, { cache: 'no-store' });
   if (!res.ok) throw new Error(`Loading profile content failed: ${res.status}`);
   return res.json() as Promise<ProfileContentResponse>;
+}
+
+export type AvatarJob = {
+  jobId: string;
+  status: 'queued' | 'processing' | 'completed' | 'failed';
+  assetId: string | null;
+  failureReason: string | null;
+};
+
+export async function uploadAvatar(profileId: string, file: File): Promise<AvatarJob> {
+  const csrf = await getCsrf();
+  const res = await fetch(`/bff/profiles/${profileId}/avatar`, {
+    method: 'POST',
+    headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-CSRF-TOKEN': csrf },
+    body: file,
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    const error = (await res.json().catch(() => ({}))) as { title?: string; detail?: string };
+    throw new Error(error.detail ?? error.title ?? `Avatar upload failed: ${res.status}`);
+  }
+  return res.json() as Promise<AvatarJob>;
+}
+
+export async function getAvatarJob(profileId: string, jobId: string): Promise<AvatarJob> {
+  const res = await fetch(`/bff/profiles/${profileId}/avatar-jobs/${jobId}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`Loading the avatar job failed: ${res.status}`);
+  return res.json() as Promise<AvatarJob>;
+}
+
+export function assetUrl(assetId: string): string {
+  return `/bff/assets/${assetId}`;
 }
 
 export async function updateProfileContent(

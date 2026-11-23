@@ -120,6 +120,14 @@ export type Translations = {
     addLink: string;
     linkLabel: string;
     linkUrl: string;
+    avatar: string;
+    avatarHint: string;
+    uploadAvatar: string;
+    avatarAlt: string;
+    removeAvatar: string;
+    avatarProcessing: string;
+    avatarFailed: string;
+    avatarSaveHint: string;
     remove: string;
     submit: string;
     submitting: string;
@@ -160,6 +168,7 @@ export type Translations = {
     divider: string;
     showTagline: string;
     showMood: string;
+    avatar: string;
     contentItem: string;
     moveUp: string;
     moveDown: string;
@@ -377,6 +386,15 @@ const translations: Record<Locale, Translations> = {
       addLink: 'Add link',
       linkLabel: 'Label',
       linkUrl: 'https URL',
+      avatar: 'Profile picture',
+      avatarHint:
+        'JPEG, PNG or WebP up to 5 MB. The server strips metadata and re-encodes it as a square WebP.',
+      uploadAvatar: 'Upload picture',
+      avatarAlt: 'Alt text',
+      removeAvatar: 'Remove picture',
+      avatarProcessing: 'Processing the picture…',
+      avatarFailed: 'The picture could not be processed.',
+      avatarSaveHint: 'Choose the picture shape on the header component in the visual editor.',
       facts: 'Facts',
       factsHint:
         'A short list of label and value pairs, such as Location → Bucharest or Languages → Romanian, English.',
@@ -426,6 +444,7 @@ const translations: Record<Locale, Translations> = {
       divider: 'Divider',
       showTagline: 'Show tagline',
       showMood: 'Show mood',
+      avatar: 'Profile picture shape',
       contentItem: 'Content',
       moveUp: 'Up',
       moveDown: 'Down',
@@ -648,6 +667,15 @@ const translations: Record<Locale, Translations> = {
       addLink: 'Adaugă link',
       linkLabel: 'Etichetă',
       linkUrl: 'URL https',
+      avatar: 'Fotografie de profil',
+      avatarHint:
+        'JPEG, PNG sau WebP până la 5 MB. Serverul elimină metadatele și o reconvertește într-un WebP pătrat.',
+      uploadAvatar: 'Încarcă fotografia',
+      avatarAlt: 'Text alternativ',
+      removeAvatar: 'Elimină fotografia',
+      avatarProcessing: 'Se procesează fotografia…',
+      avatarFailed: 'Fotografia nu a putut fi procesată.',
+      avatarSaveHint: 'Alege forma fotografiei din componenta header din editorul vizual.',
       facts: 'Fapte',
       factsHint:
         'O listă scurtă de perechi etichetă și valoare, de exemplu Locație → București sau Limbi → română, engleză.',
@@ -698,6 +726,7 @@ const translations: Record<Locale, Translations> = {
       divider: 'Separator',
       showTagline: 'Arată sloganul',
       showMood: 'Arată starea',
+      avatar: 'Forma fotografiei de profil',
       contentItem: 'Conținut',
       moveUp: 'Sus',
       moveDown: 'Jos',

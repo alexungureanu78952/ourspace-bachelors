@@ -1,6 +1,6 @@
 # Profile document, component catalog and policy v2
 
-Status: approved specification, 2026-11-22. Decisions were approved by the user on 2026-11-22. Phase 1 is implemented (runtime core, eject, content storage and form, document revisions, v2 build snapshots, live browser preview and the visual editor). Phase 2 document-target generation is implemented; the real-provider benchmark and semantic rubric remain. Phase 3 external links is implemented (2026-11-23). Implementation follows the phases in section 11. Each phase records its evidence and updates this document.
+Status: approved specification, 2026-11-22. Decisions were approved by the user on 2026-11-22. Phase 1 is implemented (runtime core, eject, content storage and form, document revisions, v2 build snapshots, live browser preview and the visual editor). Phase 2 document-target generation is implemented; the real-provider benchmark and semantic rubric remain. Phase 3 external links and Phase 4 profile pictures are implemented (2026-11-23); image moderation remains required before public hosting. Implementation follows the phases in section 11. Each phase records its evidence and updates this document.
 
 Related: [runtime-v1 contract](RUNTIME_V1_CONTRACT.md), ADR-007 (capability evolution), ADR-013 to ADR-015, [social platform architecture](SOCIAL_PLATFORM_ARCHITECTURE.md).
 
@@ -225,15 +225,16 @@ Versions are explicit and never default to "latest" (RUNTIME_V1_CONTRACT.md). Un
 3. **Phase 3: external links** (section 8.1) together with focus styles. Accept when: the URL and rendering fixtures pass, links open in a new tab from the sandboxed preview, and the application frame cannot be navigated.
    - **Implemented 2026-11-23:** `profile-data-v2.links`, the `links` document component, the trusted anchor/focus renderer, shared URL policy in contracts and Profiles, the content form and visual editor controls, and the artifact-v2 sandbox popup permission are in place. Evidence: runtime link policy fixtures include `javascript:`, `data:`, `http:`, mixed-case schemes, credentials, IP literals, `localhost`, `.local`, whitespace and IDN punycode rendering; code-mode `href` remains rejected. Browser popup behavior still needs an end-to-end browser acceptance check.
 4. **Phase 4: profile picture** (section 8.2). Accept when: metadata stripping is verified on files with GPS EXIF, oversized and malformed uploads are rejected within limits, and the asset is served only from the content origin under the updated CSP.
+   - **Implemented 2026-11-23:** upload jobs, the separate `assets` worker with sharp, immutable WebP assets, content-origin `/assets/{id}` serving, avatar bindings in the compiler/renderer, content and editor controls, and artifact-v2 `img-src` restriction are in place. Evidence: worker tests cover a JPEG with EXIF becoming a 512x512 metadata-free WebP, malformed and oversized inputs, and runtime tests assert the absolute asset URL and CSP. Image content moderation is still an explicit production gate.
 5. **Later, optional:** image gallery (reusing section 8.2 assets), `@media` if the benchmark or user testing shows intrinsic layouts are insufficient, and social slots once the social services exist.
 
 ADR updates: a new ADR-016 records D1–D4 and this architecture. ADR-007 entries record each capability as it is enabled (policy v2, links, images). RUNTIME_V1_CONTRACT.md gets a v2 companion. SOCIAL_PLATFORM_ARCHITECTURE.md references the slot rule in section 5.1.
 
 ## 12. Open decisions
 
-| #   | Question                                                                           | Recommendation                                                                                                                  |
-| --- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| O1  | Image library for re-encoding avatars                                              | `SkiaSharp` (MIT) in .NET, or `sharp` (Apache-2.0, libvips) in the Node worker. Decide by where the bounded processing job runs |
-| O2  | Is a "leaving OurSpace" confirmation needed for links, on top of the visible host? | Not for the MVP: the visible host plus a new tab is proportionate. Revisit before public hosting                                |
-| O3  | Should low contrast block publication or only warn?                                | Warn only. Blocking would also reject deliberate artistic choices; publication can still require a confirmation                 |
-| O4  | Live preview in the browser (phase 1b) or build-pipeline preview only?             | Ship pipeline preview first; add 1b if the round trip feels slow in practice                                                    |
+| #   | Question                                                                           | Recommendation                                                                                                  |
+| --- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| O1  | Image library for re-encoding avatars                                              | Resolved 2026-11-23: `sharp` (Apache-2.0, libvips) in the separate `assets` Node worker.                        |
+| O2  | Is a "leaving OurSpace" confirmation needed for links, on top of the visible host? | Not for the MVP: the visible host plus a new tab is proportionate. Revisit before public hosting                |
+| O3  | Should low contrast block publication or only warn?                                | Warn only. Blocking would also reject deliberate artistic choices; publication can still require a confirmation |
+| O4  | Live preview in the browser (phase 1b) or build-pipeline preview only?             | Ship pipeline preview first; add 1b if the round trip feels slow in practice                                    |

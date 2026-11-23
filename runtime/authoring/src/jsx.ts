@@ -89,6 +89,15 @@ export const SOURCE_V2_BINDINGS: Record<string, Binding> = {
       return { kind: 'links', presentation: presentation as 'buttons' | 'list' };
     },
   },
+  Avatar: {
+    props: ['shape'],
+    build: (props) => {
+      const shape = props['shape'];
+      if (!['circle', 'rounded', 'square'].includes(shape ?? ''))
+        fail('SOURCE_COMPONENT', 'Unsupported avatar shape', 'Profile.tsx');
+      return { kind: 'avatar', shape: shape as 'circle' | 'rounded' | 'square' };
+    },
+  },
   Sections: { props: [], build: () => ({ kind: 'sections' }) },
 };
 

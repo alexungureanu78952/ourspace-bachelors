@@ -1,4 +1,6 @@
 import type {
+  AvatarClaim,
+  AvatarCompletion,
   Claim,
   Completion,
   GenerationClaim,
@@ -118,6 +120,30 @@ export class ProfilesWorkerClient {
     const response = await this.post(
       `/internal/v1/generation-runs/${encodeURIComponent(runId)}/steps`,
       report,
+    );
+    await this.ensureOk(response);
+  }
+
+  async claimAvatar(): Promise<AvatarClaim | undefined> {
+    const response = await this.post('/internal/v1/avatar-jobs/claim', {});
+    if (response.status === 204) return undefined;
+    await this.ensureOk(response);
+    return (await response.json()) as AvatarClaim;
+  }
+
+  async heartbeatAvatar(jobId: string, fencingToken: number): Promise<Lease> {
+    const response = await this.post(
+      `/internal/v1/avatar-jobs/${encodeURIComponent(jobId)}/heartbeat`,
+      { fencingToken },
+    );
+    await this.ensureOk(response);
+    return (await response.json()) as Lease;
+  }
+
+  async completeAvatar(jobId: string, completion: AvatarCompletion): Promise<void> {
+    const response = await this.post(
+      `/internal/v1/avatar-jobs/${encodeURIComponent(jobId)}/completion`,
+      completion,
     );
     await this.ensureOk(response);
   }

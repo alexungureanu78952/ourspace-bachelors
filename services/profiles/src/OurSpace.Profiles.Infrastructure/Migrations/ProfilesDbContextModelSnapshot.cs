@@ -54,6 +54,72 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                     b.ToTable("ArtifactRevocations", (string)null);
                 });
 
+            modelBuilder.Entity("OurSpace.Profiles.Domain.AvatarJob", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AssetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<long>("FencingToken")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("LeaseExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte[]>("OriginalBytes")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("LeaseExpiresAt");
+
+                    b.HasIndex("ProfileId");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("AvatarJobs", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AvatarJobs_Attempts", "\"AttemptCount\" BETWEEN 0 AND 3");
+
+                            t.HasCheckConstraint("CK_AvatarJobs_Status", "\"Status\" IN ('queued', 'processing', 'completed', 'failed')");
+                        });
+                });
+
             modelBuilder.Entity("OurSpace.Profiles.Domain.BuildAttempt", b =>
                 {
                     b.Property<Guid>("Id")
@@ -624,6 +690,53 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                     b.ToTable("ProfileArtifacts", (string)null);
                 });
 
+            modelBuilder.Entity("OurSpace.Profiles.Domain.ProfileAsset", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Bytes")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("image/webp");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Height")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<int>("Width")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProfileId", "CreatedAt");
+
+                    b.ToTable("ProfileAssets", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProfileAssets_Dimensions", "\"Width\" BETWEEN 1 AND 512 AND \"Height\" BETWEEN 1 AND 512");
+                        });
+                });
+
             modelBuilder.Entity("OurSpace.Profiles.Domain.ProfileHandleAlias", b =>
                 {
                     b.Property<string>("Handle")
@@ -921,6 +1034,20 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OurSpace.Profiles.Domain.AvatarJob", b =>
+                {
+                    b.HasOne("OurSpace.Profiles.Domain.ProfileAsset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OurSpace.Profiles.Domain.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OurSpace.Profiles.Domain.BuildAttempt", b =>
                 {
                     b.HasOne("OurSpace.Profiles.Domain.BuildJob", null)
@@ -993,6 +1120,15 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("RevisionId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OurSpace.Profiles.Domain.ProfileAsset", b =>
+                {
+                    b.HasOne("OurSpace.Profiles.Domain.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

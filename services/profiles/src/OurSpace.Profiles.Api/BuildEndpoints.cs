@@ -79,11 +79,14 @@ internal static class BuildEndpoints
 
     public static void MapWorkerEndpoints(this RouteGroupBuilder worker)
     {
-        worker.MapPost("/claim", async (HttpContext context, WorkerOperations operations, CancellationToken cancellationToken) =>
+        worker.MapPost("/claim", async (
+            HttpContext context, WorkerOperations operations, IOptions<PreviewSettings> settings,
+            CancellationToken cancellationToken) =>
         {
             var (request, error) = await BoundedJson.ReadAsync<ClaimRequest>(context, 4 * 1024);
             if (error is not null) return error;
-            var claim = await operations.ClaimAsync(request!.WorkerId ?? string.Empty, cancellationToken);
+            var claim = await operations.ClaimAsync(
+                request!.WorkerId ?? string.Empty, settings.Value.ContentOrigin, cancellationToken);
             return claim is null ? Results.NoContent() : Results.Ok(claim);
         });
         worker.MapPost("/{jobId:guid}/heartbeat", async (Guid jobId, HttpContext context, WorkerOperations operations, CancellationToken cancellationToken) =>

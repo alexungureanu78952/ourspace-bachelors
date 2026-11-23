@@ -18,7 +18,8 @@ public sealed record ProfileContent(
     [property: JsonPropertyName("sections")] IReadOnlyList<ProfileContentSection> Sections,
     [property: JsonPropertyName("lists")] IReadOnlyList<ProfileContentList> Lists,
     [property: JsonPropertyName("facts")] IReadOnlyList<ProfileContentFacts> Facts,
-    [property: JsonPropertyName("links")] IReadOnlyList<ProfileContentLink>? Links = null)
+    [property: JsonPropertyName("links")] IReadOnlyList<ProfileContentLink>? Links = null,
+    [property: JsonPropertyName("avatar")] ProfileContentAvatar? Avatar = null)
 {
     public const string SchemaVersionV2 = "profile-data-v2";
     private const int MaxDisplayName = 200;
@@ -40,6 +41,7 @@ public sealed record ProfileContent(
     private const int MaxLinks = 20;
     private const int MaxLinkLabel = 80;
     private const int MaxLinkUrl = 2048;
+    private const int MaxAvatarAlt = 200;
 
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -159,6 +161,18 @@ public sealed record ProfileContent(
             Text(link.Label, MaxLinkLabel, "links.label", multiline: false, required: true);
             NormalizeExternalUrl(link.Url);
         }
+
+        if (Avatar is not null)
+        {
+            if (Avatar.AssetId is not { Length: 32 } ||
+                !Avatar.AssetId.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f'))
+            {
+                throw new ProfileValidationException(
+                    "content.avatar.assetId must be a 32-character lowercase hexadecimal asset id.");
+            }
+
+            Text(Avatar.Alt, MaxAvatarAlt, "avatar.alt", multiline: false, required: true);
+        }
     }
 
     private static string NormalizeExternalUrl(string? value)
@@ -276,3 +290,8 @@ public sealed record ProfileContentLink(
     [property: JsonPropertyName("id")] string Id,
     [property: JsonPropertyName("label")] string Label,
     [property: JsonPropertyName("url")] string Url);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ProfileContentAvatar(
+    [property: JsonPropertyName("assetId")] string AssetId,
+    [property: JsonPropertyName("alt")] string Alt);

@@ -5,7 +5,7 @@ namespace OurSpace.Profiles.Application;
 
 public sealed record WorkerClaim(
     Guid JobId, Guid AttemptId, int AttemptNumber, long FencingToken, DateTimeOffset LeaseExpiresAt,
-    SourceBundleDto Source, JsonElement Data);
+    SourceBundleDto Source, JsonElement Data, string AssetOrigin);
 
 public sealed record WorkerLease(DateTimeOffset LeaseExpiresAt, bool CancellationRequested);
 
@@ -25,7 +25,8 @@ public sealed class WorkerOperations(IRevisionStore revisions, IBuildStore build
     public static readonly TimeSpan Lease = TimeSpan.FromSeconds(60);
     public const int MaxDiagnostics = 50;
 
-    public async Task<WorkerClaim?> ClaimAsync(string workerId, CancellationToken cancellationToken)
+    public async Task<WorkerClaim?> ClaimAsync(
+        string workerId, string assetOrigin, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(workerId) || workerId.Length > 100 || workerId.Any(char.IsControl))
         {
@@ -37,7 +38,7 @@ public sealed class WorkerOperations(IRevisionStore revisions, IBuildStore build
         var (job, attempt, revision) = claimed;
         using var data = JsonDocument.Parse(job.DataSnapshot);
         return new WorkerClaim(job.Id, attempt.Id, attempt.AttemptNumber, job.FencingToken, job.LeaseExpiresAt!.Value,
-            RevisionOperations.ToSourceDto(revision), data.RootElement.Clone());
+            RevisionOperations.ToSourceDto(revision), data.RootElement.Clone(), assetOrigin);
     }
 
     public async Task<WorkerLease> HeartbeatAsync(Guid jobId, long fencingToken, CancellationToken cancellationToken)

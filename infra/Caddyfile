@@ -32,6 +32,9 @@ https://content.localhost:7443 {
     handle /public/* {
         reverse_proxy profiles:8080
     }
+    handle /assets/* {
+        reverse_proxy profiles:8080
+    }
     handle {
         respond 404
     }

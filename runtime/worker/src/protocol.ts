@@ -20,6 +20,7 @@ export interface AttemptRequest {
   data: unknown;
   runtime: RuntimeDescriptor | RuntimeDescriptorV2;
   framingOrigin: string;
+  assetOrigin?: string;
 }
 
 export interface SubmittedArtifact {
@@ -42,6 +43,7 @@ export interface Claim {
   leaseExpiresAt: string;
   source: unknown;
   data: unknown;
+  assetOrigin: string;
 }
 
 export interface Lease {
@@ -75,6 +77,24 @@ export interface ModerationClaim {
   lists: { id: string; title: string; items: string[] }[];
   facts: { id: string; title: string; items: { label: string; value: string }[] }[];
   links: { id: string; label: string; url: string }[];
+}
+
+/** Response of POST /internal/v1/avatar-jobs/claim. */
+export interface AvatarClaim {
+  jobId: string;
+  fencingToken: number;
+  leaseExpiresAt: string;
+  originalBase64: string;
+}
+
+export interface AvatarCompletion {
+  fencingToken: number;
+  succeeded: boolean;
+  webpBase64?: string;
+  width?: number;
+  height?: number;
+  sha256?: string;
+  reason?: string;
 }
 
 export interface ModerationReport {

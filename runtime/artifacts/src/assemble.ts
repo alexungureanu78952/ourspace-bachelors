@@ -144,6 +144,7 @@ function assembleV2(
   css: string,
   runtimeInput: unknown,
   framingOrigin: string,
+  assetOrigin = '',
 ): ProfileArtifact {
   const runtime: RuntimeDescriptorV2 = parseContract(runtimeDescriptorV2Schema, runtimeInput);
   if (sha256(runtime.code) !== runtime.sha256)
@@ -151,7 +152,11 @@ function assembleV2(
   if (/<\/script/i.test(runtime.code))
     fail('RUNTIME_ENCODING', 'Runtime contains an unsafe inline-script delimiter');
   const origin = trustedOrigin(framingOrigin);
-  const payload = canonicalJson({ tree, data: content }).replaceAll('<', '\\u003c');
+  const assets = assetOrigin ? trustedOrigin(assetOrigin) : '';
+  const payload = canonicalJson({ tree, data: content, assetOrigin: assets }).replaceAll(
+    '<',
+    '\\u003c',
+  );
   const html =
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OurSpace profile</title><style>' +
     css +
@@ -167,7 +172,9 @@ function assembleV2(
       cspHash(runtime.code) +
       "'; style-src 'sha256-" +
       cspHash(css) +
-      "'; connect-src 'none'; img-src 'none'; font-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors " +
+      "'; connect-src 'none'; img-src " +
+      (assets || "'none'") +
+      "; font-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors " +
       origin +
       '; sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox',
     'X-Content-Type-Options': 'nosniff',
@@ -200,6 +207,7 @@ export function assembleDocumentArtifact(
   data: unknown,
   runtimeInput: unknown,
   framingOrigin: string,
+  assetOrigin = '',
 ): ProfileArtifact {
   const bundle = validateSourceV2(source);
   if (bundle.manifest.authoring !== 'document')
@@ -216,7 +224,15 @@ export function assembleDocumentArtifact(
     const first = validated.diagnostics.find((item) => item.severity === 'error');
     fail(first?.code ?? 'DOCUMENT_INVALID', first?.message ?? 'Document rejected', first?.path);
   }
-  return assembleV2(bundle, content, validated.tree, validated.css, runtimeInput, framingOrigin);
+  return assembleV2(
+    bundle,
+    content,
+    validated.tree,
+    validated.css,
+    runtimeInput,
+    framingOrigin,
+    assetOrigin,
+  );
 }
 
 /**
@@ -228,6 +244,7 @@ export function assembleCodeArtifact(
   data: unknown,
   runtimeInput: unknown,
   framingOrigin: string,
+  assetOrigin = '',
 ): ProfileArtifact {
   const bundle = validateSourceV2(source);
   if (bundle.manifest.authoring !== 'code')
@@ -235,7 +252,7 @@ export function assembleCodeArtifact(
   const content = validateDataV2(data);
   const tree = validateTreeV2(parseJsxV2(bundle.files['Profile.tsx'] ?? ''));
   const css = validateCssV2(bundle.files['styles.css'] ?? '');
-  return assembleV2(bundle, content, tree, css, runtimeInput, framingOrigin);
+  return assembleV2(bundle, content, tree, css, runtimeInput, framingOrigin, assetOrigin);
 }
 
 /** Dispatches a profile-source-v2 bundle on its authoring mode. */
@@ -244,9 +261,10 @@ export function assembleArtifactV2(
   data: unknown,
   runtimeInput: unknown,
   framingOrigin: string,
+  assetOrigin = '',
 ): ProfileArtifact {
   const bundle = validateSourceV2(source);
   return bundle.manifest.authoring === 'document'
-    ? assembleDocumentArtifact(bundle, data, runtimeInput, framingOrigin)
-    : assembleCodeArtifact(bundle, data, runtimeInput, framingOrigin);
+    ? assembleDocumentArtifact(bundle, data, runtimeInput, framingOrigin, assetOrigin)
+    : assembleCodeArtifact(bundle, data, runtimeInput, framingOrigin, assetOrigin);
 }

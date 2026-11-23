@@ -36,6 +36,23 @@ public sealed class ProfileContentTests
     }
 
     [Fact]
+    public void AvatarRequiresAnAssetIdAndAltText()
+    {
+        var valid = new ProfileContent(
+            "profile-data-v2", "Alex", string.Empty, string.Empty, "Bio", [], [], [], [],
+            new ProfileContentAvatar(new string('a', 32), "Portrait"));
+        valid.Validate();
+
+        Assert.Throws<ProfileValidationException>(() => new ProfileContent(
+            "profile-data-v2", "Alex", string.Empty, string.Empty, "Bio", [], [], [], [],
+            new ProfileContentAvatar("not-an-asset", "Portrait")).Validate());
+
+        Assert.Throws<ProfileValidationException>(() => new ProfileContent(
+            "profile-data-v2", "Alex", string.Empty, string.Empty, "Bio", [], [], [], [],
+            new ProfileContentAvatar(new string('a', 32), string.Empty)).Validate());
+    }
+
+    [Fact]
     public void MissingLinksAreTreatedAsAnEmptyCollection()
     {
         var normalized = new ProfileContent(

@@ -14,7 +14,8 @@ public sealed class ProfileExceptionHandler(IProblemDetailsService problems) : I
             or ArtifactRejectedException or ConcurrentUpdateException or GenerationRejectedException or GenerationLimitException
             or ContentVersionMismatchException or PublicationVersionMismatchException or PublicationRejectedException
             or PublicationValidationRejectedException or PublicationModerationRejectedException
-            or ModerationForbiddenException or ModerationStateException or StaleModerationLeaseException))
+            or ModerationForbiddenException or ModerationStateException or StaleModerationLeaseException
+            or StaleAvatarLeaseException))
         {
             return false;
         }
@@ -25,7 +26,7 @@ public sealed class ProfileExceptionHandler(IProblemDetailsService problems) : I
             ProfileAlreadyExistsException => (StatusCodes.Status409Conflict, "Profile already exists"),
             RevisionRejectedException => (StatusCodes.Status422UnprocessableEntity, "Revision rejected"),
             InvalidCursorException => (StatusCodes.Status400BadRequest, "Invalid cursor"),
-            StaleLeaseException => (StatusCodes.Status409Conflict, "Lease not held"),
+            StaleLeaseException or StaleAvatarLeaseException => (StatusCodes.Status409Conflict, "Lease not held"),
             ConcurrentUpdateException => (StatusCodes.Status409Conflict, "Concurrent update"),
             InvalidWorkerResultException => (StatusCodes.Status400BadRequest, "Malformed worker result"),
             ArtifactRejectedException => (StatusCodes.Status422UnprocessableEntity, "Artifact rejected"),

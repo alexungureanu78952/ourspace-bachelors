@@ -5,5 +5,9 @@ const payload = document.getElementById('profile-data');
 const container = document.getElementById('root');
 if (!payload || !container) throw new Error('Missing trusted artifact payload');
 // The artifact producer validates and escapes this payload; clients never authorize publication.
-const profile = JSON.parse(payload.textContent ?? '') as { tree: ProfileTree; data: ProfileData };
-createRoot(container).render(renderProfile(profile.tree, profile.data));
+const profile = JSON.parse(payload.textContent ?? '') as {
+  tree: ProfileTree;
+  data: ProfileData;
+  assetOrigin?: string;
+};
+createRoot(container).render(renderProfile(profile.tree, profile.data, profile.assetOrigin ?? ''));

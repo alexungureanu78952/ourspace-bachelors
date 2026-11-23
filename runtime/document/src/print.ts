@@ -31,6 +31,8 @@ function printNode(node: ProfileNodeV2): string {
       return '<Facts id="' + attribute(node.ref) + '" presentation="' + node.presentation + '" />';
     case 'links':
       return '<Links presentation="' + node.presentation + '" />';
+    case 'avatar':
+      return '<Avatar shape="' + node.shape + '" />';
     case 'element': {
       const props = ATTRIBUTE_ORDER.flatMap((name) => {
         const value = node.props[name];

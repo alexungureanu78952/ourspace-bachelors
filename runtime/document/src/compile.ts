@@ -66,6 +66,7 @@ function renderComponent(component: ProfileComponent): ProfileNodeV2 {
           ]),
         );
       }
+      if (component.avatar !== 'none') children.push({ kind: 'avatar', shape: component.avatar });
       return element('header', componentClasses(component), children);
     }
     case 'about': {
@@ -249,6 +250,14 @@ function themeCss(theme: Theme): string {
     '.os-width-wide { max-width: 100%; }',
     '.os-tagline, .os-mood { color: ' + palette.mutedText + '; }',
     '.os-mood { font-size: 0.95em; }',
+    '.os-avatar { display: block; width: 96px; height: 96px; object-fit: cover; border: 1px solid ' +
+      palette.border +
+      '; background: ' +
+      palette.surface +
+      '; }',
+    '.os-avatar-circle { border-radius: 50%; }',
+    '.os-avatar-rounded { border-radius: 16px; }',
+    '.os-avatar-square { border-radius: 0; }',
     '.os-sections { display: grid; gap: ' + space.gap + '; }',
     '.os-columns-auto { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }',
     '.os-variant-quote .os-section p { border: 3px solid ' +

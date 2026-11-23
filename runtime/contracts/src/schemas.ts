@@ -111,7 +111,8 @@ export type ProfileNodeV2 =
   | { kind: 'section'; ref: string; variant: 'plain' | 'quote' | 'highlight' }
   | { kind: 'list'; ref: string; presentation: 'bullets' | 'numbered' | 'chips' }
   | { kind: 'facts'; ref: string; presentation: 'rows' | 'grid' }
-  | { kind: 'links'; presentation: 'buttons' | 'list' };
+  | { kind: 'links'; presentation: 'buttons' | 'list' }
+  | { kind: 'avatar'; shape: 'circle' | 'rounded' | 'square' };
 
 export const collectionIdSchema = z.string().regex(/^[a-z0-9-]{1,40}$/);
 export const profileSectionV2Schema = z.strictObject({
@@ -152,6 +153,10 @@ export const profileLinkV2Schema = z.strictObject({
         });
     }),
 });
+export const profileAvatarV2Schema = z.strictObject({
+  assetId: z.string().regex(/^[0-9a-f]{32}$/),
+  alt: z.string().min(1).max(LIMITS.avatarAlt),
+});
 export const dataV2Schema = z.strictObject({
   schemaVersion: z.literal(VERSIONS.dataV2),
   displayName: z.string().min(1).max(LIMITS.displayName),
@@ -162,6 +167,7 @@ export const dataV2Schema = z.strictObject({
   lists: z.array(profileListV2Schema).max(LIMITS.lists),
   facts: z.array(profileFactsV2Schema).max(LIMITS.facts),
   links: z.array(profileLinkV2Schema).max(LIMITS.links).default([]),
+  avatar: profileAvatarV2Schema.nullable().optional(),
 });
 export const nodeV2Schema: z.ZodType<ProfileNodeV2> = z.lazy(() =>
   z.discriminatedUnion('kind', [
@@ -186,6 +192,10 @@ export const nodeV2Schema: z.ZodType<ProfileNodeV2> = z.lazy(() =>
     z.strictObject({
       kind: z.literal('links'),
       presentation: z.enum(['buttons', 'list']),
+    }),
+    z.strictObject({
+      kind: z.literal('avatar'),
+      shape: z.enum(['circle', 'rounded', 'square']),
     }),
     elementV2Schema,
   ]),
@@ -266,6 +276,7 @@ export type ProfileSectionV2 = z.infer<typeof profileSectionV2Schema>;
 export type ProfileListV2 = z.infer<typeof profileListV2Schema>;
 export type ProfileFactsV2 = z.infer<typeof profileFactsV2Schema>;
 export type ProfileLinkV2 = z.infer<typeof profileLinkV2Schema>;
+export type ProfileAvatarV2 = z.infer<typeof profileAvatarV2Schema>;
 export type ProfileTreeV2 = z.infer<typeof treeV2Schema>;
 export type RuntimeDescriptorV2 = z.infer<typeof runtimeDescriptorV2Schema>;
 export type ArtifactMetadataV2 = z.infer<typeof artifactMetadataV2Schema>;

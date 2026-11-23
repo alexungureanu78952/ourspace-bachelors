@@ -9,7 +9,13 @@ export function runAttempt(request: AttemptRequest): AttemptResult {
   try {
     const artifact =
       request.runtime.runtimeVersion === VERSIONS.runtimeV2
-        ? assembleArtifactV2(request.source, request.data, request.runtime, request.framingOrigin)
+        ? assembleArtifactV2(
+            request.source,
+            request.data,
+            request.runtime,
+            request.framingOrigin,
+            request.assetOrigin ?? '',
+          )
         : assembleArtifact(request.source, request.data, request.runtime, request.framingOrigin);
     return {
       outcome: 'succeeded',

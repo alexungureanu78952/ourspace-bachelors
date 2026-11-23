@@ -56,6 +56,9 @@ public sealed class PublicationAudit
     /// <summary>The accepted validation report, or null for unpublish.</summary>
     public Guid? ValidationId { get; private set; }
 
+    /// <summary>The moderation review attached to the published artifact, or null for unpublish.</summary>
+    public Guid? ModerationReviewId { get; private set; }
+
     public static PublicationAudit Create(
         Guid profileId,
         Guid actorId,
@@ -65,7 +68,8 @@ public sealed class PublicationAudit
         int publicationVersion,
         DateTimeOffset now,
         string correlationId,
-        Guid? validationId = null)
+        Guid? validationId = null,
+        Guid? moderationReviewId = null)
     {
         return new PublicationAudit
         {
@@ -79,6 +83,7 @@ public sealed class PublicationAudit
             CreatedAt = now.ToUniversalTime(),
             CorrelationId = correlationId,
             ValidationId = validationId,
+            ModerationReviewId = moderationReviewId,
         };
     }
 }

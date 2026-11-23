@@ -191,6 +191,12 @@ static void Upgrade(string directory)
     profiles["Proxy"]!["AllowedHosts"] = new JsonArray("profiles.localhost", "content.localhost");
     profiles["Authentication"]!["WorkerClientId"] = "ourspace-worker";
     profiles["Preview"] = new JsonObject { ["ContentOrigin"] = contentOrigin };
+    if (profiles["Moderation"] is null)
+    {
+        // Human moderators are an explicit allow-list of account IDs; empty by default.
+        profiles["Moderation"] = new JsonObject { ["ModeratorUserIds"] = new JsonArray() };
+    }
+
     WriteNode(profilesPath, profiles);
 
     var bffPath = Path.Combine(directory, "bff.json");

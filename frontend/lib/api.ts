@@ -304,7 +304,66 @@ export type Publication = {
   version: number;
   updatedAt: string | null;
   updatedBy: string | null;
+  moderationStatus: 'pending_ai' | 'pending_human' | 'approved' | 'rejected' | null;
+  moderationReason: string | null;
 };
+
+export type ModerationReview = {
+  id: string;
+  profileId: string;
+  artifactId: string;
+  status: string;
+  reason: string | null;
+  categories: string | null;
+  humanNotes: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export async function getModerationAccess(): Promise<boolean> {
+  const res = await fetch('/bff/moderation/access', { cache: 'no-store' });
+  if (!res.ok) return false;
+  const body = (await res.json()) as { moderator?: boolean };
+  return body.moderator === true;
+}
+
+export type ModerationReviewDetail = {
+  review: ModerationReview;
+  content: ProfileContent;
+  handle: string;
+  displayName: string;
+};
+
+export async function getModerationReview(id: string): Promise<ModerationReviewDetail> {
+  const res = await fetch(`/bff/moderation/reviews/${id}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`Loading the moderation review failed: ${res.status}`);
+  return res.json() as Promise<ModerationReviewDetail>;
+}
+
+export async function getModerationReviews(): Promise<ModerationReview[]> {
+  const res = await fetch('/bff/moderation/reviews', { cache: 'no-store' });
+  if (!res.ok) throw new Error(`Loading moderation queue failed: ${res.status}`);
+  return res.json() as Promise<ModerationReview[]>;
+}
+
+export async function decideModeration(
+  reviewId: string,
+  approve: boolean,
+  notes: string,
+): Promise<ModerationReview> {
+  const csrf = await getCsrf();
+  const res = await fetch(`/bff/moderation/reviews/${reviewId}/decision`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
+    body: JSON.stringify({ approve, notes }),
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    const error = (await res.json().catch(() => ({}))) as { title?: string };
+    throw new Error(error.title ?? `Moderation decision failed: ${res.status}`);
+  }
+  return res.json() as Promise<ModerationReview>;
+}
 
 export async function getPublication(profileId: string): Promise<Publication> {
   const res = await fetch(`/bff/profiles/${profileId}/publication`, { cache: 'no-store' });

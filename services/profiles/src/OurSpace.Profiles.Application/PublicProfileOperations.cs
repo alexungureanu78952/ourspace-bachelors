@@ -12,7 +12,7 @@ public sealed record PublicArtifactResponse(string Html, IReadOnlyDictionary<str
 /// drafts are indistinguishable from missing profiles (ADR-018).
 /// </summary>
 public sealed class PublicProfileOperations(
-    IProfileStore profiles, IBuildStore builds, IPublicationStore publications)
+    IProfileStore profiles, IBuildStore builds, IPublicationStore publications, IModerationStore moderation)
 {
     public async Task<PublicProfileResponse?> GetAsync(string handle, CancellationToken cancellationToken)
     {
@@ -21,6 +21,8 @@ public sealed class PublicProfileOperations(
         if (profile is null) return null;
         var publication = await publications.FindAsync(profile.Id, cancellationToken);
         if (publication?.ArtifactId is not { } artifactId) return null;
+        var review = await moderation.FindByArtifactAsync(profile.Id, artifactId, cancellationToken);
+        if (review?.IsApproved != true) return null;
         return new PublicProfileResponse(profile.Id, profile.Handle, profile.DisplayName, artifactId);
     }
 
@@ -30,6 +32,8 @@ public sealed class PublicProfileOperations(
         if (profile is null) return null;
         var publication = await publications.FindAsync(profile.Id, cancellationToken);
         if (publication?.ArtifactId is not { } artifactId) return null;
+        var review = await moderation.FindByArtifactAsync(profile.Id, artifactId, cancellationToken);
+        if (review?.IsApproved != true) return null;
         var artifact = await builds.FindArtifactAsync(artifactId, cancellationToken);
         if (artifact is null || artifact.ProfileId != profile.Id) return null;
         var headers = JsonSerializer.Deserialize<Dictionary<string, string>>(artifact.Headers) ?? [];

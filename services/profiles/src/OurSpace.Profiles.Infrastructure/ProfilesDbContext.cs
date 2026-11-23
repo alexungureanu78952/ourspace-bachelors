@@ -15,6 +15,7 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
     public DbSet<ProfilePublication> Publications => Set<ProfilePublication>();
     public DbSet<PublicationAudit> PublicationAudits => Set<PublicationAudit>();
     public DbSet<PublicationValidation> PublicationValidations => Set<PublicationValidation>();
+    public DbSet<ModerationReview> ModerationReviews => Set<ModerationReview>();
 
     /// <summary>
     /// A build job can become terminal through worker completion, creator cancellation or lease expiry. Whichever
@@ -203,6 +204,30 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
         audit.HasIndex(a => new { a.ProfileId, a.CreatedAt });
         audit.HasOne<Profile>().WithMany().HasForeignKey(a => a.ProfileId).OnDelete(DeleteBehavior.Restrict);
         audit.HasOne<PublicationValidation>().WithMany().HasForeignKey(a => a.ValidationId).OnDelete(DeleteBehavior.Restrict);
+        audit.HasOne<ModerationReview>().WithMany().HasForeignKey(a => a.ModerationReviewId).OnDelete(DeleteBehavior.Restrict);
+
+        var moderation = modelBuilder.Entity<ModerationReview>();
+        moderation.ToTable("ModerationReviews", table =>
+            table.HasCheckConstraint("CK_ModerationReviews_Status",
+                "\"Status\" IN ('pending_ai', 'pending_human', 'approved', 'rejected')"));
+        moderation.HasKey(r => r.Id);
+        moderation.Property(r => r.Id).ValueGeneratedNever();
+        moderation.Property(r => r.Status).HasConversion(
+            status => ModerationStatusName(status),
+            value => ParseModerationStatus(value)).HasMaxLength(16);
+        moderation.Property(r => r.AiProvider).HasMaxLength(100);
+        moderation.Property(r => r.AiModel).HasMaxLength(100);
+        moderation.Property(r => r.AiCategories).HasMaxLength(1000);
+        moderation.Property(r => r.AiReason).HasMaxLength(ModerationReview.MaxReasonLength);
+        moderation.Property(r => r.HumanNotes).HasMaxLength(ModerationReview.MaxReasonLength);
+        moderation.Property(r => r.Version).IsRowVersion();
+        moderation.Ignore(r => r.IsApproved);
+        moderation.Ignore(r => r.IsTerminal);
+        moderation.HasIndex(r => new { r.Status, r.CreatedAt });
+        moderation.HasIndex(r => r.LeaseExpiresAt);
+        moderation.HasIndex(r => new { r.ProfileId, r.ArtifactId }).IsUnique();
+        moderation.HasOne<Profile>().WithMany().HasForeignKey(r => r.ProfileId).OnDelete(DeleteBehavior.Restrict);
+        moderation.HasOne<ProfileArtifact>().WithMany().HasForeignKey(r => r.ArtifactId).OnDelete(DeleteBehavior.Restrict);
 
         var validation = modelBuilder.Entity<PublicationValidation>();
         validation.ToTable("PublicationValidations", table =>
@@ -225,4 +250,22 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
         outbox.Property(m => m.Payload).HasColumnType("jsonb");
         outbox.HasIndex(m => new { m.ProcessedAt, m.OccurredAt });
     }
+
+    private static string ModerationStatusName(ModerationStatus status) => status switch
+    {
+        ModerationStatus.PendingAi => "pending_ai",
+        ModerationStatus.PendingHuman => "pending_human",
+        ModerationStatus.Approved => "approved",
+        ModerationStatus.Rejected => "rejected",
+        _ => throw new ArgumentOutOfRangeException(nameof(status)),
+    };
+
+    private static ModerationStatus ParseModerationStatus(string value) => value switch
+    {
+        "pending_ai" => ModerationStatus.PendingAi,
+        "pending_human" => ModerationStatus.PendingHuman,
+        "approved" => ModerationStatus.Approved,
+        "rejected" => ModerationStatus.Rejected,
+        _ => throw new ArgumentOutOfRangeException(nameof(value)),
+    };
 }

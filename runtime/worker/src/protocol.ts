@@ -62,6 +62,30 @@ export interface GenerationContentItem {
   id: string;
 }
 
+/** Response of POST /internal/v1/moderation-reviews/claim. */
+export interface ModerationClaim {
+  reviewId: string;
+  fencingToken: number;
+  leaseExpiresAt: string;
+  displayName: string;
+  tagline: string;
+  mood: string;
+  bio: string;
+  sections: { id: string; heading: string; body: string }[];
+  lists: { id: string; title: string; items: string[] }[];
+  facts: { id: string; title: string; items: { label: string; value: string }[] }[];
+}
+
+export interface ModerationReport {
+  fencingToken: number;
+  /** null means the provider failed; Profiles retries, then hands the review to a human. */
+  approved: boolean | null;
+  provider: string;
+  model: string;
+  categories: string[];
+  reason: string;
+}
+
 /** Response of POST /internal/v1/generation-runs/claim. */
 export interface GenerationClaim {
   runId: string;

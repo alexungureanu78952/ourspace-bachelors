@@ -5,7 +5,8 @@ using OurSpace.Profiles.Domain;
 namespace OurSpace.Profiles.Application;
 
 public sealed record PublicationResponse(
-    Guid ProfileId, Guid? ArtifactId, int Version, DateTimeOffset? UpdatedAt, Guid? UpdatedBy);
+    Guid ProfileId, Guid? ArtifactId, int Version, DateTimeOffset? UpdatedAt, Guid? UpdatedBy,
+    string? ModerationStatus, string? ModerationReason);
 
 public sealed record PublicationAuditResponse(
     Guid Id, Guid ProfileId, Guid ActorId, string Action, Guid? PreviousArtifactId, Guid? NewArtifactId,
@@ -15,6 +16,12 @@ public sealed class PublicationVersionMismatchException()
     : Exception("The publication version does not match If-Match.");
 
 public sealed class PublicationRejectedException(string message) : Exception(message);
+
+public sealed class PublicationModerationRejectedException(string reason) : Exception(
+    "The page was rejected by moderation and cannot be published.")
+{
+    public string Reason { get; } = reason;
+}
 
 /// <summary>A publish attempt that failed validation, required consent or warning acknowledgement.</summary>
 public sealed class PublicationValidationRejectedException(string code, PublicationValidationResponse report)
@@ -30,7 +37,7 @@ public sealed class PublicationValidationRejectedException(string code, Publicat
 /// </summary>
 public sealed class PublicationOperations(
     IProfileStore profiles, IRevisionStore revisions, IBuildStore builds, IPublicationStore publications,
-    ICurrentUser currentUser, TimeProvider clock)
+    IModerationStore moderation, ICurrentUser currentUser, TimeProvider clock)
 {
     private readonly ProfileAccess access = new(currentUser, profiles);
 
@@ -39,7 +46,11 @@ public sealed class PublicationOperations(
         var (_, profile) = await access.FindOwnedAsync(profileId, cancellationToken);
         if (profile is null) return null;
         var publication = await publications.FindAsync(profile.Id, cancellationToken);
-        return publication is null ? null : ToResponse(publication);
+        if (publication is null) return null;
+        var review = publication.ArtifactId is { } artifactId
+            ? await moderation.FindByArtifactAsync(profile.Id, artifactId, cancellationToken)
+            : null;
+        return ToResponse(publication, review);
     }
 
     /// <summary>Returns the pre-publication checklist without changing the publication pointer.</summary>
@@ -101,6 +112,23 @@ public sealed class PublicationOperations(
                 throw new PublicationValidationRejectedException("PUBLICATION_WARNINGS_NOT_ACCEPTED", validation);
         }
 
+        ModerationReview? newReview = null;
+        ModerationReview? review = null;
+        if (artifact is not null)
+        {
+            review = await moderation.FindByArtifactAsync(profile.Id, artifact.Id, cancellationToken);
+            if (review is null)
+            {
+                newReview = ModerationReview.Create(Guid.NewGuid(), profile.Id, artifact.Id, clock.GetUtcNow());
+                review = newReview;
+            }
+            else if (review.Status == ModerationStatus.Rejected)
+            {
+                throw new PublicationModerationRejectedException(
+                    review.AiReason ?? "A moderator rejected this page.");
+            }
+        }
+
         var now = clock.GetUtcNow();
         var previousArtifactId = publication.ArtifactId;
         var action = artifactId is null ? "unpublish" : "publish";
@@ -121,20 +149,31 @@ public sealed class PublicationOperations(
         publication.SetArtifact(artifactId, userId, now);
         var audit = PublicationAudit.Create(
             profile.Id, userId, action, previousArtifactId, artifactId, publication.Version, now,
-            Activity.Current?.TraceId.ToString() ?? Guid.NewGuid().ToString("N"), stored?.Id);
+            Activity.Current?.TraceId.ToString() ?? Guid.NewGuid().ToString("N"), stored?.Id, review?.Id);
         try
         {
-            await publications.SaveAsync(publication, audit, stored, cancellationToken);
+            await publications.SaveAsync(publication, audit, stored, newReview, cancellationToken);
         }
         catch (ConcurrentUpdateException)
         {
             throw new PublicationVersionMismatchException();
         }
 
-        return ToResponse(publication);
+        return ToResponse(publication, review);
     }
 
-    private static PublicationResponse ToResponse(ProfilePublication publication) => new(
+    private static PublicationResponse ToResponse(ProfilePublication publication, ModerationReview? review) => new(
         publication.ProfileId, publication.ArtifactId, publication.Version,
-        publication.UpdatedAt, publication.UpdatedBy);
+        publication.UpdatedAt, publication.UpdatedBy,
+        review is null
+            ? null
+            : review.Status switch
+            {
+                ModerationStatus.PendingAi => "pending_ai",
+                ModerationStatus.PendingHuman => "pending_human",
+                ModerationStatus.Approved => "approved",
+                ModerationStatus.Rejected => "rejected",
+                _ => null,
+            },
+        review?.AiReason);
 }

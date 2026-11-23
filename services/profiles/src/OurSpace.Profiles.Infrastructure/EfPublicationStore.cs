@@ -13,11 +13,13 @@ public sealed class EfPublicationStore(ProfilesDbContext database) : IPublicatio
         ProfilePublication publication,
         PublicationAudit audit,
         PublicationValidation? validation,
+        ModerationReview? review,
         CancellationToken cancellationToken)
     {
         var entry = database.Publications.Update(publication);
         entry.Property(p => p.Version).OriginalValue = publication.Version - 1;
         if (validation is not null) database.PublicationValidations.Add(validation);
+        if (review is not null) database.ModerationReviews.Add(review);
         database.PublicationAudits.Add(audit);
         try
         {

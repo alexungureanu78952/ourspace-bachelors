@@ -1,6 +1,7 @@
 // Worker process. WORKER_MODE selects the job type:
 //   build       validation/artifact builds (default; needs no internet access)
 //   generation  AI generation steps (needs the LLM provider's network access, never parses source itself)
+//   moderation  AI content-safety reviews of consented published drafts
 // Keeping them in separate processes lets the build worker stay on an internal-only network.
 // Configuration comes from the environment; secrets are read from files so they never appear in process listings.
 import { readFileSync } from 'node:fs';
@@ -9,6 +10,7 @@ import { buildRuntime, buildRuntimeV2 } from '../../profile-v1/runtime.js';
 import { ClientCredentialsTokenSource, ProfilesWorkerClient } from './client.js';
 import { runGenerationWorker } from './generation/loop.js';
 import { generationTarget, providerFromEnvironment } from './llm/config.js';
+import { runModerationWorker } from './moderation/run.js';
 import { runWorker } from './worker.js';
 
 function required(name: string): string {
@@ -27,8 +29,8 @@ function exactOrigin(name: string): string {
 }
 
 const mode = process.env.WORKER_MODE ?? 'build';
-if (mode !== 'build' && mode !== 'generation')
-  throw new Error('WORKER_MODE must be build or generation.');
+if (mode !== 'build' && mode !== 'generation' && mode !== 'moderation')
+  throw new Error('WORKER_MODE must be build, generation or moderation.');
 
 const tokens = new ClientCredentialsTokenSource({
   tokenEndpoint: exactOrigin('WORKER_IDENTITY_ORIGIN') + '/connect/token',
@@ -43,7 +45,27 @@ process.once('SIGINT', () => shutdown.abort());
 const log = (message: string): void => console.log(new Date().toISOString() + ' ' + message);
 const workerId = process.env.WORKER_ID ?? hostname();
 
-if (mode === 'generation') {
+if (mode === 'moderation') {
+  const provider = providerFromEnvironment();
+  if (!provider) {
+    log('moderation disabled: set LLM_PROVIDER to enable it');
+    const keepAlive = setInterval(() => undefined, 60_000);
+    await new Promise<void>((resolve) =>
+      shutdown.signal.addEventListener('abort', () => {
+        clearInterval(keepAlive);
+        resolve();
+      }),
+    );
+  } else {
+    log(`moderation worker started; provider ${provider.name}, model ${provider.model}`);
+    await runModerationWorker(
+      client,
+      provider,
+      { heartbeatMs: 30_000, idleDelayMs: 1_000, maxIdleDelayMs: 5_000, log },
+      shutdown.signal,
+    );
+  }
+} else if (mode === 'generation') {
   const provider = providerFromEnvironment();
   if (!provider) {
     // Nothing to do without a provider; idle instead of crash-looping so the deployment stays healthy.

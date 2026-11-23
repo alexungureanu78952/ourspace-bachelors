@@ -13,7 +13,8 @@ public sealed class ProfileExceptionHandler(IProblemDetailsService problems) : I
             or RevisionRejectedException or InvalidCursorException or StaleLeaseException or InvalidWorkerResultException
             or ArtifactRejectedException or ConcurrentUpdateException or GenerationRejectedException or GenerationLimitException
             or ContentVersionMismatchException or PublicationVersionMismatchException or PublicationRejectedException
-            or PublicationValidationRejectedException))
+            or PublicationValidationRejectedException or PublicationModerationRejectedException
+            or ModerationForbiddenException or ModerationStateException or StaleModerationLeaseException))
         {
             return false;
         }
@@ -34,6 +35,10 @@ public sealed class ProfileExceptionHandler(IProblemDetailsService problems) : I
             PublicationVersionMismatchException => (StatusCodes.Status412PreconditionFailed, "Publication version mismatch"),
             PublicationRejectedException => (StatusCodes.Status422UnprocessableEntity, "Publication rejected"),
             PublicationValidationRejectedException => (StatusCodes.Status422UnprocessableEntity, "Publication validation failed"),
+            PublicationModerationRejectedException => (StatusCodes.Status422UnprocessableEntity, "Publication rejected by moderation"),
+            ModerationForbiddenException => (StatusCodes.Status403Forbidden, "Moderator access required"),
+            ModerationStateException => (StatusCodes.Status409Conflict, "Moderation state changed"),
+            StaleModerationLeaseException => (StatusCodes.Status409Conflict, "Moderation lease not held"),
             _ => (StatusCodes.Status401Unauthorized, "Authentication required"),
         };
         httpContext.Response.StatusCode = status;
@@ -50,6 +55,11 @@ public sealed class ProfileExceptionHandler(IProblemDetailsService problems) : I
         {
             details.Extensions["code"] = publication.Code;
             details.Extensions["validation"] = publication.Report;
+        }
+        if (exception is PublicationModerationRejectedException moderation)
+        {
+            details.Extensions["code"] = "PUBLICATION_MODERATION_REJECTED";
+            details.Extensions["reason"] = moderation.Reason;
         }
         return await problems.TryWriteAsync(new ProblemDetailsContext { HttpContext = httpContext, ProblemDetails = details });
     }

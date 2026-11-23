@@ -1,4 +1,12 @@
-import type { Claim, Completion, GenerationClaim, GenerationReport, Lease } from './protocol.js';
+import type {
+  Claim,
+  Completion,
+  GenerationClaim,
+  GenerationReport,
+  Lease,
+  ModerationClaim,
+  ModerationReport,
+} from './protocol.js';
 
 export class StaleLeaseError extends Error {
   constructor() {
@@ -109,6 +117,30 @@ export class ProfilesWorkerClient {
   async reportGeneration(runId: string, report: GenerationReport): Promise<void> {
     const response = await this.post(
       `/internal/v1/generation-runs/${encodeURIComponent(runId)}/steps`,
+      report,
+    );
+    await this.ensureOk(response);
+  }
+
+  async claimModeration(): Promise<ModerationClaim | undefined> {
+    const response = await this.post('/internal/v1/moderation-reviews/claim', {});
+    if (response.status === 204) return undefined;
+    await this.ensureOk(response);
+    return (await response.json()) as ModerationClaim;
+  }
+
+  async heartbeatModeration(reviewId: string, fencingToken: number): Promise<Lease> {
+    const response = await this.post(
+      `/internal/v1/moderation-reviews/${encodeURIComponent(reviewId)}/heartbeat`,
+      { fencingToken },
+    );
+    await this.ensureOk(response);
+    return (await response.json()) as Lease;
+  }
+
+  async reportModeration(reviewId: string, report: ModerationReport): Promise<void> {
+    const response = await this.post(
+      `/internal/v1/moderation-reviews/${encodeURIComponent(reviewId)}/completion`,
       report,
     );
     await this.ensureOk(response);

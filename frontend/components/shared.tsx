@@ -3,7 +3,7 @@
 import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { getMe, signOut, type CurrentUser } from '../lib/api';
+import { getMe, getModerationAccess, signOut, type CurrentUser } from '../lib/api';
 import { useEffect, useState } from 'react';
 import { useTranslation, type Locale } from '../lib/i18n';
 
@@ -76,7 +76,14 @@ export function Shell({
 }) {
   const { t } = useTranslation();
   const pathname = usePathname();
+  const [moderator, setModerator] = useState(false);
   const displayName = user.name ?? user.userId.slice(0, 8) + '…';
+
+  useEffect(() => {
+    getModerationAccess()
+      .then(setModerator)
+      .catch(() => setModerator(false));
+  }, []);
   return (
     <div
       style={{
@@ -121,6 +128,7 @@ export function Shell({
               ['/edit', t.shell.content],
               ['/editor', t.shell.editor],
               ['/design', t.shell.code],
+              ...(moderator ? [['/moderation', t.shell.moderation] as const] : []),
             ].map(([href, text]) => (
               <Link
                 key={href}

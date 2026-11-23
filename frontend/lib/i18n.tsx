@@ -40,6 +40,11 @@ export type Translations = {
     publishedNotice: string;
     close: string;
     staleContent: string;
+    pendingAi: string;
+    pendingHuman: string;
+    moderationRejected: string;
+    moderationReason: string;
+    moderationNote: string;
     publicAddress: string;
     saveHandle: string;
     handleSaved: string;
@@ -112,6 +117,7 @@ export type Translations = {
     content: string;
     editor: string;
     code: string;
+    moderation: string;
     skipToContent: string;
   };
   editor: {
@@ -253,6 +259,12 @@ const translations: Record<Locale, Translations> = {
       close: 'Close',
       staleContent:
         'Your content changed after this page was built. Rebuild the page, then publish again.',
+      pendingAi: 'Waiting for AI moderation…',
+      pendingHuman: 'Waiting for a human moderator…',
+      moderationRejected: 'Rejected by moderation.',
+      moderationReason: 'Reason',
+      moderationNote:
+        'Publishing sends this page to an AI-assisted moderator and then a human moderator. It becomes public only after approval.',
       publicAddress: 'Public address',
       saveHandle: 'Save handle',
       handleSaved: 'Handle updated.',
@@ -329,6 +341,7 @@ const translations: Record<Locale, Translations> = {
       content: 'Content',
       editor: 'Visual editor',
       code: 'Code',
+      moderation: 'Moderation',
       skipToContent: 'Skip to content',
     },
     editor: {
@@ -474,6 +487,12 @@ const translations: Record<Locale, Translations> = {
       close: 'Închide',
       staleContent:
         'Conținutul s-a schimbat după compilarea acestei pagini. Recompilează pagina, apoi publică din nou.',
+      pendingAi: 'Se așteaptă moderarea AI…',
+      pendingHuman: 'Se așteaptă un moderator uman…',
+      moderationRejected: 'Respinsă de moderare.',
+      moderationReason: 'Motiv',
+      moderationNote:
+        'Publicarea trimite pagina unui moderator AI și apoi unui moderator uman. Devine publică doar după aprobare.',
       publicAddress: 'Adresă publică',
       saveHandle: 'Salvează identificatorul',
       handleSaved: 'Identificator actualizat.',
@@ -551,6 +570,7 @@ const translations: Record<Locale, Translations> = {
       content: 'Conținut',
       editor: 'Editor vizual',
       code: 'Cod',
+      moderation: 'Moderare',
       skipToContent: 'Sari la conținut',
     },
     editor: {

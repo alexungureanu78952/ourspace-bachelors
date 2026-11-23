@@ -332,6 +332,83 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                     b.ToTable("GenerationSteps", (string)null);
                 });
 
+            modelBuilder.Entity("OurSpace.Profiles.Domain.ModerationReview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AiAttemptCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("AiCategories")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("AiModel")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("AiProvider")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("AiReason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<Guid>("ArtifactId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("FencingToken")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("HumanNotes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<Guid?>("HumanReviewerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("LeaseExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ArtifactId");
+
+                    b.HasIndex("LeaseExpiresAt");
+
+                    b.HasIndex("ProfileId", "ArtifactId")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("ModerationReviews", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ModerationReviews_Status", "\"Status\" IN ('pending_ai', 'pending_human', 'approved', 'rejected')");
+                        });
+                });
+
             modelBuilder.Entity("OurSpace.Profiles.Domain.PreviewSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -653,6 +730,9 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("ModerationReviewId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("NewArtifactId")
                         .HasColumnType("uuid");
 
@@ -669,6 +749,8 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ModerationReviewId");
 
                     b.HasIndex("ValidationId");
 
@@ -805,6 +887,21 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OurSpace.Profiles.Domain.ModerationReview", b =>
+                {
+                    b.HasOne("OurSpace.Profiles.Domain.ProfileArtifact", null)
+                        .WithMany()
+                        .HasForeignKey("ArtifactId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OurSpace.Profiles.Domain.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OurSpace.Profiles.Domain.PreviewSession", b =>
                 {
                     b.HasOne("OurSpace.Profiles.Domain.ProfileArtifact", null)
@@ -859,6 +956,11 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
 
             modelBuilder.Entity("OurSpace.Profiles.Domain.PublicationAudit", b =>
                 {
+                    b.HasOne("OurSpace.Profiles.Domain.ModerationReview", null)
+                        .WithMany()
+                        .HasForeignKey("ModerationReviewId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("OurSpace.Profiles.Domain.Profile", null)
                         .WithMany()
                         .HasForeignKey("ProfileId")

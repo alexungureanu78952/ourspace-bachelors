@@ -426,8 +426,29 @@ export default function ProfilePage() {
               <h2 style={heading}>{p.publication}</h2>
               <p style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 10 }}>
                 {page && publication?.artifactId === page.artifactId
-                  ? `${p.published} · v${publication.version}`
+                  ? publication.moderationStatus === 'approved'
+                    ? `${p.published} · v${publication.version}`
+                    : publication.moderationStatus === 'rejected'
+                      ? p.moderationRejected
+                      : publication.moderationStatus === 'pending_human'
+                        ? p.pendingHuman
+                        : p.pendingAi
                   : p.notPublished}
+              </p>
+              {publication?.moderationStatus === 'rejected' && publication.moderationReason && (
+                <p style={{ color: 'var(--text-muted)', fontSize: 12, marginBottom: 10 }}>
+                  {p.moderationReason}: {publication.moderationReason}
+                </p>
+              )}
+              <p
+                style={{
+                  color: 'var(--text-muted)',
+                  fontSize: 12,
+                  lineHeight: 1.5,
+                  marginBottom: 10,
+                }}
+              >
+                {p.moderationNote}
               </p>
               {page && (
                 <button onClick={() => void openReview()} style={ghostBtn}>

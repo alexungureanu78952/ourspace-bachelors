@@ -26,8 +26,13 @@ builder.Services.AddScoped<BuildOperations>();
 builder.Services.AddScoped<WorkerOperations>();
 builder.Services.AddScoped<IGenerationStore, EfGenerationStore>();
 builder.Services.AddScoped<IPublicationStore, EfPublicationStore>();
+builder.Services.AddScoped<IModerationStore, EfModerationStore>();
 builder.Services.AddScoped<PublicationOperations>();
 builder.Services.AddScoped<PublicProfileOperations>();
+builder.Services.AddScoped<ModerationOperations>();
+builder.Services.AddOptions<ModerationSettings>().BindConfiguration("Moderation");
+builder.Services.AddSingleton(services =>
+    services.GetRequiredService<IOptions<ModerationSettings>>().Value);
 builder.Services.AddScoped<GenerationOperations>();
 builder.Services.AddScoped<GenerationWorkerOperations>();
 var generationSettings = builder.Configuration.GetSection("Generation").Get<GenerationSettings>() ?? new GenerationSettings();
@@ -234,6 +239,8 @@ app.MapGroup("/api/v1").RequireAuthorization("StableUser").MapCreatorBuildEndpoi
 app.MapGroup("/internal/v1/build-jobs").RequireAuthorization(BuildEndpoints.WorkerPolicy).MapWorkerEndpoints();
 app.MapGroup("/api/v1").RequireAuthorization("StableUser").MapCreatorGenerationEndpoints();
 app.MapGroup("/api/v1").RequireAuthorization("StableUser").MapCreatorPublicationEndpoints();
+app.MapGroup("/api/v1").RequireAuthorization("StableUser").MapCreatorModerationEndpoints();
+app.MapGroup("/internal/v1/moderation-reviews").RequireAuthorization(BuildEndpoints.WorkerPolicy).MapModerationWorkerEndpoints();
 app.MapGroup("/internal/v1/generation-runs").RequireAuthorization(BuildEndpoints.WorkerPolicy).MapGenerationWorkerEndpoints();
 app.MapPreviewContent();
 app.MapPublicProfileApi();

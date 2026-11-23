@@ -126,6 +126,8 @@ app.MapGet("/bff/login", (string? returnUrl, HttpContext context) =>
         props.Parameters["ui_locales"] = "ro";
     return Results.Challenge(props, [OpenIdConnectDefaults.AuthenticationScheme]);
 });
+app.MapGet("/bff/public/profiles/{handle}", async (string handle, ProfilesBackend profiles, CancellationToken cancellationToken) =>
+    await Forward(await profiles.GetPublicProfileAsync(handle, cancellationToken), cancellationToken)).AllowAnonymous();
 var api = app.MapGroup("/bff").RequireAuthorization();
 api.AddEndpointFilter(async (context, next) =>
 {
@@ -150,6 +152,22 @@ api.MapGet("/profiles/me", async (HttpContext context, ProfilesBackend profiles)
     await Forward(await profiles.GetMyAsync(context), context.RequestAborted));
 api.MapPut("/profiles/me", async (UpdateProfileRequest input, HttpContext context, ProfilesBackend profiles) =>
     await Forward(await profiles.UpdateMyAsync(context, input), context.RequestAborted));
+api.MapPut("/profiles/me/handle", async (HttpContext context, ProfilesBackend profiles) =>
+{
+    const int maxBytes = 2 * 1024;
+    if (!context.Request.HasJsonContentType()) return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+    if (context.Request.ContentLength > maxBytes) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+    using var buffer = new MemoryStream();
+    var chunk = new byte[512];
+    int read;
+    while ((read = await context.Request.Body.ReadAsync(chunk, context.RequestAborted)) > 0)
+    {
+        if (buffer.Length + read > maxBytes) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        buffer.Write(chunk, 0, read);
+    }
+
+    return await Forward(await profiles.SendJsonAsync(context, HttpMethod.Put, "/api/v1/profiles/me/handle", buffer.ToArray()), context.RequestAborted);
+});
 api.MapGet("/profiles/{id:guid}", async (Guid id, HttpContext context, ProfilesBackend profiles) =>
     await Forward(await profiles.GetAsync(context, id), context.RequestAborted));
 api.MapGet("/profiles/{id:guid}/publication", async (Guid id, HttpContext context, ProfilesBackend profiles) =>

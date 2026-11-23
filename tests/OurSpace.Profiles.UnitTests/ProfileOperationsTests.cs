@@ -127,6 +127,12 @@ public sealed class ProfileOperationsTests
             return Task.FromResult(Items.SingleOrDefault(profile => profile.OwnerId == ownerId));
         }
 
+        public Task<Profile?> FindByHandleAsync(string handle, CancellationToken cancellationToken)
+        {
+            ReadCount++;
+            return Task.FromResult(Items.SingleOrDefault(profile => profile.Handle == handle));
+        }
+
         public Task UpdateAsync(Profile profile, CancellationToken cancellationToken)
         {
             UpdateCount++;

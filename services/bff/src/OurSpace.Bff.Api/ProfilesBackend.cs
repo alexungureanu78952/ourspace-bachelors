@@ -51,6 +51,12 @@ public sealed class ProfilesBackend(BackendTokens tokens, IHttpClientFactory cli
         return SendAsync(context, HttpMethod.Get, $"/api/v1/profiles/{profileId}/revisions{suffix}", null);
     }
 
+    /// <summary>Anonymous lookup for a published profile; no application credential is forwarded.</summary>
+    public Task<HttpResponseMessage> GetPublicProfileAsync(string handle, CancellationToken cancellationToken) =>
+        clients.CreateClient("profiles").GetAsync(
+            settings.Value.ProfilesOrigin + "/api/v1/public/profiles/" + Uri.EscapeDataString(handle),
+            cancellationToken);
+
     public Task<HttpResponseMessage?> GetRevisionAsync(HttpContext context, Guid profileId, Guid revisionId) =>
         SendAsync(context, HttpMethod.Get, $"/api/v1/profiles/{profileId}/revisions/{revisionId}", null);
 

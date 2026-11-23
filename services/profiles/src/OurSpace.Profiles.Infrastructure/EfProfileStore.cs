@@ -35,6 +35,11 @@ public sealed class EfProfileStore(ProfilesDbContext database) : IProfileStore
         {
             throw new ProfileAlreadyExistsException(exception);
         }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+        { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_Profiles_Handle" })
+        {
+            throw new ProfileValidationException("This public handle is already taken.");
+        }
     }
 
     public Task<Profile?> FindAsync(Guid profileId, CancellationToken cancellationToken) =>
@@ -42,6 +47,13 @@ public sealed class EfProfileStore(ProfilesDbContext database) : IProfileStore
 
     public Task<Profile?> FindByOwnerAsync(Guid ownerId, CancellationToken cancellationToken) =>
         database.Profiles.AsNoTracking().SingleOrDefaultAsync(p => p.OwnerId == ownerId && !p.IsArchived, cancellationToken);
+
+    public Task<Profile?> FindByHandleAsync(string handle, CancellationToken cancellationToken)
+    {
+        var normalized = handle.Trim().ToLowerInvariant();
+        return database.Profiles.AsNoTracking()
+            .SingleOrDefaultAsync(p => p.Handle == normalized && !p.IsArchived, cancellationToken);
+    }
 
     public async Task UpdateAsync(Profile profile, CancellationToken cancellationToken) =>
         await SaveAsync(profile, null, cancellationToken);
@@ -65,6 +77,11 @@ public sealed class EfProfileStore(ProfilesDbContext database) : IProfileStore
         catch (DbUpdateConcurrencyException exception)
         {
             throw new ConcurrentUpdateException(exception);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+        { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_Profiles_Handle" })
+        {
+            throw new ProfileValidationException("This public handle is already taken.");
         }
     }
 }

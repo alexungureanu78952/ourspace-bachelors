@@ -48,6 +48,7 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
   const { t } = useTranslation();
   const c = t.create;
   const [displayName, setDisplayName] = useState('');
+  const [handle, setHandle] = useState('');
   const [bio, setBio] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -61,7 +62,7 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
     setLoading(true);
     setError('');
     try {
-      await createProfile(displayName.trim(), bio);
+      await createProfile(displayName.trim(), bio, handle.trim() || undefined);
       onCreated();
     } catch (err) {
       setError(err instanceof Error ? err.message : c.fallbackError);
@@ -100,6 +101,24 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
         </div>
 
         <div>
+          <label htmlFor="create-handle" style={label}>
+            {c.handle}{' '}
+            <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>{c.bioOptional}</span>
+          </label>
+          <input
+            id="create-handle"
+            type="text"
+            value={handle}
+            onChange={(e) => setHandle(e.target.value.toLowerCase())}
+            maxLength={30}
+            pattern="[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])?"
+            placeholder={c.handlePlaceholder}
+            style={input}
+          />
+          <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 6 }}>{c.handleHint}</p>
+        </div>
+
+        <div>
           <label htmlFor="create-bio" style={label}>
             {c.bio}{' '}
             <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>{c.bioOptional}</span>
@@ -108,7 +127,7 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
             id="create-bio"
             value={bio}
             onChange={(e) => setBio(e.target.value)}
-            maxLength={500}
+            maxLength={2000}
             rows={5}
             placeholder={c.bioPlaceholder}
             style={{ ...input, resize: 'vertical', minHeight: 110 }}
@@ -116,7 +135,7 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
           <div
             style={{ textAlign: 'right', fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}
           >
-            {bio.length} / 500
+            {bio.length} / 2000
           </div>
         </div>
 

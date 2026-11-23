@@ -2,6 +2,7 @@ export type Profile = {
   id: string;
   ownerId: string;
   displayName: string;
+  handle: string;
   bio: string;
   createdAt: string;
 };
@@ -32,12 +33,16 @@ export async function getMyProfile(): Promise<Profile | null> {
   return res.json() as Promise<Profile>;
 }
 
-export async function createProfile(displayName: string, bio: string): Promise<Profile> {
+export async function createProfile(
+  displayName: string,
+  bio: string,
+  handle?: string,
+): Promise<Profile> {
   const csrf = await getCsrf();
   const res = await fetch('/bff/profiles', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
-    body: JSON.stringify({ displayName, bio }),
+    body: JSON.stringify({ displayName, bio, handle: handle?.trim() || null }),
     cache: 'no-store',
   });
   if (!res.ok) {
@@ -112,6 +117,37 @@ export async function updateProfileContent(
     throw new Error(err?.title ?? `Saving profile content failed: ${res.status}`);
   }
   return res.json() as Promise<ProfileContentResponse>;
+}
+
+export async function updateHandle(handle: string): Promise<Profile> {
+  const csrf = await getCsrf();
+  const res = await fetch('/bff/profiles/me/handle', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
+    body: JSON.stringify({ handle }),
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { title?: string };
+    throw new Error(err?.title ?? 'Failed to update the public handle.');
+  }
+  return res.json() as Promise<Profile>;
+}
+
+export type PublicProfile = {
+  profileId: string;
+  handle: string;
+  displayName: string;
+  pageUrl: string;
+};
+
+export async function getPublicProfile(handle: string): Promise<PublicProfile | null> {
+  const res = await fetch(`/bff/public/profiles/${encodeURIComponent(handle)}`, {
+    cache: 'no-store',
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Loading the public profile failed: ${res.status}`);
+  return res.json() as Promise<PublicProfile>;
 }
 
 export async function signOut(): Promise<void> {

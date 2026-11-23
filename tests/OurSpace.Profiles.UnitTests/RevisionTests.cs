@@ -170,6 +170,9 @@ public sealed class RevisionTests
         public Task<Profile?> FindByOwnerAsync(Guid ownerId, CancellationToken cancellationToken) =>
             Task.FromResult(items.SingleOrDefault(p => p.OwnerId == ownerId));
 
+        public Task<Profile?> FindByHandleAsync(string handle, CancellationToken cancellationToken) =>
+            Task.FromResult(items.SingleOrDefault(p => p.Handle == handle));
+
         public Task UpdateAsync(Profile profile, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task UpdateContentAsync(Profile profile, int expectedVersion, CancellationToken cancellationToken) => Task.CompletedTask;

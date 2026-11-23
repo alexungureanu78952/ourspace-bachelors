@@ -27,6 +27,7 @@ builder.Services.AddScoped<WorkerOperations>();
 builder.Services.AddScoped<IGenerationStore, EfGenerationStore>();
 builder.Services.AddScoped<IPublicationStore, EfPublicationStore>();
 builder.Services.AddScoped<PublicationOperations>();
+builder.Services.AddScoped<PublicProfileOperations>();
 builder.Services.AddScoped<GenerationOperations>();
 builder.Services.AddScoped<GenerationWorkerOperations>();
 var generationSettings = builder.Configuration.GetSection("Generation").Get<GenerationSettings>() ?? new GenerationSettings();
@@ -112,7 +113,8 @@ profiles.MapPost("/", async (CreateProfileRequest request, ProfileOperations ope
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["displayName"] = ["Display name is required."] });
     }
 
-    var profile = await operations.CreateAsync(request.DisplayName, request.Bio ?? string.Empty, cancellationToken);
+    var profile = await operations.CreateAsync(
+        request.DisplayName, request.Bio ?? string.Empty, request.Handle, cancellationToken);
     return Results.Created($"/api/v1/profiles/{profile.Id}", profile);
 });
 profiles.MapGet("/me", async (ProfileOperations operations, CancellationToken cancellationToken) =>
@@ -127,7 +129,18 @@ profiles.MapPut("/me", async (UpdateProfileRequest request, ProfileOperations op
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["displayName"] = ["Display name is required."] });
     }
 
-    var profile = await operations.UpdateMyAsync(request.DisplayName, request.Bio ?? string.Empty, cancellationToken);
+    var profile = await operations.UpdateMyAsync(
+        request.DisplayName, request.Bio ?? string.Empty, request.Handle, cancellationToken);
+    return profile is null ? Results.NotFound() : Results.Ok(profile);
+});
+profiles.MapPut("/me/handle", async (UpdateHandleRequest request, ProfileOperations operations, CancellationToken cancellationToken) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Handle))
+    {
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["handle"] = ["Handle is required."] });
+    }
+
+    var profile = await operations.UpdateHandleAsync(request.Handle, cancellationToken);
     return profile is null ? Results.NotFound() : Results.Ok(profile);
 });
 profiles.MapGet("/{profileId:guid}", async (Guid profileId, ProfileOperations operations, CancellationToken cancellationToken) =>
@@ -223,6 +236,8 @@ app.MapGroup("/api/v1").RequireAuthorization("StableUser").MapCreatorGenerationE
 app.MapGroup("/api/v1").RequireAuthorization("StableUser").MapCreatorPublicationEndpoints();
 app.MapGroup("/internal/v1/generation-runs").RequireAuthorization(BuildEndpoints.WorkerPolicy).MapGenerationWorkerEndpoints();
 app.MapPreviewContent();
+app.MapPublicProfileApi();
+app.MapPublicArtifact();
 app.Run();
 
 static int? ParseIfMatch(string value)

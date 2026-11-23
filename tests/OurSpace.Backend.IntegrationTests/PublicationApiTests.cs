@@ -102,6 +102,58 @@ public sealed class PublicationApiTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task PublicReadsResolveOnlyPublishedPagesAndHandlesCanChange()
+    {
+        var (factory, _) = await FreshFactoryAsync();
+        await using var _factory = factory;
+        using var owner = User(factory);
+        using var worker = Worker(factory);
+        var (profileId, artifactId) = await BuildArtifactAsync(owner, worker);
+        var profile = await owner.GetFromJsonAsync<ProfileResponse>($"/api/v1/profiles/{profileId}");
+        Assert.NotNull(profile);
+        Assert.False(string.IsNullOrWhiteSpace(profile.Handle));
+
+        using var anonymous = factory.CreateClient();
+        using var before = await anonymous.GetAsync($"/api/v1/public/profiles/{profile.Handle}");
+        Assert.Equal(HttpStatusCode.NotFound, before.StatusCode);
+        using var beforeArtifact = await anonymous.GetAsync($"/public/profiles/{profileId}");
+        Assert.Equal(HttpStatusCode.NotFound, beforeArtifact.StatusCode);
+
+        using var published = await PutAsync(owner, profileId, 1, artifactId);
+        Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+
+        using var metadata = await anonymous.GetAsync($"/api/v1/public/profiles/{profile.Handle}");
+        Assert.Equal(HttpStatusCode.OK, metadata.StatusCode);
+        var publicProfile = await metadata.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(profileId, publicProfile.GetProperty("profileId").GetGuid());
+        Assert.Equal(profile.Handle, publicProfile.GetProperty("handle").GetString());
+        var pageUrl = publicProfile.GetProperty("pageUrl").GetString()!;
+        Assert.Equal("content.example.test", new Uri(pageUrl).Host);
+
+        using var artifact = await anonymous.GetAsync(new Uri(pageUrl).AbsolutePath);
+        Assert.Equal(HttpStatusCode.OK, artifact.StatusCode);
+        Assert.Equal("<!doctype html><html><body>built</body></html>", await artifact.Content.ReadAsStringAsync());
+
+        using var reserved = await owner.PutAsJsonAsync("/api/v1/profiles/me/handle", new { handle = "admin" });
+        Assert.Equal(HttpStatusCode.BadRequest, reserved.StatusCode);
+        var newHandle = "public-" + Guid.NewGuid().ToString("N")[..8];
+        using var changed = await owner.PutAsJsonAsync("/api/v1/profiles/me/handle", new { handle = newHandle });
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        Assert.Equal(newHandle, (await changed.Content.ReadFromJsonAsync<ProfileResponse>())!.Handle);
+        using var oldAddress = await anonymous.GetAsync($"/api/v1/public/profiles/{profile.Handle}");
+        Assert.Equal(HttpStatusCode.NotFound, oldAddress.StatusCode);
+        using var newAddress = await anonymous.GetAsync($"/api/v1/public/profiles/{newHandle}");
+        Assert.Equal(HttpStatusCode.OK, newAddress.StatusCode);
+
+        using var unpublished = await PutAsync(owner, profileId, 2, null);
+        Assert.Equal(HttpStatusCode.OK, unpublished.StatusCode);
+        using var after = await anonymous.GetAsync($"/api/v1/public/profiles/{newHandle}");
+        Assert.Equal(HttpStatusCode.NotFound, after.StatusCode);
+        using var afterArtifact = await anonymous.GetAsync($"/public/profiles/{profileId}");
+        Assert.Equal(HttpStatusCode.NotFound, afterArtifact.StatusCode);
+    }
+
+    [Fact]
     public async Task ForeignArtifactAndMissingIfMatchAreRefused()
     {
         var (factory, connection) = await FreshFactoryAsync();

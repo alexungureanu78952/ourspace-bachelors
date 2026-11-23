@@ -47,6 +47,8 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
         });
         profile.HasKey(p => p.Id);
         profile.Property(p => p.DisplayName).HasMaxLength(200).IsRequired();
+        profile.Property(p => p.Handle).HasMaxLength(30).IsRequired();
+        profile.HasIndex(p => p.Handle).IsUnique();
         profile.Property(p => p.Bio).HasMaxLength(2000).IsRequired().HasDefaultValue(string.Empty);
         profile.Property(p => p.Content).HasColumnType("jsonb");
         profile.Property(p => p.ContentVersion).HasDefaultValue(1).IsConcurrencyToken();

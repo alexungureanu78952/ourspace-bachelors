@@ -2,16 +2,21 @@ using OurSpace.Profiles.Domain;
 
 namespace OurSpace.Profiles.Application;
 
-public sealed record ProfileResponse(Guid Id, Guid OwnerId, string DisplayName, string Bio, DateTimeOffset CreatedAt);
+public sealed record ProfileResponse(
+    Guid Id, Guid OwnerId, string DisplayName, string Handle, string Bio, DateTimeOffset CreatedAt);
 
 public sealed class ProfileOperations(IProfileStore store, ICurrentUser currentUser, TimeProvider clock)
 {
     private readonly ProfileAccess access = new(currentUser, store);
 
-    public async Task<ProfileResponse> CreateAsync(string displayName, string bio, CancellationToken cancellationToken)
+    public Task<ProfileResponse> CreateAsync(string displayName, string bio, CancellationToken cancellationToken) =>
+        CreateAsync(displayName, bio, null, cancellationToken);
+
+    public async Task<ProfileResponse> CreateAsync(
+        string displayName, string bio, string? handle, CancellationToken cancellationToken)
     {
         var ownerId = RequireUser();
-        var profile = Profile.Create(Guid.NewGuid(), ownerId, displayName, bio, clock.GetUtcNow());
+        var profile = Profile.Create(Guid.NewGuid(), ownerId, displayName, bio, handle, clock.GetUtcNow());
         await store.AddAsync(profile, cancellationToken);
         return ToResponse(profile);
     }
@@ -29,12 +34,26 @@ public sealed class ProfileOperations(IProfileStore store, ICurrentUser currentU
         return profile is null ? null : ToResponse(profile);
     }
 
-    public async Task<ProfileResponse?> UpdateMyAsync(string displayName, string bio, CancellationToken cancellationToken)
+    public Task<ProfileResponse?> UpdateMyAsync(string displayName, string bio, CancellationToken cancellationToken) =>
+        UpdateMyAsync(displayName, bio, null, cancellationToken);
+
+    public async Task<ProfileResponse?> UpdateMyAsync(
+        string displayName, string bio, string? handle, CancellationToken cancellationToken)
     {
         var ownerId = RequireUser();
         var profile = await store.FindByOwnerAsync(ownerId, cancellationToken);
         if (profile is null) return null;
-        profile.Update(displayName, bio);
+        profile.Update(displayName, bio, handle);
+        await store.UpdateAsync(profile, cancellationToken);
+        return ToResponse(profile);
+    }
+
+    public async Task<ProfileResponse?> UpdateHandleAsync(string handle, CancellationToken cancellationToken)
+    {
+        var ownerId = RequireUser();
+        var profile = await store.FindByOwnerAsync(ownerId, cancellationToken);
+        if (profile is null) return null;
+        profile.SetHandle(handle);
         await store.UpdateAsync(profile, cancellationToken);
         return ToResponse(profile);
     }
@@ -42,5 +61,5 @@ public sealed class ProfileOperations(IProfileStore store, ICurrentUser currentU
     private Guid RequireUser() => access.RequireUser();
 
     private static ProfileResponse ToResponse(Profile profile) =>
-        new(profile.Id, profile.OwnerId, profile.DisplayName, profile.Bio, profile.CreatedAt);
+        new(profile.Id, profile.OwnerId, profile.DisplayName, profile.Handle, profile.Bio, profile.CreatedAt);
 }

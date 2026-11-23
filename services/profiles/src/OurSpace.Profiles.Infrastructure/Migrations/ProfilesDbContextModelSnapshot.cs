@@ -397,6 +397,11 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("Handle")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
                     b.Property<bool>("IsArchived")
                         .HasColumnType("boolean");
 
@@ -404,6 +409,9 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Handle")
+                        .IsUnique();
 
                     b.HasIndex("OwnerId")
                         .IsUnique()

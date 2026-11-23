@@ -40,6 +40,9 @@ export type Translations = {
     publishedNotice: string;
     close: string;
     staleContent: string;
+    publicAddress: string;
+    saveHandle: string;
+    handleSaved: string;
     emptyTitle: string;
     emptyBody: string;
     openEditor: string;
@@ -57,6 +60,9 @@ export type Translations = {
     title: string;
     subtitle: string;
     displayName: string;
+    handle: string;
+    handleHint: string;
+    handlePlaceholder: string;
     bio: string;
     bioOptional: string;
     displayNamePlaceholder: string;
@@ -247,6 +253,9 @@ const translations: Record<Locale, Translations> = {
       close: 'Close',
       staleContent:
         'Your content changed after this page was built. Rebuild the page, then publish again.',
+      publicAddress: 'Public address',
+      saveHandle: 'Save handle',
+      handleSaved: 'Handle updated.',
       emptyTitle: 'Your page is not built yet',
       emptyBody:
         'Design it visually or describe it to AI. Every save is validated and compiled into the page shown here.',
@@ -266,6 +275,9 @@ const translations: Record<Locale, Translations> = {
       title: 'Create your profile',
       subtitle: 'You get one profile per account — make it yours.',
       displayName: 'Display name',
+      handle: 'Public handle',
+      handleHint: 'Your page will live at /p/handle. 3–30 lowercase letters, digits or hyphens.',
+      handlePlaceholder: 'e.g. alex-pop',
       bio: 'Bio',
       bioOptional: '— optional',
       displayNamePlaceholder: 'How should we call you?',
@@ -462,6 +474,9 @@ const translations: Record<Locale, Translations> = {
       close: 'Închide',
       staleContent:
         'Conținutul s-a schimbat după compilarea acestei pagini. Recompilează pagina, apoi publică din nou.',
+      publicAddress: 'Adresă publică',
+      saveHandle: 'Salvează identificatorul',
+      handleSaved: 'Identificator actualizat.',
       emptyTitle: 'Pagina ta nu este încă generată',
       emptyBody:
         'Proiectează pagina vizual sau descrie-o AI-ului. Fiecare salvare este validată și compilată în pagina afișată aici.',
@@ -481,6 +496,9 @@ const translations: Record<Locale, Translations> = {
       title: 'Creează-ți profilul',
       subtitle: 'Un singur profil per cont — fă-l al tău.',
       displayName: 'Nume afișat',
+      handle: 'Identificator public',
+      handleHint: 'Pagina ta va fi la /p/identificator. 3–30 litere mici, cifre sau cratime.',
+      handlePlaceholder: 'ex. alex-pop',
       bio: 'Bio',
       bioOptional: '— opțional',
       displayNamePlaceholder: 'Cum să te strigăm?',

@@ -14,6 +14,7 @@ import {
   publishArtifact,
   rebuildLatest,
   startGeneration,
+  updateHandle,
   PublicationError,
   type CurrentPage,
   type GenerationRun,
@@ -30,6 +31,7 @@ import {
   accentBtn,
   ghostBtn,
   input,
+  label,
 } from '../../components/shared';
 import { useTranslation, dateLocaleMap } from '../../lib/i18n';
 
@@ -50,6 +52,8 @@ export default function ProfilePage() {
   const [acceptModeration, setAcceptModeration] = useState(false);
   const [acceptWarnings, setAcceptWarnings] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [handleDraft, setHandleDraft] = useState('');
+  const [handleSaving, setHandleSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [description, setDescription] = useState('');
@@ -106,6 +110,10 @@ export default function ProfilePage() {
       document.removeEventListener('visibilitychange', refresh);
     };
   }, [profile, loadPage]);
+
+  useEffect(() => {
+    if (profile) setHandleDraft(profile.handle);
+  }, [profile]);
 
   if (auth.kind === 'loading') return <Spinner />;
   if (auth.kind !== 'ready') return null;
@@ -200,6 +208,20 @@ export default function ProfilePage() {
     }
   }
 
+  async function saveHandle(): Promise<void> {
+    setHandleSaving(true);
+    setError('');
+    try {
+      const updated = await updateHandle(handleDraft);
+      setProfile(updated);
+      setNotice(p.handleSaved);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t.create.fallbackError);
+    } finally {
+      setHandleSaving(false);
+    }
+  }
+
   async function rebuild(): Promise<void> {
     setBusy(true);
     setError('');
@@ -240,7 +262,10 @@ export default function ProfilePage() {
             <h1 style={{ fontSize: 28, fontWeight: 800 }}>{p.yourPage}</h1>
             <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 4 }}>
               {profile.displayName}
-              {content.tagline ? ' · ' + content.tagline : ''} · {p.created} {createdAt}
+              {content.tagline ? ' · ' + content.tagline : ''} · {p.created} {createdAt} ·{' '}
+              <a href={`/p/${profile.handle}`} target="_blank" rel="noreferrer">
+                /p/{profile.handle}
+              </a>
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -484,6 +509,30 @@ export default function ProfilePage() {
 
             <section style={panel}>
               <h2 style={heading}>{p.editContent}</h2>
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void saveHandle();
+                }}
+                style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginBottom: 12 }}
+              >
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <label htmlFor="public-handle" style={label}>
+                    {p.publicAddress}
+                  </label>
+                  <input
+                    id="public-handle"
+                    value={handleDraft}
+                    onChange={(event) => setHandleDraft(event.target.value.toLowerCase())}
+                    maxLength={30}
+                    pattern="[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])?"
+                    style={input}
+                  />
+                </div>
+                <button type="submit" disabled={handleSaving} style={ghostBtn}>
+                  {p.saveHandle}
+                </button>
+              </form>
               {content.tagline && (
                 <p style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>{content.tagline}</p>
               )}

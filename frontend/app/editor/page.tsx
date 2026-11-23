@@ -55,6 +55,12 @@ const COMPONENT_TYPES = [
   'facts',
   'divider',
 ] as const;
+const UNIQUE_TYPES = new Set<(typeof COMPONENT_TYPES)[number]>([
+  'header',
+  'about',
+  'sections',
+  'facts',
+]);
 
 const FONTS = [
   'system-sans',
@@ -245,7 +251,28 @@ function defaultDocument(content: ProfileContent): ProfileDocument {
 
 function normalizeDocument(value: unknown, content: ProfileContent): ProfileDocument {
   const parsed = documentSchema.safeParse(value);
-  return parsed.success ? parsed.data : defaultDocument(content);
+  if (!parsed.success) return defaultDocument(content);
+  // Older or AI-produced documents may repeat a component that is unique by design. Keep the first.
+  const seen = new Set<string>();
+  const unique = (components: ProfileComponent[]): ProfileComponent[] =>
+    components.filter((component) => {
+      if (!UNIQUE_TYPES.has(component.type)) return true;
+      if (seen.has(component.type)) return false;
+      seen.add(component.type);
+      return true;
+    });
+  return {
+    ...parsed.data,
+    layout: {
+      ...parsed.data.layout,
+      regions: {
+        main: unique(parsed.data.layout.regions.main),
+        ...(parsed.data.layout.regions.aside
+          ? { aside: unique(parsed.data.layout.regions.aside) }
+          : {}),
+      },
+    },
+  };
 }
 
 export default function EditorPage() {
@@ -416,6 +443,10 @@ function Editor({
   }
 
   function add(type: (typeof COMPONENT_TYPES)[number]): void {
+    if (UNIQUE_TYPES.has(type)) {
+      const all = [...components('main'), ...components('aside')];
+      if (all.some((component) => component.type === type)) return;
+    }
     const base = { id: newId(type), style: {} } as const;
     let component: ProfileComponent;
     switch (type) {
@@ -1068,10 +1099,10 @@ function componentSummary(component: ProfileComponent, content: ProfileContent):
       return (
         content.lists.find((item) => item.id === component.contentId)?.title ?? component.contentId
       );
-    case 'facts':
-      return (
-        content.facts.find((item) => item.id === component.contentId)?.title ?? component.contentId
-      );
+    case 'facts': {
+      const facts = content.facts.find((item) => item.id === component.contentId);
+      return facts?.items[0]?.label ?? facts?.id ?? component.contentId;
+    }
     case 'divider':
       return component.divider;
   }
@@ -1112,8 +1143,11 @@ function LayoutPanel({
             style={tiny}
             onClick={() => onAdd(type)}
             disabled={
-              (type === 'header' && all.some((c) => c.type === 'header')) ||
-              (type === 'sections' && all.some((c) => c.type === 'sections'))
+              (UNIQUE_TYPES.has(type) && all.some((c) => c.type === type)) ||
+              (type === 'section' && content.sections.length === 0) ||
+              (type === 'sections' && content.sections.length === 0) ||
+              (type === 'list' && content.lists.length === 0) ||
+              (type === 'facts' && content.facts.length === 0)
             }
           >
             + {type}
@@ -1503,7 +1537,9 @@ function ContentChoice({
       >
         {items.map((item) => (
           <option key={item.id} value={item.id}>
-            {item.id}
+            {type === 'facts'
+              ? ((item as ProfileContent['facts'][number]).items[0]?.label ?? item.id)
+              : item.id}
           </option>
         ))}
       </select>

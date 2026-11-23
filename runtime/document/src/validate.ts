@@ -118,16 +118,21 @@ function semanticDiagnostics(document: ProfileDocument): DocumentDiagnostic[] {
       );
     ids.add(component.id);
   }
-  const headers = all.filter(({ component }) => component.type === 'header');
-  if (headers.length > 1)
-    for (const header of headers.slice(1))
-      diagnostics.push(
-        error(
-          'DOCUMENT_MULTIPLE_HEADERS',
-          'A document has at most one header so it can have exactly one h1.',
-          header.path,
-        ),
-      );
+  // These components describe one thing on the page, so a second copy is ambiguous rather than creative.
+  for (const [type, code, message] of [
+    [
+      'header',
+      'DOCUMENT_MULTIPLE_HEADERS',
+      'A document has at most one header so it can have exactly one h1.',
+    ],
+    ['about', 'DOCUMENT_MULTIPLE_ABOUT', 'A document has at most one about component.'],
+    ['sections', 'DOCUMENT_MULTIPLE_SECTIONS', 'A document has at most one sections component.'],
+    ['facts', 'DOCUMENT_MULTIPLE_FACTS', 'A document has at most one facts component.'],
+  ] as const) {
+    const matches = all.filter(({ component }) => component.type === type);
+    for (const duplicate of matches.slice(1))
+      diagnostics.push(error(code, message, duplicate.path));
+  }
   if (document.layout.kind === 'single' && (document.layout.regions.aside ?? []).length > 0)
     diagnostics.push(
       error(

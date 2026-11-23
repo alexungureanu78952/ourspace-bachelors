@@ -123,15 +123,13 @@ function ContentForm({
           title: list.title.trim(),
           items: list.items.map((item) => item.trim()).filter(Boolean),
         })),
-      facts: content.facts
-        .map((group) => ({
-          ...group,
-          title: group.title.trim(),
-          items: group.items
-            .filter((item) => item.label.trim() && item.value.trim())
-            .map((item) => ({ label: item.label.trim(), value: item.value.trim() })),
-        }))
-        .filter((group) => group.title || group.items.length > 0),
+      facts: (() => {
+        const items = content.facts
+          .flatMap((group) => group.items)
+          .filter((item) => item.label.trim() && item.value.trim())
+          .map((item) => ({ label: item.label.trim(), value: item.value.trim() }));
+        return items.length > 0 ? [{ id: content.facts[0]?.id ?? 'facts', title: '', items }] : [];
+      })(),
     };
     try {
       const result = await updateProfileContent(profileId, version, clean);
@@ -171,6 +169,11 @@ function ContentForm({
       setLoading(false);
     }
   }
+
+  const factsId = content.facts[0]?.id ?? 'facts';
+  const factItems = content.facts.flatMap((group) => group.items);
+  const setFactItems = (items: ProfileContent['facts'][number]['items']): void =>
+    update('facts', items.length > 0 ? [{ id: factsId, title: '', items }] : []);
 
   return (
     <div>
@@ -394,122 +397,63 @@ function ContentForm({
 
         <fieldset style={fieldset}>
           <legend style={legend}>{e.facts}</legend>
-          {content.facts.map((group, groupIndex) => (
-            <div key={group.id} style={card}>
-              <label htmlFor={'facts-title-' + group.id} style={label}>
-                {e.factTitle}
-              </label>
-              <input
-                id={'facts-title-' + group.id}
-                value={group.title}
-                maxLength={80}
-                onChange={(event) =>
-                  update(
-                    'facts',
-                    content.facts.map((item, at) =>
-                      at === groupIndex ? { ...item, title: event.target.value } : item,
-                    ),
-                  )
-                }
-                style={input}
-              />
-              {group.items.map((item, itemIndex) => (
-                <div key={itemIndex} style={{ ...twoColumns, marginTop: 10 }}>
+          <p style={{ color: 'var(--text-muted)', fontSize: 13, lineHeight: 1.5 }}>{e.factsHint}</p>
+          {factItems.map((item, index) => (
+            <div key={index} style={card}>
+              <div style={twoColumns}>
+                <div>
+                  <label htmlFor={'fact-label-' + String(index)} style={label}>
+                    {e.factLabel}
+                  </label>
                   <input
-                    aria-label={e.factLabel}
+                    id={'fact-label-' + String(index)}
                     value={item.label}
                     maxLength={60}
-                    placeholder={e.factLabel}
                     onChange={(event) =>
-                      update(
-                        'facts',
-                        content.facts.map((entry, at) =>
-                          at === groupIndex
-                            ? {
-                                ...entry,
-                                items: entry.items.map((fact, factAt) =>
-                                  factAt === itemIndex
-                                    ? { ...fact, label: event.target.value }
-                                    : fact,
-                                ),
-                              }
-                            : entry,
-                        ),
-                      )
-                    }
-                    style={input}
-                  />
-                  <input
-                    aria-label={e.factValue}
-                    value={item.value}
-                    maxLength={200}
-                    placeholder={e.factValue}
-                    onChange={(event) =>
-                      update(
-                        'facts',
-                        content.facts.map((entry, at) =>
-                          at === groupIndex
-                            ? {
-                                ...entry,
-                                items: entry.items.map((fact, factAt) =>
-                                  factAt === itemIndex
-                                    ? { ...fact, value: event.target.value }
-                                    : fact,
-                                ),
-                              }
-                            : entry,
+                      setFactItems(
+                        factItems.map((fact, at) =>
+                          at === index ? { ...fact, label: event.target.value } : fact,
                         ),
                       )
                     }
                     style={input}
                   />
                 </div>
-              ))}
-              <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  style={ghostBtn}
-                  disabled={group.items.length >= 20}
-                  onClick={() =>
-                    update(
-                      'facts',
-                      content.facts.map((entry, at) =>
-                        at === groupIndex
-                          ? { ...entry, items: [...entry.items, { label: '', value: '' }] }
-                          : entry,
-                      ),
-                    )
-                  }
-                >
-                  {e.addFactItem}
-                </button>
-                <button
-                  type="button"
-                  style={removeButton}
-                  onClick={() =>
-                    update(
-                      'facts',
-                      content.facts.filter((_, at) => at !== groupIndex),
-                    )
-                  }
-                >
-                  {e.remove}
-                </button>
+                <div>
+                  <label htmlFor={'fact-value-' + String(index)} style={label}>
+                    {e.factValue}
+                  </label>
+                  <input
+                    id={'fact-value-' + String(index)}
+                    value={item.value}
+                    maxLength={200}
+                    onChange={(event) =>
+                      setFactItems(
+                        factItems.map((fact, at) =>
+                          at === index ? { ...fact, value: event.target.value } : fact,
+                        ),
+                      )
+                    }
+                    style={input}
+                  />
+                </div>
               </div>
+              <button
+                type="button"
+                style={removeButton}
+                onClick={() => setFactItems(factItems.filter((_, at) => at !== index))}
+              >
+                {e.remove}
+              </button>
             </div>
           ))}
           <button
             type="button"
             style={ghostBtn}
-            disabled={content.facts.length >= 5}
-            onClick={() =>
-              update('facts', [
-                ...content.facts,
-                { id: id('facts'), title: '', items: [{ label: '', value: '' }] },
-              ])
-            }
+            disabled={factItems.length >= 20}
+            onClick={() => setFactItems([...factItems, { label: '', value: '' }])}
           >
-            {e.addFact}
+            {e.addFactItem}
           </button>
         </fieldset>
 

@@ -270,6 +270,7 @@ function themeCss(theme: Theme): string {
     '.os-facts-grid { display: grid; gap: 0.75em; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }',
     '.os-facts-grid div, .os-facts-rows div { display: grid; gap: 0.15em; }',
     '.os-facts strong { color: ' + palette.mutedText + '; font-weight: 600; }',
+    '.os-facts dt, .os-facts dd { margin: 0; }',
     '.os-divider-line { height: 1px; border: 0; background: ' + palette.border + '; }',
     '.os-divider-space { height: ' + space.block + '; }',
     '.os-divider-dots { display: flex; justify-content: center; gap: 0.5em; }',

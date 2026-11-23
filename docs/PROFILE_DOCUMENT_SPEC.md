@@ -50,17 +50,17 @@ Non-goals for this specification: arbitrary HTML or JavaScript, third-party embe
 
 The content is personal and public once published. It is never sent to the AI provider. Every collection item has a stable ID matching `^[a-z0-9-]{1,40}$`, unique within its collection. Text is plain text, always rendered as text by React.
 
-| Field         | Type and limits                                                            | Notes                                                                                                 |
-| ------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `displayName` | 1–200 characters                                                           | Unchanged from v1                                                                                     |
-| `tagline`     | 0–120 characters                                                           | New: a short line under the name                                                                      |
-| `mood`        | 0–80 characters                                                            | New: status line ("Mood: …")                                                                          |
-| `bio`         | 0–2000 characters                                                          | Unchanged semantics; limit aligned with the UI                                                        |
-| `sections[]`  | ≤ 20 × {`id`, `heading` 1–120, `body` 0–4000}                              | Unchanged shape                                                                                       |
-| `lists[]`     | ≤ 10 × {`id`, `title` 1–80, `items[]` ≤ 30 × 1–200 characters}             | New: interests, favorite music/films/books                                                            |
-| `facts[]`     | ≤ 5 × {`id`, `title` 0–80, `items[]` ≤ 20 × {`label` 1–60, `value` 1–200}} | New: location, languages, occupation. Every item is entered and published deliberately by the creator |
-| `links[]`     | ≤ 20 × {`id`, `label` 1–80, `url`}                                         | New: see section 8.1 for URL rules                                                                    |
-| `avatar`      | optional {`assetId`, `alt` 1–200}                                          | New: see section 8.2. Alt text is required                                                            |
+| Field         | Type and limits                                                | Notes                                                                                                                                             |
+| ------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `displayName` | 1–200 characters                                               | Unchanged from v1                                                                                                                                 |
+| `tagline`     | 0–120 characters                                               | New: a short line under the name                                                                                                                  |
+| `mood`        | 0–80 characters                                                | New: status line ("Mood: …")                                                                                                                      |
+| `bio`         | 0–2000 characters                                              | Unchanged semantics; limit aligned with the UI                                                                                                    |
+| `sections[]`  | ≤ 20 × {`id`, `heading` 1–120, `body` 0–4000}                  | Unchanged shape                                                                                                                                   |
+| `lists[]`     | ≤ 10 × {`id`, `title` 1–80, `items[]` ≤ 30 × 1–200 characters} | New: interests, favorite music/films/books                                                                                                        |
+| `facts[]`     | ≤ 5 × {`id`, `items[]` ≤ 20 × {`label` 1–60, `value` 1–200}}   | New: a short label/value list such as location or languages. A legacy `title` may remain in stored JSON but is ignored and not edited or rendered |
+| `links[]`     | ≤ 20 × {`id`, `label` 1–80, `url`}                             | New: see section 8.1 for URL rules                                                                                                                |
+| `avatar`      | optional {`assetId`, `alt` 1–200}                              | New: see section 8.2. Alt text is required                                                                                                        |
 
 Storage: the content lives as a validated JSON document on the profile in Profiles, with limits mirrored in .NET, as `SourceBundle` does today. It is written through `PUT /api/v1/profiles/{id}/content` with an If-Match version. Builds snapshot it as today, and the runtime revalidates it as profile-data-v2. Legacy v1 data (name, bio, sections) maps losslessly to v2.
 
@@ -81,6 +81,7 @@ Storage: the content lives as a validated JSON document on the profile in Profil
 ```
 
 - At most 40 components in total. Component IDs match `^[a-z0-9-]{1,40}$` and are unique within the document; the compiler derives class names from them.
+- `header`, `about`, `sections` and `facts` occur at most once. They describe a single part of the page; repeating a section, list or divider component is the way to add more structure.
 - Every component may carry `style`: `surface` (`plain` | `card` | `outlined` | `accent`), `align` (`start` | `center`) and `width` (`narrow` | `normal` | `wide`). Unknown fields are rejected, never ignored.
 - Free text inside the document is limited to short decorative labels: `heading` up to 80 characters, wherever a component allows one. Personal content belongs in profile content. This keeps the document safe to send to the AI and states the rule explicitly.
 - Content references (`contentId`) must resolve at build time. A dangling reference is a document diagnostic with a JSON-pointer path, not a crash. An unused content item is simply not shown.

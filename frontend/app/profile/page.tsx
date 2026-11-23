@@ -373,7 +373,7 @@ export default function ProfilePage() {
                   {content.facts.length > 0 && (
                     <ContentGroup
                       label={t.edit.facts}
-                      values={content.facts.map((facts) => facts.title || facts.id)}
+                      values={content.facts.map((facts) => facts.items[0]?.label || facts.id)}
                     />
                   )}
                 </div>

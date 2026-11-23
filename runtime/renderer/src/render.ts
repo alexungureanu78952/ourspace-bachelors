@@ -95,20 +95,20 @@ function renderProfileV2(tree: ProfileTreeV2, data: ProfileDataV2): ReactNode {
       case 'facts': {
         const facts = data.facts.find((item) => item.id === node.ref);
         if (!facts) return null;
-        const title = facts.title ? createElement('h2', null, facts.title) : null;
+        // Facts are deliberately just label/value pairs; a group title added noise without meaning.
         const rows = createElement(
-          'div',
+          'dl',
           { className: 'os-facts-' + node.presentation },
           ...facts.items.map((item, index) =>
             createElement(
               'div',
               { key: index },
-              createElement('strong', null, item.label),
-              createElement('span', null, item.value),
+              createElement('dt', null, createElement('strong', null, item.label)),
+              createElement('dd', null, item.value),
             ),
           ),
         );
-        return createElement('section', { key, className: 'os-facts' }, title, rows);
+        return createElement('section', { key, className: 'os-facts' }, rows);
       }
       case 'element':
         return createElement(

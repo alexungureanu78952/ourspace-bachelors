@@ -171,6 +171,7 @@ LAYOUT
 - layout.socialSlots: [] for now.
 - At most 40 components total. Every component needs a unique id matching ^[a-z0-9-]{1,40}$.
 - Exactly one header component. If you omit it, the compiler adds a plain header, but prefer including one.
+- At most one about, one sections and one facts component. They describe a single part of the page; repeat list, section and divider components instead.
 
 COMPONENTS (fields are exact; optional fields may be omitted)
 - {"type":"header","id","showTagline":bool,"showMood":bool,"avatar":"none"} - the single h1. avatar must be "none" for now.

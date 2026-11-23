@@ -70,6 +70,7 @@ export type Translations = {
     listItems: string;
     listItemsHint: string;
     facts: string;
+    factsHint: string;
     addFact: string;
     factTitle: string;
     factLabel: string;
@@ -263,6 +264,8 @@ const translations: Record<Locale, Translations> = {
       listItems: 'Items, one per line',
       listItemsHint: 'One item per line.',
       facts: 'Facts',
+      factsHint:
+        'A short list of label and value pairs, such as Location → Bucharest or Languages → Romanian, English.',
       addFact: 'Add facts group',
       factTitle: 'Title',
       factLabel: 'Label',
@@ -460,6 +463,8 @@ const translations: Record<Locale, Translations> = {
       listItems: 'Elemente, câte unul pe linie',
       listItemsHint: 'Câte un element pe linie.',
       facts: 'Fapte',
+      factsHint:
+        'O listă scurtă de perechi etichetă și valoare, de exemplu Locație → București sau Limbi → română, engleză.',
       addFact: 'Adaugă grup de fapte',
       factTitle: 'Titlu',
       factLabel: 'Etichetă',

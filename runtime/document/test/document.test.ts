@@ -237,6 +237,65 @@ void test('unknown fields, duplicate ids, multiple headers and single-layout asi
   for (const variant of variants) assert.equal(validateDocument(variant, data).ok, false);
 });
 
+void test('header, about, sections and facts are unique, while lists and dividers may repeat', () => {
+  for (const [components, code] of [
+    [
+      [
+        { type: 'about', id: 'one', heading: 'One' },
+        { type: 'about', id: 'two', heading: 'Two' },
+      ],
+      'DOCUMENT_MULTIPLE_ABOUT',
+    ],
+    [
+      [
+        { type: 'facts', id: 'one', contentId: 'basics', presentation: 'rows' },
+        { type: 'facts', id: 'two', contentId: 'basics', presentation: 'grid' },
+      ],
+      'DOCUMENT_MULTIPLE_FACTS',
+    ],
+    [
+      [
+        { type: 'sections', id: 'one', variant: 'plain', columns: '1' },
+        { type: 'sections', id: 'two', variant: 'plain', columns: 'auto' },
+      ],
+      'DOCUMENT_MULTIPLE_SECTIONS',
+    ],
+  ] as const) {
+    const validation = validateDocument(
+      documentFor(...(components as unknown as ProfileComponent[])),
+      data,
+    );
+    assert.equal(validation.ok, false);
+    if (validation.ok) continue;
+    assert.ok(validation.diagnostics.some((item) => item.code === code));
+  }
+
+  assert.equal(
+    validateDocument(
+      documentFor(
+        { type: 'list', id: 'music-a', contentId: 'music', presentation: 'chips' },
+        { type: 'list', id: 'music-b', contentId: 'films', presentation: 'bullets' },
+        { type: 'divider', id: 'line-a', divider: 'line' },
+        { type: 'divider', id: 'line-b', divider: 'dots' },
+      ),
+      data,
+    ).ok,
+    true,
+  );
+});
+
+void test('facts render as label/value pairs without a group title', () => {
+  const validation = validateDocument(
+    documentFor({ type: 'facts', id: 'facts', contentId: 'basics', presentation: 'rows' }),
+    data,
+  );
+  assert.equal(validation.ok, true);
+  if (!validation.ok) return;
+  const html = renderToStaticMarkup(renderProfile(validation.tree, data));
+  assert.match(html, /<dt><strong>Location<\/strong><\/dt><dd>Bucharest<\/dd>/);
+  assert.ok(!html.includes('Basics'));
+});
+
 void test('more than forty components is a size diagnostic', () => {
   const divider = (index: number): ProfileComponent => ({
     type: 'divider',

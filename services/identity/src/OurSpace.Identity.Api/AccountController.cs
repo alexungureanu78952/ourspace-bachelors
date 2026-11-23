@@ -128,7 +128,10 @@ public sealed class AccountController(
         locale ??= ExtractUiLocales(input.ReturnUrl);
         var s = AccountLocale.For(locale ?? "en");
         var account = ModelState.IsValid ? await users.FindByEmailAsync(input.Email.Trim()) : null;
-        if (account is not null && (await signIn.PasswordSignInAsync(account, input.Password, false, true)).Succeeded)
+        var result = account is null
+            ? null
+            : await signIn.PasswordSignInAsync(account, input.Password, false, true);
+        if (result?.Succeeded == true)
         {
             var path = input.ReturnUrl.Split('?', 2)[0];
             var query = QueryHelpers.ParseQuery(new Uri("https://local.test" + input.ReturnUrl).Query)
@@ -138,7 +141,7 @@ public sealed class AccountController(
         }
 
         return Page(s.SignIn, [("Email", "email", input.Email), ("Password", "password", ""), ("ReturnUrl", "hidden", input.ReturnUrl)],
-            message: s.SignInFailed, isError: true,
+            message: result?.IsLockedOut == true ? s.AccountLocked : s.SignInFailed, isError: true,
             linksHtml: $"{s.NoAccount} <a href=\"/account/register{LocaleQuery(locale)}\">{s.CreateLink}</a><br>{s.ForgotPassword} <a href=\"/account/forgot{LocaleQuery(locale)}\">{s.ResetLink}</a>");
     }
 
@@ -181,7 +184,13 @@ public sealed class AccountController(
         var s = AccountLocale.For(locale ?? "en");
         var account = ModelState.IsValid && input.Password is { Length: >= 12 and <= 128 } ? await users.FindByIdAsync(input.UserId) : null;
         var success = account is not null && account.EmailConfirmed && (await users.ResetPasswordAsync(account, input.Token, input.Password!)).Succeeded;
-        if (success) await authorizations.RevokeBySubjectAsync(account!.Id.ToString());
+        if (success)
+        {
+            // A reset is also the recovery path for a locked-out account; do not make the user wait.
+            await users.ResetAccessFailedCountAsync(account!);
+            await users.SetLockoutEndDateAsync(account!, null);
+            await authorizations.RevokeBySubjectAsync(account!.Id.ToString());
+        }
         return InfoPage(s.PasswordReset,
             message: success ? s.PasswordChanged : s.PasswordResetError,
             isError: !success,

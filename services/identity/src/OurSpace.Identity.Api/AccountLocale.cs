@@ -14,6 +14,7 @@ internal sealed record AccountLocale(
     string EmailConfirmedError,
     string SignIn,
     string SignInFailed,
+    string AccountLocked,
     string ResetPassword,
     string ResetPasswordSub,
     string ChooseNewPassword,
@@ -43,7 +44,10 @@ internal sealed record AccountLocale(
         EmailConfirmedMessage: "Email confirmed. You can now sign in with your new credentials.",
         EmailConfirmedError: "This confirmation link is invalid or has already been used.",
         SignIn: "Sign in",
-        SignInFailed: "Sign-in failed. Check your credentials or confirm your email first.",
+        SignInFailed:
+            "Sign-in failed. Check your credentials or confirm your email first. After five failed attempts the account is locked for 15 minutes; resetting the password also unlocks it.",
+        AccountLocked:
+            "Too many failed attempts. This account is locked for 15 minutes. Wait, or reset your password to unlock it now.",
         ResetPassword: "Reset password",
         ResetPasswordSub: "Enter your email and we'll send a reset link.",
         ChooseNewPassword: "Choose a new password",
@@ -73,7 +77,10 @@ internal sealed record AccountLocale(
         EmailConfirmedMessage: "Email confirmat. Te poți autentifica acum cu noile date de acces.",
         EmailConfirmedError: "Acest link de confirmare este invalid sau a fost deja utilizat.",
         SignIn: "Autentificare",
-        SignInFailed: "Autentificare eșuată. Verifică datele sau confirmă mai întâi emailul.",
+        SignInFailed:
+            "Autentificare eșuată. Verifică datele sau confirmă mai întâi emailul. După cinci încercări eșuate contul este blocat 15 minute; resetarea parolei îl deblochează.",
+        AccountLocked:
+            "Prea multe încercări eșuate. Contul este blocat 15 minute. Așteaptă sau resetează parola pentru a-l debloca acum.",
         ResetPassword: "Resetează parola",
         ResetPasswordSub: "Introdu emailul și îți vom trimite un link de resetare.",
         ChooseNewPassword: "Alege o parolă nouă",

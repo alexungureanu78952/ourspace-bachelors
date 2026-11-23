@@ -25,7 +25,11 @@ https://profiles.localhost:7443 {
 }
 https://content.localhost:7443 {
     tls /run/secrets/tls.crt /run/secrets/tls.key
+    # Private previews and approved public artifacts. Nothing else is exposed on the cookie-free origin.
     handle /preview/* {
+        reverse_proxy profiles:8080
+    }
+    handle /public/* {
         reverse_proxy profiles:8080
     }
     handle {

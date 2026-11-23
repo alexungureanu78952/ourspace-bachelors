@@ -156,6 +156,9 @@ api.MapGet("/profiles/{id:guid}/publication", async (Guid id, HttpContext contex
     await Forward(await profiles.SendBodylessAsync(context, HttpMethod.Get, $"/api/v1/profiles/{id}/publication"), context.RequestAborted));
 api.MapGet("/profiles/{id:guid}/publication/history", async (Guid id, HttpContext context, ProfilesBackend profiles) =>
     await Forward(await profiles.SendBodylessAsync(context, HttpMethod.Get, $"/api/v1/profiles/{id}/publication/history"), context.RequestAborted));
+api.MapGet("/profiles/{id:guid}/publication/validation", async (Guid id, Guid? artifactId, HttpContext context, ProfilesBackend profiles) =>
+    await Forward(await profiles.SendBodylessAsync(context, HttpMethod.Get,
+        $"/api/v1/profiles/{id}/publication/validation{(artifactId is { } value ? "?artifactId=" + value : string.Empty)}"), context.RequestAborted));
 api.MapPut("/profiles/{id:guid}/publication", async (Guid id, HttpContext context, ProfilesBackend profiles) =>
 {
     const int maxBytes = 4 * 1024;

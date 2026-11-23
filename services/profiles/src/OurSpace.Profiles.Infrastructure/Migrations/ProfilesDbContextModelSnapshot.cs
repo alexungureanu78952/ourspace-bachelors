@@ -80,6 +80,9 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("ContentVersion")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -430,6 +433,9 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                     b.Property<Guid>("BuildJobId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("ContentVersion")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -651,13 +657,56 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                     b.Property<int>("PublicationVersion")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("ValidationId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("ValidationId");
 
                     b.HasIndex("ProfileId", "CreatedAt");
 
                     b.ToTable("PublicationAudits", null, t =>
                         {
                             t.HasCheckConstraint("CK_PublicationAudits_Action", "\"Action\" IN ('publish', 'unpublish', 'rollback')");
+                        });
+                });
+
+            modelBuilder.Entity("OurSpace.Profiles.Domain.PublicationValidation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ArtifactId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Report")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ArtifactId");
+
+                    b.HasIndex("ProfileId", "CreatedAt");
+
+                    b.ToTable("PublicationValidations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PublicationValidations_Status", "\"Status\" IN ('accepted')");
                         });
                 });
 
@@ -802,6 +851,26 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
 
             modelBuilder.Entity("OurSpace.Profiles.Domain.PublicationAudit", b =>
                 {
+                    b.HasOne("OurSpace.Profiles.Domain.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OurSpace.Profiles.Domain.PublicationValidation", null)
+                        .WithMany()
+                        .HasForeignKey("ValidationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("OurSpace.Profiles.Domain.PublicationValidation", b =>
+                {
+                    b.HasOne("OurSpace.Profiles.Domain.ProfileArtifact", null)
+                        .WithMany()
+                        .HasForeignKey("ArtifactId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("OurSpace.Profiles.Domain.Profile", null)
                         .WithMany()
                         .HasForeignKey("ProfileId")

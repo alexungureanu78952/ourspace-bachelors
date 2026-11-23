@@ -244,6 +244,94 @@ export type CurrentPage = {
   expiresAt: string;
 };
 
+export type PublicationFinding = {
+  code: string;
+  severity: 'error' | 'warning';
+  message: string;
+  path: string;
+  recommendation: string | null;
+};
+
+export type PublicationValidation = {
+  artifactId: string;
+  revisionId: string;
+  builtAt: string;
+  contentVersion: number;
+  currentContentVersion: number;
+  errors: PublicationFinding[];
+  warnings: PublicationFinding[];
+};
+
+export type Publication = {
+  profileId: string;
+  artifactId: string | null;
+  version: number;
+  updatedAt: string | null;
+  updatedBy: string | null;
+};
+
+export async function getPublication(profileId: string): Promise<Publication> {
+  const res = await fetch(`/bff/profiles/${profileId}/publication`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`Loading publication failed: ${res.status}`);
+  return res.json() as Promise<Publication>;
+}
+
+export async function getPublicationValidation(
+  profileId: string,
+  artifactId?: string,
+): Promise<PublicationValidation> {
+  const query = artifactId ? `?artifactId=${encodeURIComponent(artifactId)}` : '';
+  const res = await fetch(`/bff/profiles/${profileId}/publication/validation${query}`, {
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(`Loading publication validation failed: ${res.status}`);
+  return res.json() as Promise<PublicationValidation>;
+}
+
+export async function publishArtifact(
+  profileId: string,
+  version: number,
+  artifactId: string,
+  acceptWarnings: boolean,
+  acceptModeration: boolean,
+): Promise<Publication> {
+  const csrf = await getCsrf();
+  const res = await fetch(`/bff/profiles/${profileId}/publication`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRF-TOKEN': csrf,
+      'If-Match': `"${version}"`,
+    },
+    body: JSON.stringify({ artifactId, acceptWarnings, acceptModeration }),
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    const problem = (await res.json().catch(() => ({}))) as {
+      code?: string;
+      title?: string;
+      validation?: PublicationValidation;
+    };
+    throw new PublicationError(
+      problem.code ?? 'PUBLICATION_FAILED',
+      problem.title ?? `Publishing failed: ${res.status}`,
+      problem.validation,
+    );
+  }
+  return res.json() as Promise<Publication>;
+}
+
+export class PublicationError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly validation?: PublicationValidation,
+  ) {
+    super(message);
+    this.name = 'PublicationError';
+  }
+}
+
 export async function getCurrentPage(profileId: string): Promise<CurrentPage | null> {
   const res = await fetch(`/bff/profiles/${profileId}/page`, { cache: 'no-store' });
   if (res.status === 404) return null;

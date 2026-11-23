@@ -159,7 +159,9 @@ public sealed class GenerationWorkerOperations(
             SourceBundle v1 => ProfileRevision.Create(Guid.NewGuid(), profile, parent, origin, run.OwnerId, now, v1),
             _ => throw new InvalidOperationException("Unsupported generation source."),
         };
-        var build = BuildJob.Schedule(Guid.NewGuid(), revision, run.OwnerId, BuildOperations.DataSnapshot(profile, revision.SchemaVersion), now);
+        var build = BuildJob.Schedule(Guid.NewGuid(), revision, run.OwnerId,
+            BuildOperations.DataSnapshot(profile, revision.SchemaVersion), now,
+            contentVersion: profile.ContentVersion);
         run.RecordCandidate(report.FencingToken, step, revision, build, now);
         await SaveOrStaleAsync(run, revision, build, cancellationToken);
     }

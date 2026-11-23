@@ -18,6 +18,7 @@ public sealed class ProfileArtifact
     public string ArtifactFormatVersion { get; private set; } = string.Empty;
     public string RuntimeVersion { get; private set; } = string.Empty;
     public string PolicyVersion { get; private set; } = string.Empty;
+    public int ContentVersion { get; private set; }
     public string SourceDigest { get; private set; } = string.Empty;
     public string RuntimeDigest { get; private set; } = string.Empty;
     public string HtmlDigest { get; private set; } = string.Empty;
@@ -53,6 +54,7 @@ public sealed class ProfileArtifact
             ArtifactFormatVersion = verified.ArtifactFormatVersion,
             RuntimeVersion = verified.RuntimeVersion,
             PolicyVersion = verified.PolicyVersion,
+            ContentVersion = job.ContentVersion,
             SourceDigest = verified.SourceDigest,
             RuntimeDigest = verified.RuntimeDigest,
             HtmlDigest = verified.HtmlDigest,

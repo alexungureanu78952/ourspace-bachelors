@@ -27,6 +27,19 @@ export type Translations = {
     refresh: string;
     draftNewer: string;
     noContent: string;
+    publication: string;
+    notPublished: string;
+    published: string;
+    reviewPublish: string;
+    validationErrors: string;
+    validationWarnings: string;
+    moderationConsent: string;
+    warningsConsent: string;
+    publishNow: string;
+    publishing: string;
+    publishedNotice: string;
+    close: string;
+    staleContent: string;
     emptyTitle: string;
     emptyBody: string;
     openEditor: string;
@@ -219,6 +232,21 @@ const translations: Record<Locale, Translations> = {
       draftNewer:
         'A newer draft has not built successfully yet. The page below is the last successful build.',
       noContent: 'No sections, lists or facts yet. Add them so your page has something to show.',
+      publication: 'Publication',
+      notPublished: 'Not published yet.',
+      published: 'Published',
+      reviewPublish: 'Review and publish',
+      validationErrors: 'Fix before publishing',
+      validationWarnings: 'Review before publishing',
+      moderationConsent:
+        'I agree that this page may be reviewed by AI-assisted and human moderators under the Terms of Service.',
+      warningsConsent: 'I understand these warnings and want to publish anyway.',
+      publishNow: 'Publish page',
+      publishing: 'Publishing…',
+      publishedNotice: 'Page published. The public link arrives with the next publication step.',
+      close: 'Close',
+      staleContent:
+        'Your content changed after this page was built. Rebuild the page, then publish again.',
       emptyTitle: 'Your page is not built yet',
       emptyBody:
         'Design it visually or describe it to AI. Every save is validated and compiled into the page shown here.',
@@ -419,6 +447,21 @@ const translations: Record<Locale, Translations> = {
         'O schiță mai nouă nu a fost încă compilată cu succes. Pagina de mai jos este ultima compilare reușită.',
       noContent:
         'Încă nu există secțiuni, liste sau fapte. Adaugă-le pentru ca pagina ta să aibă ce afișa.',
+      publication: 'Publicare',
+      notPublished: 'Nu este publicată încă.',
+      published: 'Publicată',
+      reviewPublish: 'Verifică și publică',
+      validationErrors: 'De rezolvat înainte de publicare',
+      validationWarnings: 'De verificat înainte de publicare',
+      moderationConsent:
+        'Sunt de acord ca această pagină să fie verificată de moderatori AI și umani conform Termenilor.',
+      warningsConsent: 'Înțeleg avertismentele și vreau să public totuși.',
+      publishNow: 'Publică pagina',
+      publishing: 'Se publică…',
+      publishedNotice: 'Pagina a fost publicată. Linkul public vine în pasul următor.',
+      close: 'Închide',
+      staleContent:
+        'Conținutul s-a schimbat după compilarea acestei pagini. Recompilează pagina, apoi publică din nou.',
       emptyTitle: 'Pagina ta nu este încă generată',
       emptyBody:
         'Proiectează pagina vizual sau descrie-o AI-ului. Fiecare salvare este validată și compilată în pagina afișată aici.',

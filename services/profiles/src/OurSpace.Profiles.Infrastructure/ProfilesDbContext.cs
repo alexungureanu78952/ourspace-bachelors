@@ -14,6 +14,7 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
     public DbSet<GenerationRun> GenerationRuns => Set<GenerationRun>();
     public DbSet<ProfilePublication> Publications => Set<ProfilePublication>();
     public DbSet<PublicationAudit> PublicationAudits => Set<PublicationAudit>();
+    public DbSet<PublicationValidation> PublicationValidations => Set<PublicationValidation>();
 
     /// <summary>
     /// A build job can become terminal through worker completion, creator cancellation or lease expiry. Whichever
@@ -199,6 +200,18 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
         audit.Property(a => a.CorrelationId).HasMaxLength(100);
         audit.HasIndex(a => new { a.ProfileId, a.CreatedAt });
         audit.HasOne<Profile>().WithMany().HasForeignKey(a => a.ProfileId).OnDelete(DeleteBehavior.Restrict);
+        audit.HasOne<PublicationValidation>().WithMany().HasForeignKey(a => a.ValidationId).OnDelete(DeleteBehavior.Restrict);
+
+        var validation = modelBuilder.Entity<PublicationValidation>();
+        validation.ToTable("PublicationValidations", table =>
+            table.HasCheckConstraint("CK_PublicationValidations_Status", "\"Status\" IN ('accepted')"));
+        validation.HasKey(v => v.Id);
+        validation.Property(v => v.Id).ValueGeneratedNever();
+        validation.Property(v => v.Status).HasMaxLength(16);
+        validation.Property(v => v.Report).HasColumnType("jsonb");
+        validation.HasIndex(v => new { v.ProfileId, v.CreatedAt });
+        validation.HasOne<Profile>().WithMany().HasForeignKey(v => v.ProfileId).OnDelete(DeleteBehavior.Restrict);
+        validation.HasOne<ProfileArtifact>().WithMany().HasForeignKey(v => v.ArtifactId).OnDelete(DeleteBehavior.Restrict);
 
         var outbox = modelBuilder.Entity<OutboxMessage>();
         outbox.ToTable("OutboxMessages");

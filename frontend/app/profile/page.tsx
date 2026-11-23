@@ -9,12 +9,18 @@ import {
   getLatestRevision,
   getMyProfile,
   getProfileContent,
+  getPublication,
+  getPublicationValidation,
+  publishArtifact,
   rebuildLatest,
   startGeneration,
+  PublicationError,
   type CurrentPage,
   type GenerationRun,
   type Profile,
   type ProfileContent,
+  type Publication,
+  type PublicationValidation,
 } from '../../lib/api';
 import {
   useAuth,
@@ -38,6 +44,12 @@ export default function ProfilePage() {
   const [content, setContent] = useState<ProfileContent | null>(null);
   const [page, setPage] = useState<CurrentPage | null>(null);
   const [latestRevisionId, setLatestRevisionId] = useState<string | null>(null);
+  const [publication, setPublication] = useState<Publication | null>(null);
+  const [validation, setValidation] = useState<PublicationValidation | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [acceptModeration, setAcceptModeration] = useState(false);
+  const [acceptWarnings, setAcceptWarnings] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [description, setDescription] = useState('');
@@ -45,12 +57,14 @@ export default function ProfilePage() {
   const [busy, setBusy] = useState(false);
 
   const loadPage = useCallback(async (profileId: string) => {
-    const [current, latest] = await Promise.all([
+    const [current, latest, pub] = await Promise.all([
       getCurrentPage(profileId),
       getLatestRevision(profileId),
+      getPublication(profileId),
     ]);
     setPage(current);
     setLatestRevisionId(latest?.id ?? null);
+    setPublication(pub);
   }, []);
 
   useEffect(() => {
@@ -62,14 +76,16 @@ export default function ProfilePage() {
         return;
       }
       setProfile(loaded);
-      const [loadedContent, current, latest] = await Promise.all([
+      const [loadedContent, current, latest, pub] = await Promise.all([
         getProfileContent(loaded.id),
         getCurrentPage(loaded.id),
         getLatestRevision(loaded.id),
+        getPublication(loaded.id),
       ]);
       setContent(loadedContent.content);
       setPage(current);
       setLatestRevisionId(latest?.id ?? null);
+      setPublication(pub);
     })().catch((caught) => {
       setProfile(null);
       setError(caught instanceof Error ? caught.message : p.loadError);
@@ -147,6 +163,43 @@ export default function ProfilePage() {
     }
   }
 
+  async function openReview(): Promise<void> {
+    if (!page) return;
+    setReviewOpen(true);
+    setValidation(null);
+    setAcceptModeration(false);
+    setAcceptWarnings(false);
+    setError('');
+    try {
+      setValidation(await getPublicationValidation(profile!.id, page.artifactId));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : p.loadError);
+    }
+  }
+
+  async function publish(): Promise<void> {
+    if (!page || !publication) return;
+    setPublishing(true);
+    setError('');
+    try {
+      const updated = await publishArtifact(
+        profile!.id,
+        publication.version,
+        page.artifactId,
+        acceptWarnings,
+        acceptModeration,
+      );
+      setPublication(updated);
+      setReviewOpen(false);
+      setNotice(p.publishedNotice);
+    } catch (caught) {
+      if (caught instanceof PublicationError && caught.validation) setValidation(caught.validation);
+      setError(caught instanceof Error ? caught.message : t.design.fallbackError);
+    } finally {
+      setPublishing(false);
+    }
+  }
+
   async function rebuild(): Promise<void> {
     setBusy(true);
     setError('');
@@ -159,6 +212,7 @@ export default function ProfilePage() {
       }
       if (job.status === 'succeeded') {
         setNotice(p.rebuilt);
+        setReviewOpen(false);
         await loadPage(profile!.id);
       } else {
         setError(job.diagnostics[0]?.message ?? t.design.failed);
@@ -340,6 +394,91 @@ export default function ProfilePage() {
                 >
                   {p.openEditor}
                 </button>
+              )}
+            </section>
+
+            <section style={panel}>
+              <h2 style={heading}>{p.publication}</h2>
+              <p style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 10 }}>
+                {page && publication?.artifactId === page.artifactId
+                  ? `${p.published} · v${publication.version}`
+                  : p.notPublished}
+              </p>
+              {page && (
+                <button onClick={() => void openReview()} style={ghostBtn}>
+                  {p.reviewPublish}
+                </button>
+              )}
+              {reviewOpen && (
+                <div style={{ marginTop: 14, display: 'grid', gap: 10 }}>
+                  {!validation && <p style={{ fontSize: 13 }}>{t.design.saving}</p>}
+                  {validation && (
+                    <>
+                      {validation.errors.length > 0 && (
+                        <div>
+                          <strong style={{ fontSize: 13, color: '#ff9ab0' }}>
+                            {p.validationErrors}
+                          </strong>
+                          <ul style={{ paddingLeft: 18, fontSize: 12, marginTop: 6 }}>
+                            {validation.errors.map((item, index) => (
+                              <li key={index}>{item.message}</li>
+                            ))}
+                          </ul>
+                          {validation.errors.some((item) => item.code === 'CONTENT_STALE') && (
+                            <button onClick={() => void rebuild()} style={ghostBtn}>
+                              {p.rebuild}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      {validation.warnings.length > 0 && (
+                        <div>
+                          <strong style={{ fontSize: 13, color: '#ffd479' }}>
+                            {p.validationWarnings}
+                          </strong>
+                          <ul style={{ paddingLeft: 18, fontSize: 12, marginTop: 6 }}>
+                            {validation.warnings.map((item, index) => (
+                              <li key={index}>{item.message}</li>
+                            ))}
+                          </ul>
+                          <label style={{ fontSize: 12, display: 'flex', gap: 6 }}>
+                            <input
+                              type="checkbox"
+                              checked={acceptWarnings}
+                              onChange={(event) => setAcceptWarnings(event.target.checked)}
+                            />
+                            {p.warningsConsent}
+                          </label>
+                        </div>
+                      )}
+                      <label style={{ fontSize: 12, display: 'flex', gap: 6 }}>
+                        <input
+                          type="checkbox"
+                          checked={acceptModeration}
+                          onChange={(event) => setAcceptModeration(event.target.checked)}
+                        />
+                        {p.moderationConsent}
+                      </label>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          onClick={() => void publish()}
+                          disabled={
+                            publishing ||
+                            !acceptModeration ||
+                            validation.errors.length > 0 ||
+                            (validation.warnings.length > 0 && !acceptWarnings)
+                          }
+                          style={accentBtn}
+                        >
+                          {publishing ? p.publishing : p.publishNow}
+                        </button>
+                        <button onClick={() => setReviewOpen(false)} style={ghostBtn}>
+                          {p.close}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
               )}
             </section>
 

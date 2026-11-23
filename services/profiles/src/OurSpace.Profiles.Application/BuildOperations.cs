@@ -32,7 +32,8 @@ public sealed class BuildOperations(IProfileStore profiles, IRevisionStore revis
         var revision = await revisions.FindAsync(profile.Id, revisionId, cancellationToken);
         if (revision is null) return null;
 
-        var job = BuildJob.Schedule(Guid.NewGuid(), revision, userId, DataSnapshot(profile, revision.SchemaVersion), clock.GetUtcNow());
+        var job = BuildJob.Schedule(Guid.NewGuid(), revision, userId, DataSnapshot(profile, revision.SchemaVersion), clock.GetUtcNow(),
+            contentVersion: profile.ContentVersion);
         await builds.AddJobAsync(job, cancellationToken);
         return ToResponse(job);
     }

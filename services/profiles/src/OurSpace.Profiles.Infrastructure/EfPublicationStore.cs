@@ -9,10 +9,15 @@ public sealed class EfPublicationStore(ProfilesDbContext database) : IPublicatio
     public Task<ProfilePublication?> FindAsync(Guid profileId, CancellationToken cancellationToken) =>
         database.Publications.AsNoTracking().SingleOrDefaultAsync(p => p.ProfileId == profileId, cancellationToken);
 
-    public async Task SaveAsync(ProfilePublication publication, PublicationAudit audit, CancellationToken cancellationToken)
+    public async Task SaveAsync(
+        ProfilePublication publication,
+        PublicationAudit audit,
+        PublicationValidation? validation,
+        CancellationToken cancellationToken)
     {
         var entry = database.Publications.Update(publication);
         entry.Property(p => p.Version).OriginalValue = publication.Version - 1;
+        if (validation is not null) database.PublicationValidations.Add(validation);
         database.PublicationAudits.Add(audit);
         try
         {

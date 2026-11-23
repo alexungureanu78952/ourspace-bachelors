@@ -5,7 +5,7 @@ using OurSpace.Profiles.Application;
 namespace OurSpace.Profiles.Api;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record PublicationRequest(Guid? ArtifactId);
+public sealed record PublicationRequest(Guid? ArtifactId, bool AcceptWarnings, bool AcceptModeration);
 
 internal static class PublicationEndpoints
 {
@@ -26,6 +26,12 @@ internal static class PublicationEndpoints
                 ? Results.Ok(history)
                 : Results.NotFound());
 
+        api.MapGet("/profiles/{profileId:guid}/publication/validation", async (
+            Guid profileId, Guid? artifactId, PublicationOperations operations, CancellationToken cancellationToken) =>
+            await operations.ValidateAsync(profileId, artifactId, cancellationToken) is { } report
+                ? Results.Ok(report)
+                : Results.NotFound());
+
         api.MapPut("/profiles/{profileId:guid}/publication", async (
             Guid profileId, HttpContext context, PublicationOperations operations, CancellationToken cancellationToken) =>
         {
@@ -34,7 +40,9 @@ internal static class PublicationEndpoints
             var (request, error) = await BoundedJson.ReadAsync<PublicationRequest>(context, 4 * 1024);
             if (error is not null) return error;
 
-            var publication = await operations.SetAsync(profileId, request!.ArtifactId, version.Value, cancellationToken);
+            var publication = await operations.SetAsync(
+                profileId, request!.ArtifactId, version.Value, request.AcceptWarnings, request.AcceptModeration,
+                cancellationToken);
             if (publication is null) return Results.NotFound();
             context.Response.Headers.ETag = ETag(publication.Version);
             return Results.Ok(publication);

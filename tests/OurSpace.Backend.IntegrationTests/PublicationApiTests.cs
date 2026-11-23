@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OurSpace.Profiles.Application;
+using OurSpace.Profiles.Domain;
 using OurSpace.Profiles.Infrastructure;
 using Xunit;
 
@@ -51,6 +52,53 @@ public sealed class PublicationApiTests(PostgresFixture postgres)
 
         await using var database = Database(connection);
         Assert.Equal(2, await database.PublicationAudits.CountAsync(item => item.ProfileId == profileId));
+    }
+
+    [Fact]
+    public async Task ValidationRequiresConsentAndRejectsStaleContent()
+    {
+        var (factory, connection) = await FreshFactoryAsync();
+        await using var _ = factory;
+        using var owner = User(factory);
+        using var worker = Worker(factory);
+        var (profileId, artifactId) = await BuildArtifactAsync(owner, worker);
+
+        var report = await owner.GetFromJsonAsync<PublicationValidationResponse>(
+            $"/api/v1/profiles/{profileId}/publication/validation?artifactId={artifactId}");
+        Assert.NotNull(report);
+        Assert.Empty(report.Errors);
+        Assert.NotEmpty(report.Warnings);
+        Assert.Equal(report.ContentVersion, report.CurrentContentVersion);
+
+        using var noConsent = await PutAsync(owner, profileId, 1, artifactId, acceptModeration: false);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, noConsent.StatusCode);
+        var noConsentBody = await noConsent.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("PUBLICATION_MODERATION_CONSENT_REQUIRED", noConsentBody.GetProperty("code").GetString());
+
+        using var noWarnings = await PutAsync(owner, profileId, 1, artifactId, acceptWarnings: false);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, noWarnings.StatusCode);
+        var noWarningsBody = await noWarnings.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("PUBLICATION_WARNINGS_NOT_ACCEPTED", noWarningsBody.GetProperty("code").GetString());
+
+        using var contentRequest = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/profiles/{profileId}/content")
+        {
+            Content = JsonContent.Create(new ProfileContent(
+                "profile-data-v2", "Publisher", "", "", "A new bio.", [], [], [])),
+        };
+        contentRequest.Headers.TryAddWithoutValidation("If-Match", "\"1\"");
+        using var contentUpdated = await owner.SendAsync(contentRequest);
+        Assert.Equal(HttpStatusCode.OK, contentUpdated.StatusCode);
+
+        var stale = await owner.GetFromJsonAsync<PublicationValidationResponse>(
+            $"/api/v1/profiles/{profileId}/publication/validation?artifactId={artifactId}");
+        Assert.Contains(stale!.Errors, item => item.Code == "CONTENT_STALE");
+
+        using var stalePublish = await PutAsync(owner, profileId, 1, artifactId);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, stalePublish.StatusCode);
+
+        await using var database = Database(connection);
+        Assert.Empty(await database.PublicationValidations.Where(item => item.ProfileId == profileId).ToListAsync());
+        Assert.Empty(await database.PublicationAudits.Where(item => item.ProfileId == profileId).ToListAsync());
     }
 
     [Fact]
@@ -120,11 +168,13 @@ public sealed class PublicationApiTests(PostgresFixture postgres)
         return (profileId, finished!.ArtifactId!.Value);
     }
 
-    private static Task<HttpResponseMessage> PutAsync(HttpClient client, Guid profileId, int version, Guid? artifactId)
+    private static Task<HttpResponseMessage> PutAsync(
+        HttpClient client, Guid profileId, int version, Guid? artifactId,
+        bool acceptWarnings = true, bool acceptModeration = true)
     {
         var request = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/profiles/{profileId}/publication")
         {
-            Content = JsonContent.Create(new { artifactId }),
+            Content = JsonContent.Create(new { artifactId, acceptWarnings, acceptModeration }),
         };
         request.Headers.TryAddWithoutValidation("If-Match", "\"" + version + "\"");
         return client.SendAsync(request);

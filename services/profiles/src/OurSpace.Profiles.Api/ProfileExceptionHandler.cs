@@ -12,7 +12,8 @@ public sealed class ProfileExceptionHandler(IProblemDetailsService problems) : I
         if (exception is not (ProfileValidationException or UnauthorizedAccessException or ProfileAlreadyExistsException
             or RevisionRejectedException or InvalidCursorException or StaleLeaseException or InvalidWorkerResultException
             or ArtifactRejectedException or ConcurrentUpdateException or GenerationRejectedException or GenerationLimitException
-            or ContentVersionMismatchException or PublicationVersionMismatchException or PublicationRejectedException))
+            or ContentVersionMismatchException or PublicationVersionMismatchException or PublicationRejectedException
+            or PublicationValidationRejectedException))
         {
             return false;
         }
@@ -32,6 +33,7 @@ public sealed class ProfileExceptionHandler(IProblemDetailsService problems) : I
             ContentVersionMismatchException => (StatusCodes.Status412PreconditionFailed, "Content version mismatch"),
             PublicationVersionMismatchException => (StatusCodes.Status412PreconditionFailed, "Publication version mismatch"),
             PublicationRejectedException => (StatusCodes.Status422UnprocessableEntity, "Publication rejected"),
+            PublicationValidationRejectedException => (StatusCodes.Status422UnprocessableEntity, "Publication validation failed"),
             _ => (StatusCodes.Status401Unauthorized, "Authentication required"),
         };
         httpContext.Response.StatusCode = status;
@@ -44,6 +46,11 @@ public sealed class ProfileExceptionHandler(IProblemDetailsService problems) : I
         };
         if (exception is RevisionRejectedException rejected) details.Extensions["code"] = rejected.Code;
         if (exception is GenerationRejectedException generation) details.Extensions["code"] = generation.Code;
+        if (exception is PublicationValidationRejectedException publication)
+        {
+            details.Extensions["code"] = publication.Code;
+            details.Extensions["validation"] = publication.Report;
+        }
         return await problems.TryWriteAsync(new ProblemDetailsContext { HttpContext = httpContext, ProblemDetails = details });
     }
 }

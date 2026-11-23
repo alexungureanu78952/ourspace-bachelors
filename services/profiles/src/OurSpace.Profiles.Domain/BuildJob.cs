@@ -46,6 +46,9 @@ public sealed class BuildJob
     /// <summary>profile-data-v1 JSON captured when the job was scheduled; the artifact embeds exactly this data.</summary>
     public string DataSnapshot { get; private set; } = string.Empty;
 
+    /// <summary>The profile content version captured together with the snapshot; publication rejects stale artifacts.</summary>
+    public int ContentVersion { get; private set; }
+
     public int AttemptCount { get; private set; }
     public int MaxAttempts { get; private set; }
     public long FencingToken { get; private set; }
@@ -66,7 +69,8 @@ public sealed class BuildJob
 
     public bool IsTerminal => Status is not (BuildJobStatus.Queued or BuildJobStatus.Running);
 
-    public static BuildJob Schedule(Guid id, ProfileRevision revision, Guid ownerId, string dataSnapshot, DateTimeOffset now, int maxAttempts = DefaultMaxAttempts)
+    public static BuildJob Schedule(Guid id, ProfileRevision revision, Guid ownerId, string dataSnapshot, DateTimeOffset now,
+        int maxAttempts = DefaultMaxAttempts, int contentVersion = 0)
     {
         ArgumentNullException.ThrowIfNull(revision);
         ArgumentException.ThrowIfNullOrWhiteSpace(dataSnapshot);
@@ -83,6 +87,7 @@ public sealed class BuildJob
             RuntimeVersion = revision.RuntimeVersion,
             PolicyVersion = revision.PolicyVersion,
             DataSnapshot = dataSnapshot,
+            ContentVersion = contentVersion,
             MaxAttempts = maxAttempts,
             CreatedAt = Truncate(now),
         };

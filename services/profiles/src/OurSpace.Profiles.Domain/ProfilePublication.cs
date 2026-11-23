@@ -53,6 +53,9 @@ public sealed class PublicationAudit
     public DateTimeOffset CreatedAt { get; private set; }
     public string CorrelationId { get; private set; } = string.Empty;
 
+    /// <summary>The accepted validation report, or null for unpublish.</summary>
+    public Guid? ValidationId { get; private set; }
+
     public static PublicationAudit Create(
         Guid profileId,
         Guid actorId,
@@ -61,7 +64,8 @@ public sealed class PublicationAudit
         Guid? newArtifactId,
         int publicationVersion,
         DateTimeOffset now,
-        string correlationId)
+        string correlationId,
+        Guid? validationId = null)
     {
         return new PublicationAudit
         {
@@ -74,6 +78,37 @@ public sealed class PublicationAudit
             PublicationVersion = publicationVersion,
             CreatedAt = now.ToUniversalTime(),
             CorrelationId = correlationId,
+            ValidationId = validationId,
         };
     }
+}
+
+/// <summary>
+/// The accepted pre-publication report, stored immutably so the audit can prove what was reviewed before a
+/// publication version became visible.
+/// </summary>
+public sealed class PublicationValidation
+{
+    private PublicationValidation() { }
+
+    public Guid Id { get; private set; }
+    public Guid ProfileId { get; private set; }
+    public Guid ArtifactId { get; private set; }
+    public string Status { get; private set; } = string.Empty;
+    public string Report { get; private set; } = "{}";
+    public Guid CreatedBy { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    public static PublicationValidation Create(
+        Guid id, Guid profileId, Guid artifactId, string status, string report, Guid createdBy, DateTimeOffset now) =>
+        new()
+        {
+            Id = id,
+            ProfileId = profileId,
+            ArtifactId = artifactId,
+            Status = status,
+            Report = report,
+            CreatedBy = createdBy,
+            CreatedAt = now.ToUniversalTime(),
+        };
 }

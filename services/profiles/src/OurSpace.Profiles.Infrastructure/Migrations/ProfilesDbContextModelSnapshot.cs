@@ -497,6 +497,34 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                     b.ToTable("ProfileArtifacts", (string)null);
                 });
 
+            modelBuilder.Entity("OurSpace.Profiles.Domain.ProfilePublication", b =>
+                {
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ArtifactId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("ProfileId");
+
+                    b.HasIndex("ArtifactId");
+
+                    b.ToTable("ProfilePublications", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProfilePublications_Version", "\"Version\" >= 1");
+                        });
+                });
+
             modelBuilder.Entity("OurSpace.Profiles.Domain.ProfileRevision", b =>
                 {
                     b.Property<Guid>("Id")
@@ -587,6 +615,49 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_ProfileRevisions_RepairParent", "\"Origin\" <> 'repair' OR \"ParentRevisionId\" IS NOT NULL");
 
                             t.HasCheckConstraint("CK_ProfileRevisions_SourceDigest", "\"SourceDigest\" ~ '^[0-9a-f]{64}$'");
+                        });
+                });
+
+            modelBuilder.Entity("OurSpace.Profiles.Domain.PublicationAudit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("NewArtifactId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("PreviousArtifactId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("PublicationVersion")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProfileId", "CreatedAt");
+
+                    b.ToTable("PublicationAudits", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PublicationAudits_Action", "\"Action\" IN ('publish', 'unpublish', 'rollback')");
                         });
                 });
 
@@ -701,6 +772,20 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OurSpace.Profiles.Domain.ProfilePublication", b =>
+                {
+                    b.HasOne("OurSpace.Profiles.Domain.ProfileArtifact", null)
+                        .WithMany()
+                        .HasForeignKey("ArtifactId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OurSpace.Profiles.Domain.Profile", null)
+                        .WithOne()
+                        .HasForeignKey("OurSpace.Profiles.Domain.ProfilePublication", "ProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OurSpace.Profiles.Domain.ProfileRevision", b =>
                 {
                     b.HasOne("OurSpace.Profiles.Domain.ProfileRevision", null)
@@ -708,6 +793,15 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                         .HasForeignKey("ParentRevisionId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("OurSpace.Profiles.Domain.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OurSpace.Profiles.Domain.PublicationAudit", b =>
+                {
                     b.HasOne("OurSpace.Profiles.Domain.Profile", null)
                         .WithMany()
                         .HasForeignKey("ProfileId")

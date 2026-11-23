@@ -12,7 +12,7 @@ public sealed class ProfileExceptionHandler(IProblemDetailsService problems) : I
         if (exception is not (ProfileValidationException or UnauthorizedAccessException or ProfileAlreadyExistsException
             or RevisionRejectedException or InvalidCursorException or StaleLeaseException or InvalidWorkerResultException
             or ArtifactRejectedException or ConcurrentUpdateException or GenerationRejectedException or GenerationLimitException
-            or ContentVersionMismatchException))
+            or ContentVersionMismatchException or PublicationVersionMismatchException or PublicationRejectedException))
         {
             return false;
         }
@@ -30,6 +30,8 @@ public sealed class ProfileExceptionHandler(IProblemDetailsService problems) : I
             GenerationRejectedException => (StatusCodes.Status422UnprocessableEntity, "Generation rejected"),
             GenerationLimitException => (StatusCodes.Status429TooManyRequests, "Generation limit reached"),
             ContentVersionMismatchException => (StatusCodes.Status412PreconditionFailed, "Content version mismatch"),
+            PublicationVersionMismatchException => (StatusCodes.Status412PreconditionFailed, "Publication version mismatch"),
+            PublicationRejectedException => (StatusCodes.Status422UnprocessableEntity, "Publication rejected"),
             _ => (StatusCodes.Status401Unauthorized, "Authentication required"),
         };
         httpContext.Response.StatusCode = status;

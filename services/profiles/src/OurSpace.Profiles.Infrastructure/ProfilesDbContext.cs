@@ -12,6 +12,8 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
     public DbSet<ProfileArtifact> Artifacts => Set<ProfileArtifact>();
     public DbSet<PreviewSession> PreviewSessions => Set<PreviewSession>();
     public DbSet<GenerationRun> GenerationRuns => Set<GenerationRun>();
+    public DbSet<ProfilePublication> Publications => Set<ProfilePublication>();
+    public DbSet<PublicationAudit> PublicationAudits => Set<PublicationAudit>();
 
     /// <summary>
     /// A build job can become terminal through worker completion, creator cancellation or lease expiry. Whichever
@@ -178,6 +180,25 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
         step.Property(s => s.BuildOutcome).HasMaxLength(16);
         step.Property(s => s.Diagnostics).HasColumnType("jsonb");
         step.HasIndex(s => new { s.RunId, s.Number }).IsUnique();
+
+        var publication = modelBuilder.Entity<ProfilePublication>();
+        publication.ToTable("ProfilePublications", table =>
+            table.HasCheckConstraint("CK_ProfilePublications_Version", "\"Version\" >= 1"));
+        publication.HasKey(p => p.ProfileId);
+        publication.Property(p => p.Version).IsConcurrencyToken();
+        publication.HasIndex(p => p.ArtifactId);
+        publication.HasOne<Profile>().WithOne().HasForeignKey<ProfilePublication>(p => p.ProfileId).OnDelete(DeleteBehavior.Cascade);
+        publication.HasOne<ProfileArtifact>().WithMany().HasForeignKey(p => p.ArtifactId).OnDelete(DeleteBehavior.Restrict);
+
+        var audit = modelBuilder.Entity<PublicationAudit>();
+        audit.ToTable("PublicationAudits", table =>
+            table.HasCheckConstraint("CK_PublicationAudits_Action", "\"Action\" IN ('publish', 'unpublish', 'rollback')"));
+        audit.HasKey(a => a.Id);
+        audit.Property(a => a.Id).ValueGeneratedNever();
+        audit.Property(a => a.Action).HasMaxLength(16);
+        audit.Property(a => a.CorrelationId).HasMaxLength(100);
+        audit.HasIndex(a => new { a.ProfileId, a.CreatedAt });
+        audit.HasOne<Profile>().WithMany().HasForeignKey(a => a.ProfileId).OnDelete(DeleteBehavior.Restrict);
 
         var outbox = modelBuilder.Entity<OutboxMessage>();
         outbox.ToTable("OutboxMessages");

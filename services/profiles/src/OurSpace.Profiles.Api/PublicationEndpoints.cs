@@ -1,0 +1,55 @@
+using System.Globalization;
+using System.Text.Json.Serialization;
+using OurSpace.Profiles.Application;
+
+namespace OurSpace.Profiles.Api;
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PublicationRequest(Guid? ArtifactId);
+
+internal static class PublicationEndpoints
+{
+    public static void MapCreatorPublicationEndpoints(this RouteGroupBuilder api)
+    {
+        api.MapGet("/profiles/{profileId:guid}/publication", async (
+            Guid profileId, HttpContext context, PublicationOperations operations, CancellationToken cancellationToken) =>
+        {
+            var publication = await operations.GetAsync(profileId, cancellationToken);
+            if (publication is null) return Results.NotFound();
+            context.Response.Headers.ETag = ETag(publication.Version);
+            return Results.Ok(publication);
+        });
+
+        api.MapGet("/profiles/{profileId:guid}/publication/history", async (
+            Guid profileId, PublicationOperations operations, CancellationToken cancellationToken) =>
+            await operations.HistoryAsync(profileId, cancellationToken) is { } history
+                ? Results.Ok(history)
+                : Results.NotFound());
+
+        api.MapPut("/profiles/{profileId:guid}/publication", async (
+            Guid profileId, HttpContext context, PublicationOperations operations, CancellationToken cancellationToken) =>
+        {
+            var version = ParseIfMatch(context.Request.Headers.IfMatch.ToString());
+            if (version is null) return Results.StatusCode(StatusCodes.Status428PreconditionRequired);
+            var (request, error) = await BoundedJson.ReadAsync<PublicationRequest>(context, 4 * 1024);
+            if (error is not null) return error;
+
+            var publication = await operations.SetAsync(profileId, request!.ArtifactId, version.Value, cancellationToken);
+            if (publication is null) return Results.NotFound();
+            context.Response.Headers.ETag = ETag(publication.Version);
+            return Results.Ok(publication);
+        });
+    }
+
+    private static string ETag(int version) => "\"" + version.ToString(CultureInfo.InvariantCulture) + "\"";
+
+    private static int? ParseIfMatch(string value)
+    {
+        var text = value.Trim();
+        if (text.StartsWith("W/", StringComparison.Ordinal)) return null;
+        if (text.Length >= 2 && text[0] == '"' && text[^1] == '"') text = text[1..^1];
+        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var version) && version > 0
+            ? version
+            : null;
+    }
+}

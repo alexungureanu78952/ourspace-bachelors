@@ -12,6 +12,8 @@ public sealed class EfProfileStore(ProfilesDbContext database) : IProfileStore
     public async Task AddAsync(Profile profile, CancellationToken cancellationToken)
     {
         database.Profiles.Add(profile);
+        // Every profile has an explicit unpublished publication version from birth.
+        database.Publications.Add(ProfilePublication.Create(profile.Id, profile.OwnerId, profile.CreatedAt));
         database.OutboxMessages.Add(new OutboxMessage
         {
             EventId = Guid.NewGuid(),

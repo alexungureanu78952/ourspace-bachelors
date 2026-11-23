@@ -578,6 +578,18 @@ void test('avatar assets render an absolute content-origin image with the matchi
     artifact.headers['Content-Security-Policy'] ?? '',
     /img-src https:\/\/content\.example\.test/,
   );
+
+  const defaulted = assembleDocumentArtifact(
+    {
+      ...documentSource,
+      files: { 'profile.json': JSON.stringify(documentFor({ ...header, avatar: 'none' })) },
+    },
+    avatarData,
+    runtimeV2,
+    'https://app.example.test',
+    'https://content.example.test',
+  );
+  assert.match(defaulted.html, /"kind":"avatar"/);
 });
 
 void test('artifact v2 rejects a mismatched document or authoring mode', () => {

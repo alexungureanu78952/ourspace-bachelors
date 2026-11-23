@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   appealModeration,
+  assetUrl,
   cancelGeneration,
   getCurrentPage,
   getGeneration,
@@ -328,23 +329,38 @@ export default function ProfilePage() {
             flexWrap: 'wrap',
           }}
         >
-          <div>
-            <h1 style={{ fontSize: 28, fontWeight: 800 }}>{p.yourPage}</h1>
-            <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 4 }}>
-              {profile.displayName}
-              {content.tagline ? ' · ' + content.tagline : ''} · {p.created} {createdAt} ·{' '}
-              {publicPage ? (
-                <a
-                  href={`/p/${encodeURIComponent(profile.handle)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {profile.handle}
-                </a>
-              ) : (
-                <span title={p.notPublished}>{profile.handle}</span>
-              )}
-            </p>
+          <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+            {content.avatar && (
+              <img
+                src={assetUrl(content.avatar.assetId)}
+                alt={content.avatar.alt}
+                style={{
+                  width: 64,
+                  height: 64,
+                  objectFit: 'cover',
+                  borderRadius: '50%',
+                  border: '1px solid var(--border)',
+                }}
+              />
+            )}
+            <div>
+              <h1 style={{ fontSize: 28, fontWeight: 800 }}>{p.yourPage}</h1>
+              <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 4 }}>
+                {profile.displayName}
+                {content.tagline ? ' · ' + content.tagline : ''} · {p.created} {createdAt} ·{' '}
+                {publicPage ? (
+                  <a
+                    href={`/p/${encodeURIComponent(profile.handle)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {profile.handle}
+                  </a>
+                ) : (
+                  <span title={p.notPublished}>{profile.handle}</span>
+                )}
+              </p>
+            </div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button onClick={() => router.push('/edit')} style={ghostBtn}>

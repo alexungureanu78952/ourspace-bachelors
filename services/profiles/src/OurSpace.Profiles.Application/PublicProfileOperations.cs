@@ -3,7 +3,8 @@ using OurSpace.Profiles.Domain;
 
 namespace OurSpace.Profiles.Application;
 
-public sealed record PublicProfileResponse(Guid ProfileId, string Handle, string DisplayName, Guid ArtifactId);
+public sealed record PublicProfileResponse(
+    Guid ProfileId, string Handle, string DisplayName, Guid ArtifactId, string? AvatarAssetId);
 
 public sealed record PublicArtifactResponse(string Html, IReadOnlyDictionary<string, string> Headers);
 
@@ -25,7 +26,8 @@ public sealed class PublicProfileOperations(
         var review = await moderation.FindByArtifactAsync(profile.Id, artifactId, cancellationToken);
         if (review?.IsApproved != true) return null;
         if (await revocations.FindAsync(artifactId, cancellationToken) is not null) return null;
-        return new PublicProfileResponse(profile.Id, profile.Handle, profile.DisplayName, artifactId);
+        return new PublicProfileResponse(
+            profile.Id, profile.Handle, profile.DisplayName, artifactId, profile.GetContent().Avatar?.AssetId);
     }
 
     public async Task<PublicArtifactResponse?> OpenArtifactAsync(Guid profileId, CancellationToken cancellationToken)

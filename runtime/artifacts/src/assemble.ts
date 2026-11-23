@@ -137,6 +137,28 @@ function validateSourceV2(value: unknown): SourceBundleV2 {
   return bundle;
 }
 
+/**
+ * Uploading a profile picture is an explicit action, so an existing document that still says avatar "none"
+ * defaults to a circle. The visual editor can still choose rounded/square; removing the picture hides it.
+ */
+function withDefaultAvatarShape(document: unknown, content: ProfileDataV2): unknown {
+  if (!content.avatar || document === null || typeof document !== 'object') return document;
+  const copy = JSON.parse(JSON.stringify(document)) as {
+    layout?: { regions?: { main?: unknown[]; aside?: unknown[] } };
+  };
+  for (const component of [
+    ...(copy.layout?.regions?.main ?? []),
+    ...(copy.layout?.regions?.aside ?? []),
+  ]) {
+    if (component && typeof component === 'object') {
+      const item = component as { type?: unknown; avatar?: unknown };
+      if (item.type === 'header' && (item.avatar === undefined || item.avatar === 'none'))
+        item.avatar = 'circle';
+    }
+  }
+  return copy;
+}
+
 function assembleV2(
   bundle: SourceBundleV2,
   content: ProfileDataV2,
@@ -219,7 +241,7 @@ export function assembleDocumentArtifact(
   } catch {
     fail('DOCUMENT_SYNTAX', 'profile.json is not valid JSON', 'source.files.profile.json');
   }
-  const validated = validateDocument(document, content);
+  const validated = validateDocument(withDefaultAvatarShape(document, content), content);
   if (!validated.ok) {
     const first = validated.diagnostics.find((item) => item.severity === 'error');
     fail(first?.code ?? 'DOCUMENT_INVALID', first?.message ?? 'Document rejected', first?.path);

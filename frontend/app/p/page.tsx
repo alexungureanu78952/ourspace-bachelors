@@ -67,7 +67,22 @@ export default function PublicProfilePage() {
           ✦ OurSpace
         </Link>
         {profile && (
-          <span style={{ color: 'var(--text-muted)', fontSize: 13 }}>{profile.displayName}</span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {profile.avatarAssetId && (
+              <img
+                src={`/bff/assets/${profile.avatarAssetId}`}
+                alt={profile.displayName}
+                style={{
+                  width: 32,
+                  height: 32,
+                  objectFit: 'cover',
+                  borderRadius: '50%',
+                  border: '1px solid var(--border)',
+                }}
+              />
+            )}
+            <span style={{ color: 'var(--text-muted)', fontSize: 13 }}>{profile.displayName}</span>
+          </span>
         )}
         <Link href="/" style={{ fontSize: 13 }}>
           Create your own page

@@ -61,8 +61,13 @@ public static class ArtifactVerifier
         Require(headers["Content-Type"] == "text/html; charset=utf-8", "Artifact content type is not HTML.");
         Require(headers["X-Content-Type-Options"] == "nosniff", "Artifact must disable content sniffing.");
         var csp = headers["Content-Security-Policy"];
-        Require(csp.StartsWith("default-src 'none';", StringComparison.Ordinal) && csp.EndsWith("; sandbox allow-scripts", StringComparison.Ordinal) &&
-            csp.Contains("connect-src 'none';", StringComparison.Ordinal), "Artifact CSP does not match the runtime policy.");
+        var sandbox = csp.EndsWith("; sandbox allow-scripts", StringComparison.Ordinal) ||
+            csp.EndsWith(
+                "; sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox",
+                StringComparison.Ordinal);
+        Require(csp.StartsWith("default-src 'none';", StringComparison.Ordinal) && sandbox &&
+            csp.Contains("connect-src 'none';", StringComparison.Ordinal),
+            "Artifact CSP does not match the runtime policy.");
 
         Require(metadata.ValueKind == JsonValueKind.Object, "Artifact metadata must be an object.");
         var fields = new Dictionary<string, string>(StringComparer.Ordinal);

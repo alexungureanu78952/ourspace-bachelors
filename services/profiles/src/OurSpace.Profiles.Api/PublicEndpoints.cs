@@ -15,6 +15,7 @@ internal static class PublicEndpoints
                     profile.ProfileId,
                     profile.Handle,
                     profile.DisplayName,
+                    profile.AvatarAssetId,
                     pageUrl = settings.Value.ContentOrigin + "/public/profiles/" + profile.ProfileId,
                 })
                 : Results.NotFound()).AllowAnonymous();

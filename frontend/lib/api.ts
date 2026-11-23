@@ -172,6 +172,7 @@ export type PublicProfile = {
   profileId: string;
   handle: string;
   displayName: string;
+  avatarAssetId: string | null;
   pageUrl: string;
 };
 

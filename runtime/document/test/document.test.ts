@@ -126,7 +126,7 @@ void test('the document compiler is deterministic and produces a validated tree 
   assert.match(first.css, /linear-gradient\(135deg/);
   assert.match(first.css, /\.os-profile/);
   // The whole document paints the theme background, so the iframe has no white gutter.
-  assert.match(first.css, /html, body \{ margin: 0; min-height: 100%; background: /);
+  assert.match(first.css, /html, body \{ margin: 0; min-height: 100vh; background: /);
   const validation = validateDocument(document, data);
   assert.equal(validation.ok, true);
   if (!validation.ok) return;

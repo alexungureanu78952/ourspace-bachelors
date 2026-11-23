@@ -166,7 +166,7 @@ function themeCss(theme: Theme): string {
           palette.accent +
           '; }';
   return [
-    'html, body { margin: 0; min-height: 100%; background: ' +
+    'html, body { margin: 0; min-height: 100vh; background: ' +
       gradient(theme.background, palette.background) +
       '; }',
     '.os-profile { margin: 0 auto; max-width: 56rem; padding: ' +

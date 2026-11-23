@@ -177,7 +177,7 @@ Status: implemented 2026-11-22. Publication is still out of scope.
 
 ## ADR-018: Publication, validation and public profiles
 
-Status: publication pointer, eligibility and audit implemented 2026-11-23. Validation report, moderation and public delivery are next.
+Status: publication pointer, eligibility, audit and deterministic pre-publication validation implemented 2026-11-23. AI/human moderation records and public delivery are next.
 
 - Publication is a pointer: `ProfilePublication` stores the current artifact, a monotonically increasing version and the last actor/time. Publishing, unpublishing and rollback only select an existing artifact; they never rebuild or mutate one. Every change writes an append-only `PublicationAudit` row in the same transaction.
 - Concurrency: publication changes require `If-Match` with the version. A stale version is 412; a lost database race is also 412. New profiles start with an explicit unpublished version. Existing profiles are backfilled by migration.

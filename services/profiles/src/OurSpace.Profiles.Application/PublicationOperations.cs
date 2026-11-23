@@ -6,7 +6,7 @@ namespace OurSpace.Profiles.Application;
 
 public sealed record PublicationResponse(
     Guid ProfileId, Guid? ArtifactId, int Version, DateTimeOffset? UpdatedAt, Guid? UpdatedBy,
-    string? ModerationStatus, string? ModerationReason);
+    string? ModerationStatus, string? ModerationReason, Guid? ModerationReviewId);
 
 public sealed record PublicationAuditResponse(
     Guid Id, Guid ProfileId, Guid ActorId, string Action, Guid? PreviousArtifactId, Guid? NewArtifactId,
@@ -175,5 +175,5 @@ public sealed class PublicationOperations(
                 ModerationStatus.Rejected => "rejected",
                 _ => null,
             },
-        review?.AiReason);
+        review?.AiReason, review?.Id);
 }

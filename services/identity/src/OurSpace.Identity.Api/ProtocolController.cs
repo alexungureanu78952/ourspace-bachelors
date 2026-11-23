@@ -41,11 +41,18 @@ public sealed class ProtocolController(
         principal.SetClaim(Claims.Subject, account.Id.ToString());
         principal.SetClaim(Claims.Name, account.UserName);
         principal.SetClaim(Stamp, await users.GetSecurityStampAsync(account));
+        foreach (var role in await users.GetRolesAsync(account))
+        {
+            principal.Identities.Single().AddClaim(new Claim(Claims.Role, role));
+        }
+
         principal.SetScopes(request.GetScopes());
         principal.SetResources(IdentityProtocolSettings.ProfilesScope);
         foreach (var claim in principal.Claims)
         {
-            claim.SetDestinations(claim.Type is Claims.Subject or Claims.Name ? [Destinations.AccessToken, Destinations.IdentityToken] : []);
+            claim.SetDestinations(claim.Type is Claims.Subject or Claims.Name or Claims.Role
+                ? [Destinations.AccessToken, Destinations.IdentityToken]
+                : []);
         }
 
         var client = await applications.FindByClientIdAsync(request.ClientId!) ?? throw new InvalidOperationException("Unknown validated client.");

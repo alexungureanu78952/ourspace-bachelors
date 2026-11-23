@@ -32,7 +32,10 @@ internal sealed class TestAuthenticationHandler(
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        var identity = new ClaimsIdentity([new Claim("sub", subject), new Claim("scope", "ourspace.profiles")], SchemeName);
+        var claims = new List<Claim> { new("sub", subject), new("scope", "ourspace.profiles") };
+        var role = Request.Headers["X-Test-Role"].ToString();
+        if (!string.IsNullOrEmpty(role)) claims.Add(new Claim("role", role));
+        var identity = new ClaimsIdentity(claims, SchemeName);
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
     }
 }

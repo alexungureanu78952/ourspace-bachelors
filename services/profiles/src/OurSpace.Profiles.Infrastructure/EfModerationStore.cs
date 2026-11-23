@@ -17,6 +17,16 @@ public sealed class EfModerationStore(ProfilesDbContext database) : IModerationS
     public async Task<ModerationReview?> ClaimNextAsync(
         DateTimeOffset now, TimeSpan lease, CancellationToken cancellationToken)
     {
+        // A worker that never completed (for example because its request was malformed) must not leave a review
+        // claimable-but-unclaimable forever. Once its lease expires and attempts are exhausted, hand it to a human.
+        await database.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE "ModerationReviews"
+            SET "Status" = 'pending_human', "UpdatedAt" = {now}
+            WHERE "Status" = 'pending_ai'
+              AND "AiAttemptCount" >= {ModerationReview.MaxAiAttempts}
+              AND ("LeaseExpiresAt" IS NULL OR "LeaseExpiresAt" <= {now})
+            """, cancellationToken);
+
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         var id = await database.Database.SqlQuery<Guid>($"""
             SELECT "Id" AS "Value" FROM "ModerationReviews"

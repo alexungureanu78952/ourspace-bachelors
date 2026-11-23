@@ -8,7 +8,10 @@ public sealed record ModerationDecisionRequest(bool? Approve, string? Notes);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ModerationCompletionRequest(
-    long? FencingToken, bool? Approved, string? Provider, string? Model, string? Categories, string? Reason);
+    long? FencingToken, bool? Approved, string? Provider, string? Model, List<string>? Categories, string? Reason);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ModerationAppealRequest(string? Notes);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ModerationHeartbeatRequest(long? FencingToken);
@@ -30,6 +33,16 @@ internal static class ModerationEndpoints
             await operations.GetDetailAsync(reviewId, cancellationToken) is { } detail
                 ? Results.Ok(detail)
                 : Results.NotFound());
+
+        api.MapPost("/moderation/reviews/{reviewId:guid}/appeal", async (
+            Guid reviewId, ModerationAppealRequest request, ModerationOperations operations,
+            CancellationToken cancellationToken) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.Notes))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["notes"] = ["Required."] });
+            var review = await operations.AppealAsync(reviewId, request.Notes, cancellationToken);
+            return review is null ? Results.NotFound() : Results.Ok(review);
+        });
 
         api.MapPost("/moderation/reviews/{reviewId:guid}/decision", async (
             Guid reviewId, ModerationDecisionRequest request, ModerationOperations operations,
@@ -71,8 +84,8 @@ internal static class ModerationEndpoints
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["fencingToken"] = ["Required."] });
             await operations.CompleteAiAsync(
                 reviewId, fencing, request.Approved, request.Provider ?? string.Empty,
-                request.Model ?? string.Empty, request.Categories ?? string.Empty, request.Reason ?? string.Empty,
-                cancellationToken);
+                request.Model ?? string.Empty, string.Join(", ", request.Categories ?? []),
+                request.Reason ?? string.Empty, cancellationToken);
             return Results.Ok();
         });
     }

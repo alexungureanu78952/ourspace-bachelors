@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  appealModeration,
   cancelGeneration,
   getCurrentPage,
   getGeneration,
@@ -54,6 +55,8 @@ export default function ProfilePage() {
   const [publishing, setPublishing] = useState(false);
   const [handleDraft, setHandleDraft] = useState('');
   const [handleSaving, setHandleSaving] = useState(false);
+  const [appealNotes, setAppealNotes] = useState('');
+  const [appealing, setAppealing] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [description, setDescription] = useState('');
@@ -110,6 +113,22 @@ export default function ProfilePage() {
       document.removeEventListener('visibilitychange', refresh);
     };
   }, [profile, loadPage]);
+
+  useEffect(() => {
+    if (!profile) return;
+    if (
+      publication?.moderationStatus !== 'pending_ai' &&
+      publication?.moderationStatus !== 'pending_human'
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadPage(profile.id).catch(() => undefined);
+      }
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [profile, publication?.moderationStatus, loadPage]);
 
   useEffect(() => {
     if (profile) setHandleDraft(profile.handle);
@@ -219,6 +238,23 @@ export default function ProfilePage() {
       setError(caught instanceof Error ? caught.message : t.create.fallbackError);
     } finally {
       setHandleSaving(false);
+    }
+  }
+
+  async function submitAppeal(): Promise<void> {
+    if (!publication?.moderationReviewId || appealNotes.trim().length === 0) return;
+    setAppealing(true);
+    setError('');
+    setNotice('');
+    try {
+      await appealModeration(publication.moderationReviewId, appealNotes.trim());
+      setAppealNotes('');
+      setNotice(p.appealSent);
+      await loadPage(profile!.id);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t.design.fallbackError);
+    } finally {
+      setAppealing(false);
     }
   }
 
@@ -439,6 +475,29 @@ export default function ProfilePage() {
                 <p style={{ color: 'var(--text-muted)', fontSize: 12, marginBottom: 10 }}>
                   {p.moderationReason}: {publication.moderationReason}
                 </p>
+              )}
+              {publication?.moderationStatus === 'rejected' && publication.moderationReviewId && (
+                <div style={{ display: 'grid', gap: 8, marginBottom: 12 }}>
+                  <p style={{ color: 'var(--text-muted)', fontSize: 12, lineHeight: 1.5 }}>
+                    {p.appealHint}
+                  </p>
+                  <textarea
+                    aria-label={p.appeal}
+                    value={appealNotes}
+                    onChange={(event) => setAppealNotes(event.target.value)}
+                    rows={3}
+                    maxLength={2000}
+                    placeholder={p.appealPlaceholder}
+                    style={{ ...input, resize: 'vertical' }}
+                  />
+                  <button
+                    onClick={() => void submitAppeal()}
+                    disabled={appealing || appealNotes.trim().length === 0}
+                    style={ghostBtn}
+                  >
+                    {appealing ? p.appealing : p.appeal}
+                  </button>
+                </div>
               )}
               <p
                 style={{

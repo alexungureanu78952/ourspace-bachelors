@@ -129,7 +129,7 @@ export async function updateHandle(handle: string): Promise<Profile> {
   });
   if (!res.ok) {
     const err = (await res.json().catch(() => ({}))) as { title?: string };
-    throw new Error(err?.title ?? 'Failed to update the public handle.');
+    throw new Error(err?.title ?? 'Failed to update the username.');
   }
   return res.json() as Promise<Profile>;
 }
@@ -306,6 +306,7 @@ export type Publication = {
   updatedBy: string | null;
   moderationStatus: 'pending_ai' | 'pending_human' | 'approved' | 'rejected' | null;
   moderationReason: string | null;
+  moderationReviewId: string | null;
 };
 
 export type ModerationReview = {
@@ -315,7 +316,10 @@ export type ModerationReview = {
   status: string;
   reason: string | null;
   categories: string | null;
+  appealNotes: string | null;
   humanNotes: string | null;
+  displayName: string | null;
+  handle: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -361,6 +365,21 @@ export async function decideModeration(
   if (!res.ok) {
     const error = (await res.json().catch(() => ({}))) as { title?: string };
     throw new Error(error.title ?? `Moderation decision failed: ${res.status}`);
+  }
+  return res.json() as Promise<ModerationReview>;
+}
+
+export async function appealModeration(reviewId: string, notes: string): Promise<ModerationReview> {
+  const csrf = await getCsrf();
+  const res = await fetch(`/bff/moderation/reviews/${reviewId}/appeal`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
+    body: JSON.stringify({ notes }),
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    const error = (await res.json().catch(() => ({}))) as { title?: string; detail?: string };
+    throw new Error(error.detail ?? error.title ?? `Moderation appeal failed: ${res.status}`);
   }
   return res.json() as Promise<ModerationReview>;
 }

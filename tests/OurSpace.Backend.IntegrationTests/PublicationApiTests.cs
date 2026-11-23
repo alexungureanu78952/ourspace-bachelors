@@ -126,8 +126,7 @@ public sealed class PublicationApiTests(PostgresFixture postgres)
         using var stillHidden = await anonymous.GetAsync($"/api/v1/public/profiles/{profile.Handle}");
         Assert.Equal(HttpStatusCode.NotFound, stillHidden.StatusCode);
 
-        using var moderator = Moderator(factory);
-        await ApproveAsync(worker, moderator);
+        await ApproveWithAiAsync(worker);
 
         using var metadata = await anonymous.GetAsync($"/api/v1/public/profiles/{profile.Handle}");
         Assert.Equal(HttpStatusCode.OK, metadata.StatusCode);
@@ -158,6 +157,114 @@ public sealed class PublicationApiTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NotFound, after.StatusCode);
         using var afterArtifact = await anonymous.GetAsync($"/public/profiles/{profileId}");
         Assert.Equal(HttpStatusCode.NotFound, afterArtifact.StatusCode);
+    }
+
+    [Fact]
+    public async Task AiRejectionStaysHiddenUntilTheOwnerAppealsAndAnAdminApproves()
+    {
+        var (factory, _) = await FreshFactoryAsync();
+        await using var _factory = factory;
+        using var owner = User(factory);
+        using var worker = Worker(factory);
+        var (profileId, artifactId) = await BuildArtifactAsync(owner, worker);
+        var profile = await owner.GetFromJsonAsync<ProfileResponse>($"/api/v1/profiles/{profileId}");
+        Assert.NotNull(profile);
+
+        using var published = await PutAsync(owner, profileId, 1, artifactId);
+        Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+        var reviewId = await ClaimAndReportAsync(
+            worker, false, "The page advertises a scam.", ["spam"]);
+        using var anonymous = factory.CreateClient();
+        using var hidden = await anonymous.GetAsync($"/api/v1/public/profiles/{profile.Handle}");
+        Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+
+        var rejected = await owner.GetFromJsonAsync<PublicationResponse>(
+            $"/api/v1/profiles/{profileId}/publication");
+        Assert.Equal("rejected", rejected!.ModerationStatus);
+        Assert.Equal(reviewId, rejected.ModerationReviewId);
+        Assert.Contains("scam", rejected.ModerationReason);
+
+        using var ordinary = Moderator(factory, administrator: false);
+        var ordinaryAccess = await ordinary.GetFromJsonAsync<JsonElement>("/api/v1/moderation/access");
+        Assert.False(ordinaryAccess.GetProperty("moderator").GetBoolean());
+        using var ordinaryQueue = await ordinary.GetAsync("/api/v1/moderation/reviews");
+        Assert.Equal(HttpStatusCode.Forbidden, ordinaryQueue.StatusCode);
+
+        using var appeal = await owner.PostAsJsonAsync(
+            $"/api/v1/moderation/reviews/{reviewId}/appeal",
+            new { notes = "This is my own project; the link is not a scam." });
+        Assert.Equal(HttpStatusCode.OK, appeal.StatusCode);
+        var pending = await appeal.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("pending_human", pending.GetProperty("status").GetString());
+
+        using var moderator = Moderator(factory);
+        var access = await moderator.GetFromJsonAsync<JsonElement>("/api/v1/moderation/access");
+        Assert.True(access.GetProperty("moderator").GetBoolean());
+        var queue = await moderator.GetFromJsonAsync<List<JsonElement>>("/api/v1/moderation/reviews");
+        Assert.Contains(queue!, item => item.GetProperty("id").GetGuid() == reviewId);
+        using var stillHidden = await anonymous.GetAsync($"/api/v1/public/profiles/{profile.Handle}");
+        Assert.Equal(HttpStatusCode.NotFound, stillHidden.StatusCode);
+
+        using var decision = await moderator.PostAsJsonAsync(
+            $"/api/v1/moderation/reviews/{reviewId}/decision",
+            new { approve = true, notes = "The appeal is valid." });
+        Assert.Equal(HttpStatusCode.OK, decision.StatusCode);
+        using var visible = await anonymous.GetAsync($"/api/v1/public/profiles/{profile.Handle}");
+        Assert.Equal(HttpStatusCode.OK, visible.StatusCode);
+    }
+
+    [Fact]
+    public async Task AiFailuresAfterRetriesGoToTheHumanQueue()
+    {
+        var (factory, _) = await FreshFactoryAsync();
+        await using var _factory = factory;
+        using var owner = User(factory);
+        using var worker = Worker(factory);
+        var (profileId, artifactId) = await BuildArtifactAsync(owner, worker);
+        using var published = await PutAsync(owner, profileId, 1, artifactId);
+        Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            await ClaimAndReportAsync(worker, null, "The provider failed.");
+        }
+
+        var publication = await owner.GetFromJsonAsync<PublicationResponse>(
+            $"/api/v1/profiles/{profileId}/publication");
+        Assert.Equal("pending_human", publication!.ModerationStatus);
+        using var moderator = Moderator(factory);
+        var queue = await moderator.GetFromJsonAsync<List<JsonElement>>("/api/v1/moderation/reviews");
+        Assert.Contains(queue!, item => item.GetProperty("id").GetGuid() == publication.ModerationReviewId);
+    }
+
+    [Fact]
+    public async Task ExhaustedAiAttemptsAreHandedToAHumanInsteadOfStayingStuck()
+    {
+        var (factory, connection) = await FreshFactoryAsync();
+        await using var _ = factory;
+        using var owner = User(factory);
+        using var worker = Worker(factory);
+        var (profileId, artifactId) = await BuildArtifactAsync(owner, worker);
+        using var published = await PutAsync(owner, profileId, 1, artifactId);
+        Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+
+        await using (var database = Database(connection))
+        {
+            await database.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE "ModerationReviews"
+                SET "AiAttemptCount" = 3, "LeaseExpiresAt" = NULL
+                WHERE "ArtifactId" = {artifactId}
+                """);
+        }
+
+        using var claim = await worker.PostAsJsonAsync("/internal/v1/moderation-reviews/claim", new { });
+        Assert.Equal(HttpStatusCode.NoContent, claim.StatusCode);
+        var publication = await owner.GetFromJsonAsync<PublicationResponse>(
+            $"/api/v1/profiles/{profileId}/publication");
+        Assert.Equal("pending_human", publication!.ModerationStatus);
+        using var moderator = Moderator(factory);
+        var queue = await moderator.GetFromJsonAsync<List<JsonElement>>("/api/v1/moderation/reviews");
+        Assert.Contains(queue!, item => item.GetProperty("id").GetGuid() == publication.ModerationReviewId);
     }
 
     [Fact]
@@ -257,14 +364,22 @@ public sealed class PublicationApiTests(PostgresFixture postgres)
         return client;
     }
 
-    private static HttpClient Moderator(ProfileApiFactory factory)
+    private static HttpClient Moderator(ProfileApiFactory factory, bool administrator = true)
     {
         var client = factory.CreateClient();
-        client.DefaultRequestHeaders.Add("X-Test-User", "11111111-1111-1111-1111-111111111111");
+        client.DefaultRequestHeaders.Add("X-Test-User", Guid.NewGuid().ToString());
+        if (administrator) client.DefaultRequestHeaders.Add("X-Test-Role", "admin");
         return client;
     }
 
-    private static async Task ApproveAsync(HttpClient worker, HttpClient moderator)
+    private static async Task ApproveWithAiAsync(HttpClient worker)
+    {
+        var reviewId = await ClaimAndReportAsync(worker, true, "Looks fine.");
+        Assert.NotEqual(Guid.Empty, reviewId);
+    }
+
+    private static async Task<Guid> ClaimAndReportAsync(
+        HttpClient worker, bool? approved, string reason, string[]? categories = null)
     {
         using var claimResponse = await worker.PostAsJsonAsync("/internal/v1/moderation-reviews/claim", new { });
         Assert.Equal(HttpStatusCode.OK, claimResponse.StatusCode);
@@ -275,20 +390,14 @@ public sealed class PublicationApiTests(PostgresFixture postgres)
             new
             {
                 fencingToken = claim.GetProperty("fencingToken").GetInt64(),
-                approved = true,
+                approved,
                 provider = "scripted",
                 model = "test",
-                categories = string.Empty,
-                reason = "Looks fine.",
+                categories = categories ?? [],
+                reason,
             });
         Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
-        using var access = await moderator.GetAsync("/api/v1/moderation/access");
-        var accessBody = await access.Content.ReadAsStringAsync();
-        Assert.True(accessBody.Contains("\"moderator\":true", StringComparison.Ordinal), accessBody);
-        using var decision = await moderator.PostAsJsonAsync(
-            $"/api/v1/moderation/reviews/{reviewId}/decision",
-            new { approve = true, notes = "Approved in test." });
-        Assert.Equal(HttpStatusCode.OK, decision.StatusCode);
+        return reviewId;
     }
 
     private static HttpClient Worker(ProfileApiFactory factory)

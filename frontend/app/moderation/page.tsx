@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   decideModeration,
   getModerationAccess,
@@ -26,24 +26,38 @@ export default function ModerationPage() {
   const [detail, setDetail] = useState<ModerationReviewDetail | null>(null);
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const loadQueue = useCallback(async (): Promise<void> => {
+    setReviews(await getModerationReviews());
+  }, []);
 
   useEffect(() => {
     getModerationAccess()
       .then(async (value) => {
         setAllowed(value);
-        if (value) setReviews(await getModerationReviews());
+        if (value) await loadQueue();
       })
       .catch((caught) =>
         setError(caught instanceof Error ? caught.message : 'Could not load moderation.'),
       );
-  }, []);
+  }, [loadQueue]);
+
+  useEffect(() => {
+    if (!allowed) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void loadQueue().catch(() => undefined);
+    }, 6000);
+    return () => window.clearInterval(timer);
+  }, [allowed, loadQueue]);
 
   if (auth.kind !== 'ready' || allowed === undefined) return <Spinner />;
 
   async function open(review: ModerationReview): Promise<void> {
     setBusy(true);
     setError('');
+    setNotice('');
     try {
       setDetail(await getModerationReview(review.id));
       setNotes('');
@@ -58,10 +72,13 @@ export default function ModerationPage() {
     if (!detail) return;
     setBusy(true);
     setError('');
+    setNotice('');
     try {
       await decideModeration(detail.review.id, approve, notes);
-      setReviews(await getModerationReviews());
+      await loadQueue();
       setDetail(null);
+      setNotes('');
+      setNotice(approve ? 'Page approved and published.' : 'Appeal rejected.');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not save the decision.');
     } finally {
@@ -74,7 +91,7 @@ export default function ModerationPage() {
       <Shell user={auth.user}>
         <h1 style={{ fontSize: 24, fontWeight: 800 }}>Moderation</h1>
         <p style={{ color: 'var(--text-muted)', marginTop: 8 }}>
-          Your account is not in the moderator allow-list.
+          Administrator access is required. Ask an operator to grant your account the admin role.
         </p>
       </Shell>
     );
@@ -82,14 +99,20 @@ export default function ModerationPage() {
 
   return (
     <Shell user={auth.user} wide>
-      <h1 style={{ fontSize: 26, fontWeight: 800 }}>Moderation queue</h1>
+      <h1 style={{ fontSize: 26, fontWeight: 800 }}>Appeal queue</h1>
       <p style={{ color: 'var(--text-muted)', fontSize: 13, margin: '4px 0 20px' }}>
-        AI-approved pages waiting for a human decision. Approving makes the published page public.
+        Profiles the AI rejected or could not review. AI decisions are final unless the owner
+        appeals; approving here makes the published page public.
       </p>
       {error && <ErrorBanner message={error} />}
+      {notice && (
+        <p role="status" style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 12 }}>
+          {notice}
+        </p>
+      )}
       <div className="os-dashboard-grid">
         <section style={panel}>
-          <h2 style={heading}>Pending human review</h2>
+          <h2 style={heading}>Waiting for a human decision</h2>
           {reviews.length === 0 && <p style={{ color: 'var(--text-muted)' }}>Nothing waiting.</p>}
           <div style={{ display: 'grid', gap: 8 }}>
             {reviews.map((review) => (
@@ -106,10 +129,16 @@ export default function ModerationPage() {
                   cursor: 'pointer',
                 }}
               >
-                <strong style={{ fontSize: 13 }}>{review.profileId}</strong>
+                <strong style={{ fontSize: 13 }}>{review.displayName ?? review.profileId}</strong>
                 <span style={{ display: 'block', color: 'var(--text-muted)', fontSize: 12 }}>
-                  artifact {review.artifactId}
+                  {review.handle ? `@${review.handle} · ` : ''}
+                  {review.reason ?? 'No AI reason'}
                 </span>
+                {review.appealNotes && (
+                  <span style={{ display: 'block', color: 'var(--text-muted)', fontSize: 12 }}>
+                    Appeal: {review.appealNotes}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -120,6 +149,21 @@ export default function ModerationPage() {
             <>
               <h2 style={heading}>{detail.displayName}</h2>
               <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>@{detail.handle}</p>
+              {detail.review.reason && (
+                <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 10 }}>
+                  AI reason: {detail.review.reason}
+                </p>
+              )}
+              {detail.review.categories && (
+                <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+                  Categories: {detail.review.categories}
+                </p>
+              )}
+              {detail.review.appealNotes && (
+                <p style={{ fontSize: 13, marginTop: 10 }}>
+                  <strong>Owner appeal:</strong> {detail.review.appealNotes}
+                </p>
+              )}
               <div style={{ display: 'grid', gap: 10, marginTop: 12, fontSize: 14 }}>
                 {detail.content.tagline && <p>{detail.content.tagline}</p>}
                 {detail.content.bio && <p style={{ lineHeight: 1.55 }}>{detail.content.bio}</p>}
@@ -145,11 +189,6 @@ export default function ModerationPage() {
                   </div>
                 ))}
               </div>
-              {detail.review.reason && (
-                <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 12 }}>
-                  AI: {detail.review.reason}
-                </p>
-              )}
               <div style={{ marginTop: 14 }}>
                 <label htmlFor="moderation-notes" style={label}>
                   Notes
@@ -175,7 +214,7 @@ export default function ModerationPage() {
                   Approve and publish
                 </button>
                 <button onClick={() => void decide(false)} disabled={busy} style={ghostBtn}>
-                  Reject
+                  Keep rejected
                 </button>
               </div>
             </>

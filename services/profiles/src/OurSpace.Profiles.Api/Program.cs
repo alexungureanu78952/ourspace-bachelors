@@ -30,9 +30,6 @@ builder.Services.AddScoped<IModerationStore, EfModerationStore>();
 builder.Services.AddScoped<PublicationOperations>();
 builder.Services.AddScoped<PublicProfileOperations>();
 builder.Services.AddScoped<ModerationOperations>();
-builder.Services.AddOptions<ModerationSettings>().BindConfiguration("Moderation");
-builder.Services.AddSingleton(services =>
-    services.GetRequiredService<IOptions<ModerationSettings>>().Value);
 builder.Services.AddScoped<GenerationOperations>();
 builder.Services.AddScoped<GenerationWorkerOperations>();
 var generationSettings = builder.Configuration.GetSection("Generation").Get<GenerationSettings>() ?? new GenerationSettings();
@@ -142,7 +139,7 @@ profiles.MapPut("/me/handle", async (UpdateHandleRequest request, ProfileOperati
 {
     if (string.IsNullOrWhiteSpace(request.Handle))
     {
-        return Results.ValidationProblem(new Dictionary<string, string[]> { ["handle"] = ["Handle is required."] });
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["handle"] = ["Username is required."] });
     }
 
     var profile = await operations.UpdateHandleAsync(request.Handle, cancellationToken);

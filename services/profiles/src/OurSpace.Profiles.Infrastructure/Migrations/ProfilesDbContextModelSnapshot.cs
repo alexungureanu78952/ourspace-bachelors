@@ -356,6 +356,10 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<string>("AppealNotes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
                     b.Property<Guid>("ArtifactId")
                         .HasColumnType("uuid");
 

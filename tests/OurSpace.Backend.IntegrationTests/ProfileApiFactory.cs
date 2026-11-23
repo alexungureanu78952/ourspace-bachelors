@@ -18,7 +18,6 @@ internal sealed class ProfileApiFactory(string connection, bool fakeAuthenticati
             ["Authentication:Authority"] = "https://identity.example.test",
             ["Authentication:Audience"] = "ourspace.profiles",
             ["Preview:ContentOrigin"] = "https://content.example.test",
-            ["Moderation:ModeratorUserIds:0"] = "11111111-1111-1111-1111-111111111111",
         }));
         if (fakeAuthentication)
         {

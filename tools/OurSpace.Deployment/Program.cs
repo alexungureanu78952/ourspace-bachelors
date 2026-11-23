@@ -183,6 +183,12 @@ static void Upgrade(string directory)
     var identityPath = Path.Combine(directory, "identity.json");
     var identity = JsonNode.Parse(File.ReadAllText(identityPath))!.AsObject();
     identity["Identity"]!["WorkerClientSecret"] = workerSecret;
+    if (identity["Admin"] is null)
+    {
+        // Accounts that may decide appealed moderation reviews. Empty by default.
+        identity["Admin"] = new JsonObject { ["UserIds"] = new JsonArray() };
+    }
+
     WriteNode(identityPath, identity);
 
     var profilesPath = Path.Combine(directory, "profiles.json");
@@ -191,12 +197,6 @@ static void Upgrade(string directory)
     profiles["Proxy"]!["AllowedHosts"] = new JsonArray("profiles.localhost", "content.localhost");
     profiles["Authentication"]!["WorkerClientId"] = "ourspace-worker";
     profiles["Preview"] = new JsonObject { ["ContentOrigin"] = contentOrigin };
-    if (profiles["Moderation"] is null)
-    {
-        // Human moderators are an explicit allow-list of account IDs; empty by default.
-        profiles["Moderation"] = new JsonObject { ["ModeratorUserIds"] = new JsonArray() };
-    }
-
     WriteNode(profilesPath, profiles);
 
     var bffPath = Path.Combine(directory, "bff.json");

@@ -2,15 +2,10 @@ using OurSpace.Profiles.Domain;
 
 namespace OurSpace.Profiles.Application;
 
-public sealed class ModerationSettings
-{
-    /// <summary>Local/operator allow-list of human moderators. Empty means no human moderator access.</summary>
-    public List<Guid> ModeratorUserIds { get; set; } = [];
-}
-
 public sealed record ModerationReviewSummary(
     Guid Id, Guid ProfileId, Guid ArtifactId, string Status, string? Reason, string? Categories,
-    string? HumanNotes, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+    string? AppealNotes, string? HumanNotes, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
+    string? DisplayName = null, string? Handle = null);
 
 public sealed record ModerationReviewDetail(
     ModerationReviewSummary Review, ProfileContent Content, string Handle, string DisplayName);
@@ -22,27 +17,34 @@ public sealed record ModerationClaim(
     IReadOnlyList<ProfileContentList> Lists,
     IReadOnlyList<ProfileContentFacts> Facts);
 
-public sealed class ModerationForbiddenException() : Exception("Human moderator access is required.");
+public sealed class ModerationForbiddenException() : Exception("Administrator access is required.");
 public sealed class ModerationStateException(string message) : Exception(message);
 
 /// <summary>
-/// AI-first, human-confirmed moderation. The AI moderator receives the consented profile content only. A review
-/// becomes public only after a human moderator approves it; deterministic publication validation still runs first.
+/// AI-first moderation. The AI moderator receives the consented profile content and its decision is authoritative:
+/// approval makes the page public. A human administrator sees only AI failures and owner appeals. Deterministic
+/// publication validation still runs before a page can be published at all.
 /// </summary>
 public sealed class ModerationOperations(
-    IProfileStore profiles, IModerationStore reviews, ICurrentUser currentUser,
-    ModerationSettings settings, TimeProvider clock)
+    IProfileStore profiles, IModerationStore reviews, ICurrentUser currentUser, TimeProvider clock)
 {
+    public const string AdministratorRole = "admin";
     public static readonly TimeSpan Lease = TimeSpan.FromSeconds(120);
 
-    public bool IsModerator() =>
-        currentUser.UserId is { } id && settings.ModeratorUserIds.Contains(id);
+    public bool IsModerator() => currentUser.IsInRole(AdministratorRole);
 
-    public async Task<IReadOnlyList<ModerationReviewSummary>?> ListAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ModerationReviewSummary>> ListAsync(CancellationToken cancellationToken)
     {
         if (!IsModerator()) throw new ModerationForbiddenException();
         var pending = await reviews.ListPendingHumanAsync(cancellationToken);
-        return pending.Select(ToSummary).ToList();
+        var items = new List<ModerationReviewSummary>(pending.Count);
+        foreach (var review in pending)
+        {
+            var profile = await profiles.FindAsync(review.ProfileId, cancellationToken);
+            items.Add(ToSummary(review, profile));
+        }
+
+        return items;
     }
 
     public async Task<ModerationReviewDetail?> GetDetailAsync(Guid reviewId, CancellationToken cancellationToken)
@@ -52,7 +54,30 @@ public sealed class ModerationOperations(
         if (review is null) return null;
         var profile = await profiles.FindAsync(review.ProfileId, cancellationToken);
         if (profile is null) return null;
-        return new ModerationReviewDetail(ToSummary(review), profile.GetContent(), profile.Handle, profile.DisplayName);
+        return new ModerationReviewDetail(
+            ToSummary(review, profile), profile.GetContent(), profile.Handle, profile.DisplayName);
+    }
+
+    /// <summary>The owner disputes an AI rejection and asks a human administrator to decide.</summary>
+    public async Task<ModerationReviewSummary?> AppealAsync(
+        Guid reviewId, string notes, CancellationToken cancellationToken)
+    {
+        var userId = currentUser.UserId ?? throw new UnauthorizedAccessException();
+        var review = await reviews.FindAsync(reviewId, cancellationToken);
+        if (review is null) return null;
+        var profile = await profiles.FindAsync(review.ProfileId, cancellationToken);
+        if (profile is null || !profile.IsOwnedBy(userId)) return null;
+        try
+        {
+            review.Appeal(notes, clock.GetUtcNow());
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw new ModerationStateException(exception.Message);
+        }
+
+        await reviews.SaveAsync(review, cancellationToken);
+        return ToSummary(review, profile);
     }
 
     public async Task<ModerationReviewSummary?> DecideAsync(
@@ -62,6 +87,7 @@ public sealed class ModerationOperations(
         var userId = currentUser.UserId ?? throw new UnauthorizedAccessException();
         var review = await reviews.FindAsync(reviewId, cancellationToken);
         if (review is null) return null;
+        var profile = await profiles.FindAsync(review.ProfileId, cancellationToken);
         try
         {
             review.Decide(userId, approve, notes, clock.GetUtcNow());
@@ -72,7 +98,7 @@ public sealed class ModerationOperations(
         }
 
         await reviews.SaveAsync(review, cancellationToken);
-        return ToSummary(review);
+        return ToSummary(review, profile);
     }
 
     public async Task<ModerationClaim?> ClaimAsync(CancellationToken cancellationToken)
@@ -117,7 +143,7 @@ public sealed class ModerationOperations(
         return review is null ? null : ToSummary(review);
     }
 
-    internal static ModerationReviewSummary ToSummary(ModerationReview review) => new(
+    internal static ModerationReviewSummary ToSummary(ModerationReview review, Profile? profile = null) => new(
         review.Id, review.ProfileId, review.ArtifactId, review.Status switch
         {
             ModerationStatus.PendingAi => "pending_ai",
@@ -126,5 +152,6 @@ public sealed class ModerationOperations(
             ModerationStatus.Rejected => "rejected",
             _ => "unknown",
         },
-        review.AiReason, review.AiCategories, review.HumanNotes, review.CreatedAt, review.UpdatedAt);
+        review.AiReason, review.AiCategories, review.AppealNotes, review.HumanNotes,
+        review.CreatedAt, review.UpdatedAt, profile?.DisplayName, profile?.Handle);
 }

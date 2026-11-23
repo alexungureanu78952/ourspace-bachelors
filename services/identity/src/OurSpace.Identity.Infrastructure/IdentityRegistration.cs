@@ -21,6 +21,7 @@ public static class IdentityRegistration
             options.Lockout.MaxFailedAccessAttempts = 5;
             options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
         })
+        .AddRoles<IdentityRole<Guid>>()
         .AddSignInManager()
         .AddEntityFrameworkStores<IdentityStoreContext>()
         .AddDefaultTokenProviders();

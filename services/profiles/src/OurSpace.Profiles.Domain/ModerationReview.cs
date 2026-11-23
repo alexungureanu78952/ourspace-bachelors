@@ -9,8 +9,9 @@ public enum ModerationStatus
 }
 
 /// <summary>
-/// One moderation review per profile/artifact. AI review happens first; a human moderator then confirms or rejects.
-/// A published artifact is visible publicly only when this reaches <see cref="ModerationStatus.Approved"/>.
+/// One moderation review per profile/artifact. The AI decision is authoritative; a human administrator only reviews
+/// provider failures and owner appeals. A published artifact is visible publicly only when this reaches
+/// <see cref="ModerationStatus.Approved"/>.
 /// </summary>
 public sealed class ModerationReview
 {
@@ -30,6 +31,7 @@ public sealed class ModerationReview
     public string? AiModel { get; private set; }
     public string? AiCategories { get; private set; }
     public string? AiReason { get; private set; }
+    public string? AppealNotes { get; private set; }
     public Guid? HumanReviewerId { get; private set; }
     public string? HumanNotes { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
@@ -86,7 +88,7 @@ public sealed class ModerationReview
         AiModel = Clip(model, 100);
         AiCategories = Clip(categories, 1000);
         AiReason = Clip(reason, MaxReasonLength);
-        Status = approved ? ModerationStatus.PendingHuman : ModerationStatus.Rejected;
+        Status = approved ? ModerationStatus.Approved : ModerationStatus.Rejected;
         LeaseExpiresAt = null;
         UpdatedAt = now.ToUniversalTime();
     }
@@ -97,6 +99,18 @@ public sealed class ModerationReview
         AiReason = Clip(reason, MaxReasonLength);
         LeaseExpiresAt = null;
         if (AiAttemptCount >= MaxAiAttempts) Status = ModerationStatus.PendingHuman;
+        UpdatedAt = now.ToUniversalTime();
+    }
+
+    /// <summary>The owner disputes an AI rejection and asks a human moderator to decide.</summary>
+    public void Appeal(string notes, DateTimeOffset now)
+    {
+        if (Status != ModerationStatus.Rejected)
+            throw new InvalidOperationException("Only a rejected review can be appealed.");
+        if (string.IsNullOrWhiteSpace(notes))
+            throw new InvalidOperationException("A short explanation is required.");
+        AppealNotes = Clip(notes.Trim(), MaxReasonLength);
+        Status = ModerationStatus.PendingHuman;
         UpdatedAt = now.ToUniversalTime();
     }
 

@@ -62,13 +62,15 @@ The generator service is disabled until a provider is configured. Initialize cre
 
 The same variables drive npm run benchmark (for example, set LLM_API_KEY_FILE=.local/deployment/llm-api-key in the shell). Without --yes it only prints the worst-case number of calls. Reports are written to .local/benchmarks.
 
-The separate moderator service uses the same provider configuration. Add the account IDs that may perform human moderation to `.local/deployment/profiles.json`:
+The separate moderator service uses the same provider configuration. It is the primary moderator: approval publishes the page, and only rejected pages reach a human.
+
+Human decisions require the `admin` role. Add the account IDs that should receive it to `.local/deployment/identity.json`:
 
 ```json
-"Moderation": { "ModeratorUserIds": ["00000000-0000-0000-0000-000000000000"] }
+"Admin": { "UserIds": ["00000000-0000-0000-0000-000000000000"] }
 ```
 
-Those accounts see a Moderation link and can approve pages after the AI review. Empty means nobody can perform human moderation. Recreate the profiles service after editing the file.
+The identity service creates the role on startup and grants it to those accounts. A changed role assignment rotates the account's security stamp, so sign out and back in. Administrators see a Moderation link and handle AI failures and owner appeals. Empty means nobody can decide appeals. Recreate the identity service after editing the file.
 
 ## Browser certificate trust
 

@@ -9,4 +9,8 @@ public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUse
         Guid.TryParse(principal.FindFirst("sub")?.Value, out var id) && id != Guid.Empty
             ? id
             : null;
+
+    public bool IsInRole(string role) =>
+        accessor.HttpContext?.User is { Identity.IsAuthenticated: true } principal &&
+        (principal.HasClaim("role", role) || principal.HasClaim(System.Security.Claims.ClaimTypes.Role, role));
 }

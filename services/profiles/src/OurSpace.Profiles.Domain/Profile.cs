@@ -119,7 +119,7 @@ public sealed class Profile
         if (!HandlePattern.IsMatch(normalized) || ReservedHandles.Contains(normalized))
         {
             throw new ProfileValidationException(
-                "Handle must be 3–30 lowercase letters, digits or hyphens, start and end with a letter or digit, and not be reserved.");
+                "Username must be 3–30 lowercase letters, digits or hyphens, start and end with a letter or digit, and not be reserved.");
         }
 
         return normalized;

@@ -152,7 +152,10 @@ public sealed class RevisionTests
         return (new RevisionOperations(revisions.Profiles, revisions, new FakeUser(owner), TimeProvider.System), profile, revisions);
     }
 
-    private sealed record FakeUser(Guid? UserId) : ICurrentUser;
+    private sealed record FakeUser(Guid? UserId) : ICurrentUser
+    {
+        public bool IsInRole(string role) => false;
+    }
 
     private sealed class MemoryProfiles : IProfileStore
     {

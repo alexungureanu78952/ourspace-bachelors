@@ -101,7 +101,10 @@ public sealed class ProfileOperationsTests
         Assert.Throws<ArgumentOutOfRangeException>(() => Profile.Create(Guid.NewGuid(), Guid.Empty, "Alex", string.Empty, DateTimeOffset.UtcNow));
     }
 
-    private sealed record FakeUser(Guid? UserId) : ICurrentUser;
+    private sealed record FakeUser(Guid? UserId) : ICurrentUser
+    {
+        public bool IsInRole(string role) => false;
+    }
 
     private sealed class MemoryStore : IProfileStore
     {

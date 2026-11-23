@@ -93,6 +93,7 @@ builder.Services.AddOptions<OpenIddictServerOptions>().Configure<IConfiguration>
     }
 }).Validate(options => options.SigningCredentials.Count > 0 && options.EncryptionCredentials.Count > 0, "Configure signing/encryption certificates outside Development.").ValidateOnStart();
 builder.Services.AddHostedService<IdentityClientRegistration>();
+builder.Services.AddHostedService<AdminRoleBootstrap>();
 builder.Services.AddHostedService<ProtocolMaintenance>();
 var app = builder.Build();
 app.UseForwardedHeaders();

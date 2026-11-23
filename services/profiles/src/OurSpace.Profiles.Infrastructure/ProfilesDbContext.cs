@@ -219,6 +219,7 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
         moderation.Property(r => r.AiModel).HasMaxLength(100);
         moderation.Property(r => r.AiCategories).HasMaxLength(1000);
         moderation.Property(r => r.AiReason).HasMaxLength(ModerationReview.MaxReasonLength);
+        moderation.Property(r => r.AppealNotes).HasMaxLength(ModerationReview.MaxReasonLength);
         moderation.Property(r => r.HumanNotes).HasMaxLength(ModerationReview.MaxReasonLength);
         moderation.Property(r => r.Version).IsRowVersion();
         moderation.Ignore(r => r.IsApproved);

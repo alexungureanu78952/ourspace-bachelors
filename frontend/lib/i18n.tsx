@@ -45,6 +45,11 @@ export type Translations = {
     moderationRejected: string;
     moderationReason: string;
     moderationNote: string;
+    appeal: string;
+    appealHint: string;
+    appealPlaceholder: string;
+    appealing: string;
+    appealSent: string;
     publicAddress: string;
     saveHandle: string;
     handleSaved: string;
@@ -200,6 +205,15 @@ export type Translations = {
     diagnostics: string;
     back: string;
     fallbackError: string;
+    readonly: string;
+    revision: string;
+    authoring: string;
+    manifest: string;
+    copy: string;
+    copied: string;
+    empty: string;
+    openEditor: string;
+    documentSource: string;
     ai: {
       title: string;
       hint: string;
@@ -255,19 +269,25 @@ const translations: Record<Locale, Translations> = {
       warningsConsent: 'I understand these warnings and want to publish anyway.',
       publishNow: 'Publish page',
       publishing: 'Publishing…',
-      publishedNotice: 'Page published. The public link arrives with the next publication step.',
+      publishedNotice: 'Page submitted for moderation. The public link appears after approval.',
       close: 'Close',
       staleContent:
         'Your content changed after this page was built. Rebuild the page, then publish again.',
-      pendingAi: 'Waiting for AI moderation…',
-      pendingHuman: 'Waiting for a human moderator…',
-      moderationRejected: 'Rejected by moderation.',
+      pendingAi: 'Under AI review…',
+      pendingHuman: 'A human moderator is reviewing your appeal…',
+      moderationRejected: 'Rejected by AI moderation.',
       moderationReason: 'Reason',
       moderationNote:
-        'Publishing sends this page to an AI-assisted moderator and then a human moderator. It becomes public only after approval.',
-      publicAddress: 'Public address',
-      saveHandle: 'Save handle',
-      handleSaved: 'Handle updated.',
+        'An AI moderator reviews this page first. It becomes public when approved; if it is rejected, you can appeal to a human moderator.',
+      appeal: 'Appeal this decision',
+      appealHint:
+        'Explain why the decision is wrong. The page and your explanation go to a human moderator.',
+      appealPlaceholder: 'Why should this page be published?',
+      appealing: 'Sending appeal…',
+      appealSent: 'Appeal sent. A human moderator will review it.',
+      publicAddress: 'Username',
+      saveHandle: 'Save username',
+      handleSaved: 'Username updated.',
       emptyTitle: 'Your page is not built yet',
       emptyBody:
         'Design it visually or describe it to AI. Every save is validated and compiled into the page shown here.',
@@ -287,8 +307,8 @@ const translations: Record<Locale, Translations> = {
       title: 'Create your profile',
       subtitle: 'You get one profile per account — make it yours.',
       displayName: 'Display name',
-      handle: 'Public handle',
-      handleHint: 'Your page will live at /p/handle. 3–30 lowercase letters, digits or hyphens.',
+      handle: 'Username',
+      handleHint: 'Your page will live at /p/username. 3–30 lowercase letters, digits or hyphens.',
       handlePlaceholder: 'e.g. alex-pop',
       bio: 'Bio',
       bioOptional: '— optional',
@@ -427,6 +447,16 @@ const translations: Record<Locale, Translations> = {
       diagnostics: 'Problems',
       back: 'Back to profile',
       fallbackError: 'Something went wrong.',
+      readonly:
+        'This is the exact source of the latest revision — the page currently built on the profile dashboard. It is read-only; use the visual editor to change the page.',
+      revision: 'Revision',
+      authoring: 'Authoring',
+      manifest: 'Manifest',
+      copy: 'Copy',
+      copied: 'Copied.',
+      empty: 'There is no revision yet. Build a page in the visual editor first.',
+      openEditor: 'Open visual editor',
+      documentSource: 'Profile document',
       ai: {
         title: 'Generate with AI',
         hint: 'Describe the look and feel you want. Your name, bio and sections are never sent to the AI provider; your description is (and your current layout code, if you start from it), so leave personal details out. The result is validated like any manual edit and can be changed afterwards.',
@@ -483,19 +513,25 @@ const translations: Record<Locale, Translations> = {
       warningsConsent: 'Înțeleg avertismentele și vreau să public totuși.',
       publishNow: 'Publică pagina',
       publishing: 'Se publică…',
-      publishedNotice: 'Pagina a fost publicată. Linkul public vine în pasul următor.',
+      publishedNotice: 'Pagina a fost trimisă spre moderare. Linkul public apare după aprobare.',
       close: 'Închide',
       staleContent:
         'Conținutul s-a schimbat după compilarea acestei pagini. Recompilează pagina, apoi publică din nou.',
-      pendingAi: 'Se așteaptă moderarea AI…',
-      pendingHuman: 'Se așteaptă un moderator uman…',
-      moderationRejected: 'Respinsă de moderare.',
+      pendingAi: 'În verificare AI…',
+      pendingHuman: 'Un moderator uman verifică apelul tău…',
+      moderationRejected: 'Respinsă de moderarea AI.',
       moderationReason: 'Motiv',
       moderationNote:
-        'Publicarea trimite pagina unui moderator AI și apoi unui moderator uman. Devine publică doar după aprobare.',
-      publicAddress: 'Adresă publică',
-      saveHandle: 'Salvează identificatorul',
-      handleSaved: 'Identificator actualizat.',
+        'Un moderator AI verifică pagina mai întâi. Devine publică după aprobare; dacă este respinsă, poți face apel la un moderator uman.',
+      appeal: 'Contestă decizia',
+      appealHint:
+        'Explică de ce decizia este greșită. Pagina și explicația ta ajung la un moderator uman.',
+      appealPlaceholder: 'De ce ar trebui publicată această pagină?',
+      appealing: 'Se trimite apelul…',
+      appealSent: 'Apel trimis. Un moderator uman îl va verifica.',
+      publicAddress: 'Nume de utilizator',
+      saveHandle: 'Salvează numele de utilizator',
+      handleSaved: 'Numele de utilizator a fost actualizat.',
       emptyTitle: 'Pagina ta nu este încă generată',
       emptyBody:
         'Proiectează pagina vizual sau descrie-o AI-ului. Fiecare salvare este validată și compilată în pagina afișată aici.',
@@ -515,8 +551,8 @@ const translations: Record<Locale, Translations> = {
       title: 'Creează-ți profilul',
       subtitle: 'Un singur profil per cont — fă-l al tău.',
       displayName: 'Nume afișat',
-      handle: 'Identificator public',
-      handleHint: 'Pagina ta va fi la /p/identificator. 3–30 litere mici, cifre sau cratime.',
+      handle: 'Nume de utilizator',
+      handleHint: 'Pagina ta va fi la /p/nume-de-utilizator. 3–30 litere mici, cifre sau cratime.',
       handlePlaceholder: 'ex. alex-pop',
       bio: 'Bio',
       bioOptional: '— opțional',
@@ -656,6 +692,16 @@ const translations: Record<Locale, Translations> = {
       diagnostics: 'Probleme',
       back: 'Înapoi la profil',
       fallbackError: 'Ceva nu a mers bine.',
+      readonly:
+        'Acesta este codul exact al celei mai recente revizuiri — pagina compilată acum în panoul profilului. Este doar pentru citire; folosește editorul vizual pentru a schimba pagina.',
+      revision: 'Revizuire',
+      authoring: 'Mod de autorare',
+      manifest: 'Manifest',
+      copy: 'Copiază',
+      copied: 'Copiat.',
+      empty: 'Încă nu există nicio revizuire. Creează mai întâi o pagină în editorul vizual.',
+      openEditor: 'Deschide editorul vizual',
+      documentSource: 'Document de profil',
       ai: {
         title: 'Generează cu AI',
         hint: 'Descrie aspectul dorit. Numele, bio-ul și secțiunile tale nu sunt trimise niciodată furnizorului AI; descrierea este trimisă (și codul aspectului actual, dacă pornești de la el), așa că nu include detalii personale. Rezultatul este validat ca orice editare manuală și poate fi modificat ulterior.',

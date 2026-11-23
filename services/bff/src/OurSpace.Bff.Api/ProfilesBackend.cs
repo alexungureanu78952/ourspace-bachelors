@@ -27,13 +27,14 @@ public sealed class ProfilesBackend(BackendTokens tokens, IHttpClientFactory cli
     public Task<HttpResponseMessage?> SendJsonAsync(HttpContext context, HttpMethod method, string path, byte[] json)
     {
         var content = new ByteArrayContent(json) { Headers = { ContentType = new MediaTypeHeaderValue("application/json") } };
-        // Content writes are versioned by If-Match; the browser only ever sends a numeric version.
-        if (context.Request.Headers.TryGetValue("If-Match", out var ifMatch) && ifMatch.Count == 1)
+        return SendAsync(context, method, path, content, request =>
         {
-            content.Headers.TryAddWithoutValidation("If-Match", ifMatch.ToString());
-        }
-
-        return SendAsync(context, method, path, content);
+            // If-Match belongs to the request headers, not the entity headers, or Clients drop it.
+            if (context.Request.Headers.TryGetValue("If-Match", out var ifMatch) && ifMatch.Count == 1)
+            {
+                request.Headers.TryAddWithoutValidation("If-Match", ifMatch.ToString());
+            }
+        });
     }
 
     /// <summary>Relays the JSON document unchanged; the Profiles API owns the revision schema and its validation.</summary>
@@ -53,7 +54,12 @@ public sealed class ProfilesBackend(BackendTokens tokens, IHttpClientFactory cli
     public Task<HttpResponseMessage?> GetRevisionAsync(HttpContext context, Guid profileId, Guid revisionId) =>
         SendAsync(context, HttpMethod.Get, $"/api/v1/profiles/{profileId}/revisions/{revisionId}", null);
 
-    private async Task<HttpResponseMessage?> SendAsync(HttpContext context, HttpMethod method, string path, object? input)
+    private async Task<HttpResponseMessage?> SendAsync(
+        HttpContext context,
+        HttpMethod method,
+        string path,
+        object? input,
+        Action<HttpRequestMessage>? configure = null)
     {
         var token = await tokens.GetAsync(context);
         if (token is null)
@@ -69,6 +75,7 @@ public sealed class ProfilesBackend(BackendTokens tokens, IHttpClientFactory cli
             HttpContent content => content,
             _ => JsonContent.Create(input, input.GetType()),
         };
+        configure?.Invoke(request);
         return await clients.CreateClient("profiles").SendAsync(request, context.RequestAborted);
     }
 }

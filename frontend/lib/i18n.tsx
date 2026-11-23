@@ -26,6 +26,7 @@ export type Translations = {
     privatePreview: string;
     refresh: string;
     draftNewer: string;
+    noContent: string;
     emptyTitle: string;
     emptyBody: string;
     openEditor: string;
@@ -146,6 +147,11 @@ export type Translations = {
     fromCurrent: string;
     back: string;
     viewProfile: string;
+    presets: string;
+    liveHint: string;
+    selectComponent: string;
+    editComponent: string;
+    layoutHint: string;
     fallbackError: string;
   };
   design: {
@@ -210,6 +216,7 @@ const translations: Record<Locale, Translations> = {
       refresh: 'Refresh',
       draftNewer:
         'A newer draft has not built successfully yet. The page below is the last successful build.',
+      noContent: 'No sections, lists or facts yet. Add them so your page has something to show.',
       emptyTitle: 'Your page is not built yet',
       emptyBody:
         'Design it visually or describe it to AI. Every save is validated and compiled into the page shown here.',
@@ -334,6 +341,12 @@ const translations: Record<Locale, Translations> = {
       fromCurrent: 'Started from your current layout.',
       back: 'Back to profile',
       viewProfile: 'View my page',
+      presets: 'Quick styles',
+      liveHint: 'Every change appears in the preview immediately.',
+      selectComponent: 'Select a component in Layout to edit it.',
+      editComponent: 'Edit component',
+      layoutHint:
+        'Drag cards or use the arrows. Select a card to edit its properties; the preview follows every change.',
       fallbackError: 'Something went wrong.',
     },
     design: {
@@ -399,6 +412,8 @@ const translations: Record<Locale, Translations> = {
       refresh: 'Reîncarcă',
       draftNewer:
         'O schiță mai nouă nu a fost încă compilată cu succes. Pagina de mai jos este ultima compilare reușită.',
+      noContent:
+        'Încă nu există secțiuni, liste sau fapte. Adaugă-le pentru ca pagina ta să aibă ce afișa.',
       emptyTitle: 'Pagina ta nu este încă generată',
       emptyBody:
         'Proiectează pagina vizual sau descrie-o AI-ului. Fiecare salvare este validată și compilată în pagina afișată aici.',
@@ -524,6 +539,12 @@ const translations: Record<Locale, Translations> = {
       fromCurrent: 'Pornit de la aspectul actual.',
       back: 'Înapoi la profil',
       viewProfile: 'Vezi pagina mea',
+      presets: 'Stiluri rapide',
+      liveHint: 'Fiecare modificare apare imediat în previzualizare.',
+      selectComponent: 'Selectează o componentă în Aspect pentru a o edita.',
+      editComponent: 'Editează componenta',
+      layoutHint:
+        'Trage cardurile sau folosește săgețile. Selectează un card pentru a-i edita proprietățile; previzualizarea urmează fiecare modificare.',
       fallbackError: 'Ceva nu a mers greșit.',
     },
     design: {

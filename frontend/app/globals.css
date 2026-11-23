@@ -87,6 +87,12 @@ a {
   .os-editor-grid {
     grid-template-columns: minmax(0, 3fr) minmax(18rem, 2fr);
   }
+
+  /* Keep the preview visible while the controls scroll. */
+  .os-editor-grid > section:first-child {
+    position: sticky;
+    top: 12px;
+  }
 }
 
 .os-nav {

@@ -68,6 +68,130 @@ const FONTS = [
   'handwritten',
 ] as const;
 
+const THEME_PRESETS: { name: string; theme: Theme }[] = [
+  {
+    name: 'Midnight',
+    theme: {
+      palette: {
+        background: '#101322',
+        surface: '#1c2138',
+        text: '#f2f4ff',
+        mutedText: '#b6bdd6',
+        accent: '#5ad1a5',
+        accentText: '#062216',
+        border: '#38405e',
+      },
+      background: { kind: 'solid' },
+      typography: {
+        headingFont: 'serif-modern',
+        bodyFont: 'system-sans',
+        scale: 'normal',
+        headingWeight: 700,
+        headingCase: 'normal',
+        letterSpacing: 'normal',
+      },
+      shape: { radius: 12, borderWidth: 1, borderStyle: 'solid' },
+      spacing: 'normal',
+      shadow: 'soft',
+      hover: 'lift',
+    },
+  },
+  {
+    name: 'Paper',
+    theme: {
+      palette: {
+        background: '#f4efe6',
+        surface: '#fffaf0',
+        text: '#231f1a',
+        mutedText: '#6b6257',
+        accent: '#a33a1f',
+        accentText: '#ffffff',
+        border: '#d6c9b6',
+      },
+      background: { kind: 'solid' },
+      typography: {
+        headingFont: 'serif-classic',
+        bodyFont: 'serif-classic',
+        scale: 'normal',
+        headingWeight: 600,
+        headingCase: 'normal',
+        letterSpacing: 'normal',
+      },
+      shape: { radius: 0, borderWidth: 1, borderStyle: 'solid' },
+      spacing: 'relaxed',
+      shadow: 'none',
+      hover: 'accent',
+    },
+  },
+  {
+    name: 'Forest',
+    theme: {
+      palette: {
+        background: '#0d1b14',
+        surface: '#17291f',
+        text: '#e8f3e8',
+        mutedText: '#a9c2ad',
+        accent: '#8fd694',
+        accentText: '#08210c',
+        border: '#2f4a37',
+      },
+      background: {
+        kind: 'linear',
+        angle: 160,
+        stops: [
+          { color: '#0d1b14', at: 0 },
+          { color: '#173326', at: 100 },
+        ],
+      },
+      typography: {
+        headingFont: 'humanist-sans',
+        bodyFont: 'system-sans',
+        scale: 'large',
+        headingWeight: 600,
+        headingCase: 'normal',
+        letterSpacing: 'tight',
+      },
+      shape: { radius: 24, borderWidth: 1, borderStyle: 'solid' },
+      spacing: 'relaxed',
+      shadow: 'soft',
+      hover: 'lift',
+    },
+  },
+  {
+    name: 'Neon',
+    theme: {
+      palette: {
+        background: '#050510',
+        surface: '#120b2a',
+        text: '#f6f1ff',
+        mutedText: '#b9a9e6',
+        accent: '#ff2d95',
+        accentText: '#140014',
+        border: '#472a86',
+      },
+      background: {
+        kind: 'radial',
+        stops: [
+          { color: '#1b0b3a', at: 0 },
+          { color: '#050510', at: 100 },
+        ],
+      },
+      typography: {
+        headingFont: 'geometric-sans',
+        bodyFont: 'mono',
+        scale: 'normal',
+        headingWeight: 800,
+        headingCase: 'uppercase',
+        letterSpacing: 'wide',
+      },
+      shape: { radius: 8, borderWidth: 2, borderStyle: 'solid' },
+      spacing: 'normal',
+      shadow: 'strong',
+      hover: 'accent',
+    },
+  },
+];
+
 function defaultDocument(content: ProfileContent): ProfileDocument {
   const main: ProfileComponent[] = [
     { type: 'header', id: 'header', showTagline: true, showMood: true, avatar: 'none' },
@@ -213,6 +337,8 @@ function Editor({
   const [saved, setSaved] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [drag, setDrag] = useState<{ region: Region; index: number } | null>(null);
+  const [tab, setTab] = useState<'theme' | 'layout' | 'component'>('layout');
+  const [selected, setSelected] = useState<{ region: Region; index: number } | null>(null);
   const cancelled = useRef(false);
 
   const compiled = useMemo(() => {
@@ -231,6 +357,11 @@ function Editor({
   const preview = useMemo(
     () => (compiled.tree ? renderProfile(compiled.tree, content) : null),
     [compiled.tree, content],
+  );
+  // The artifact paints html/body for a full-bleed page; the editor must not repaint the app shell.
+  const previewCss = useMemo(
+    () => compiled.css.replace(/html,\s*body\s*\{[^{}]*\}\s*/g, ''),
+    [compiled.css],
   );
   const runActive = run !== null && ACTIVE_RUN.has(run.status);
   const diagnostics: BuildDiagnostic[] = job?.diagnostics ?? [];
@@ -325,7 +456,10 @@ function Editor({
         };
         break;
     }
+    const index = components('main').length;
     setComponents('main', [...components('main'), component]);
+    setSelected({ region: 'main', index });
+    setTab('component');
   }
 
   async function save(): Promise<void> {
@@ -403,6 +537,14 @@ function Editor({
     }
   }
 
+  function removeComponent(region: Region, index: number): void {
+    setComponents(
+      region,
+      components(region).filter((_, at) => at !== index),
+    );
+    if (selected?.region === region && selected.index === index) setSelected(null);
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
@@ -457,8 +599,14 @@ function Editor({
           {compiled.error && <ErrorBanner message={compiled.error} />}
           {!compiled.error && compiled.tree && (
             <>
-              <style>{compiled.css}</style>
-              <div style={{ background: '#ffffff', borderRadius: 10, overflow: 'hidden' }}>
+              <style>{previewCss}</style>
+              <div
+                style={{
+                  background: document.theme.palette.background,
+                  borderRadius: 10,
+                  overflow: 'hidden',
+                }}
+              >
                 {preview ?? <p style={{ padding: 16 }}>{e.previewEmpty}</p>}
               </div>
             </>
@@ -479,355 +627,382 @@ function Editor({
         </section>
 
         <section aria-label={e.theme} style={panel}>
-          <h3 style={heading}>{e.theme}</h3>
-          <label style={label}>{e.layout}</label>
-          <select
-            aria-label={e.layout}
-            value={document.layout.kind}
-            onChange={(event) => {
-              const kind = event.target.value as ProfileDocument['layout']['kind'];
-              const aside = document.layout.regions.aside ?? [];
-              update({
-                ...document,
-                layout: {
-                  ...document.layout,
-                  kind,
-                  regions:
-                    kind === 'single'
-                      ? { main: [...document.layout.regions.main, ...aside] }
-                      : { main: document.layout.regions.main, aside },
-                },
-              });
-            }}
-            style={input}
+          <div
+            role="tablist"
+            aria-label="Editor sections"
+            style={{ display: 'flex', gap: 6, marginBottom: 14, flexWrap: 'wrap' }}
           >
-            {['single', 'two-column', 'sidebar-left', 'sidebar-right'].map((kind) => (
-              <option key={kind}>{kind}</option>
+            {(
+              [
+                ['layout', e.layout],
+                ['component', e.addComponent],
+                ['theme', e.theme],
+              ] as const
+            ).map(([value, text]) => (
+              <button
+                key={value}
+                role="tab"
+                aria-selected={tab === value}
+                onClick={() => setTab(value)}
+                style={{
+                  ...ghostBtn,
+                  fontWeight: tab === value ? 700 : 400,
+                  color: tab === value ? 'var(--text)' : 'var(--text-muted)',
+                  borderColor: tab === value ? 'var(--accent)' : 'var(--border)',
+                }}
+              >
+                {text}
+              </button>
             ))}
-          </select>
+          </div>
 
-          <label style={{ ...label, marginTop: 12 }}>{e.palette}</label>
-          {(Object.keys(document.theme.palette) as (keyof Theme['palette'])[]).map((key) => (
-            <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
-              <input
-                aria-label={`${e.palette}: ${key}`}
-                type="color"
-                value={document.theme.palette[key]}
-                onChange={(event) =>
-                  changeTheme({ palette: { ...document.theme.palette, [key]: event.target.value } })
-                }
-                style={{ width: 34, height: 28, border: 0, background: 'none' }}
-              />
-              <span style={{ fontSize: 12 }}>{key}</span>
-            </div>
-          ))}
+          {tab === 'theme' && (
+            <>
+              <h3 style={heading}>{e.theme}</h3>
+              <p style={hint}>{e.liveHint}</p>
+              <h4 style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>{e.presets}</h4>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
+                {THEME_PRESETS.map((preset) => (
+                  <button key={preset.name} style={tiny} onClick={() => changeTheme(preset.theme)}>
+                    {preset.name}
+                  </button>
+                ))}
+              </div>
+              <label style={label}>{e.layout}</label>
+              <select
+                aria-label={e.layout}
+                value={document.layout.kind}
+                onChange={(event) => {
+                  const kind = event.target.value as ProfileDocument['layout']['kind'];
+                  const aside = document.layout.regions.aside ?? [];
+                  update({
+                    ...document,
+                    layout: {
+                      ...document.layout,
+                      kind,
+                      regions:
+                        kind === 'single'
+                          ? { main: [...document.layout.regions.main, ...aside] }
+                          : { main: document.layout.regions.main, aside },
+                    },
+                  });
+                }}
+                style={input}
+              >
+                {['single', 'two-column', 'sidebar-left', 'sidebar-right'].map((kind) => (
+                  <option key={kind}>{kind}</option>
+                ))}
+              </select>
 
-          <label style={{ ...label, marginTop: 12 }}>{e.backgroundKind}</label>
-          <select
-            aria-label={e.backgroundKind}
-            value={document.theme.background.kind}
-            onChange={(event) => {
-              const kind = event.target.value as Theme['background']['kind'];
-              changeTheme({
-                background:
-                  kind === 'solid'
-                    ? { kind: 'solid' }
-                    : kind === 'linear'
-                      ? {
-                          kind: 'linear',
-                          angle: 135,
-                          stops: [
-                            { color: document.theme.palette.background, at: 0 },
-                            { color: document.theme.palette.surface, at: 100 },
-                          ],
-                        }
-                      : {
-                          kind: 'radial',
-                          stops: [
-                            { color: document.theme.palette.background, at: 0 },
-                            { color: document.theme.palette.surface, at: 100 },
-                          ],
-                        },
-              });
-            }}
-            style={input}
-          >
-            <option value="solid">solid</option>
-            <option value="linear">linear</option>
-            <option value="radial">radial</option>
-          </select>
-          {document.theme.background.kind !== 'solid' && (
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
-              {document.theme.background.kind === 'linear' && (
-                <>
-                  <span style={{ fontSize: 12 }}>{e.angle}</span>
+              <label style={{ ...label, marginTop: 12 }}>{e.palette}</label>
+              {(Object.keys(document.theme.palette) as (keyof Theme['palette'])[]).map((key) => (
+                <div
+                  key={key}
+                  style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}
+                >
                   <input
-                    type="number"
-                    min={0}
-                    max={359}
-                    value={document.theme.background.angle}
+                    aria-label={`${e.palette}: ${key}`}
+                    type="color"
+                    value={document.theme.palette[key]}
                     onChange={(event) =>
                       changeTheme({
-                        background: {
-                          kind: 'linear',
-                          angle: Number(event.target.value),
-                          stops:
-                            document.theme.background.kind === 'linear'
-                              ? document.theme.background.stops
-                              : [],
-                        },
+                        palette: { ...document.theme.palette, [key]: event.target.value },
                       })
                     }
-                    style={{ ...input, width: 80 }}
+                    style={{ width: 34, height: 28, border: 0, background: 'none' }}
                   />
-                </>
-              )}
-              {document.theme.background.stops.map((stop, index) => (
-                <div key={index} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <input
-                    aria-label={`${e.stops} ${index + 1}`}
-                    type="color"
-                    value={stop.color}
-                    onChange={(event) => {
-                      const background = document.theme.background;
-                      if (background.kind === 'solid') return;
-                      changeTheme({
-                        background: {
-                          ...background,
-                          stops: background.stops.map((item, at) =>
-                            at === index ? { ...item, color: event.target.value } : item,
-                          ),
-                        },
-                      });
-                    }}
-                    style={{ width: 30, height: 26, border: 0, background: 'none' }}
-                  />
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={stop.at}
-                    onChange={(event) => {
-                      const background = document.theme.background;
-                      if (background.kind === 'solid') return;
-                      changeTheme({
-                        background: {
-                          ...background,
-                          stops: background.stops.map((item, at) =>
-                            at === index ? { ...item, at: Number(event.target.value) } : item,
-                          ),
-                        },
-                      });
-                    }}
-                    style={{ ...input, width: 64 }}
-                  />
+                  <span style={{ fontSize: 12 }}>{key}</span>
                 </div>
               ))}
-            </div>
+
+              <label style={{ ...label, marginTop: 12 }}>{e.backgroundKind}</label>
+              <select
+                aria-label={e.backgroundKind}
+                value={document.theme.background.kind}
+                onChange={(event) => {
+                  const kind = event.target.value as Theme['background']['kind'];
+                  changeTheme({
+                    background:
+                      kind === 'solid'
+                        ? { kind: 'solid' }
+                        : kind === 'linear'
+                          ? {
+                              kind: 'linear',
+                              angle: 135,
+                              stops: [
+                                { color: document.theme.palette.background, at: 0 },
+                                { color: document.theme.palette.surface, at: 100 },
+                              ],
+                            }
+                          : {
+                              kind: 'radial',
+                              stops: [
+                                { color: document.theme.palette.background, at: 0 },
+                                { color: document.theme.palette.surface, at: 100 },
+                              ],
+                            },
+                  });
+                }}
+                style={input}
+              >
+                <option value="solid">solid</option>
+                <option value="linear">linear</option>
+                <option value="radial">radial</option>
+              </select>
+              {document.theme.background.kind !== 'solid' && (
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
+                  {document.theme.background.kind === 'linear' && (
+                    <>
+                      <span style={{ fontSize: 12 }}>{e.angle}</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={359}
+                        value={document.theme.background.angle}
+                        onChange={(event) =>
+                          changeTheme({
+                            background: {
+                              kind: 'linear',
+                              angle: Number(event.target.value),
+                              stops:
+                                document.theme.background.kind === 'linear'
+                                  ? document.theme.background.stops
+                                  : [],
+                            },
+                          })
+                        }
+                        style={{ ...input, width: 80 }}
+                      />
+                    </>
+                  )}
+                  {document.theme.background.stops.map((stop, index) => (
+                    <div key={index} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <input
+                        aria-label={`${e.stops} ${index + 1}`}
+                        type="color"
+                        value={stop.color}
+                        onChange={(event) => {
+                          const background = document.theme.background;
+                          if (background.kind === 'solid') return;
+                          changeTheme({
+                            background: {
+                              ...background,
+                              stops: background.stops.map((item, at) =>
+                                at === index ? { ...item, color: event.target.value } : item,
+                              ),
+                            },
+                          });
+                        }}
+                        style={{ width: 30, height: 26, border: 0, background: 'none' }}
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={stop.at}
+                        onChange={(event) => {
+                          const background = document.theme.background;
+                          if (background.kind === 'solid') return;
+                          changeTheme({
+                            background: {
+                              ...background,
+                              stops: background.stops.map((item, at) =>
+                                at === index ? { ...item, at: Number(event.target.value) } : item,
+                              ),
+                            },
+                          });
+                        }}
+                        style={{ ...input, width: 64 }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div style={two}>
+                <Choice
+                  label={e.headingFont}
+                  value={document.theme.typography.headingFont}
+                  options={FONTS}
+                  onChange={(value) =>
+                    changeTheme({
+                      typography: {
+                        ...document.theme.typography,
+                        headingFont: value as Theme['typography']['headingFont'],
+                      },
+                    })
+                  }
+                />
+                <Choice
+                  label={e.bodyFont}
+                  value={document.theme.typography.bodyFont}
+                  options={FONTS}
+                  onChange={(value) =>
+                    changeTheme({
+                      typography: {
+                        ...document.theme.typography,
+                        bodyFont: value as Theme['typography']['bodyFont'],
+                      },
+                    })
+                  }
+                />
+                <Choice
+                  label={e.scale}
+                  value={document.theme.typography.scale}
+                  options={['compact', 'normal', 'large']}
+                  onChange={(value) =>
+                    changeTheme({
+                      typography: {
+                        ...document.theme.typography,
+                        scale: value as Theme['typography']['scale'],
+                      },
+                    })
+                  }
+                />
+                <Choice
+                  label={e.headingWeight}
+                  value={String(document.theme.typography.headingWeight)}
+                  options={['400', '600', '700', '800']}
+                  onChange={(value) =>
+                    changeTheme({
+                      typography: {
+                        ...document.theme.typography,
+                        headingWeight: Number(value) as Theme['typography']['headingWeight'],
+                      },
+                    })
+                  }
+                />
+                <Choice
+                  label={e.headingCase}
+                  value={document.theme.typography.headingCase}
+                  options={['normal', 'uppercase']}
+                  onChange={(value) =>
+                    changeTheme({
+                      typography: {
+                        ...document.theme.typography,
+                        headingCase: value as Theme['typography']['headingCase'],
+                      },
+                    })
+                  }
+                />
+                <Choice
+                  label={e.letterSpacing}
+                  value={document.theme.typography.letterSpacing}
+                  options={['tight', 'normal', 'wide']}
+                  onChange={(value) =>
+                    changeTheme({
+                      typography: {
+                        ...document.theme.typography,
+                        letterSpacing: value as Theme['typography']['letterSpacing'],
+                      },
+                    })
+                  }
+                />
+                <Choice
+                  label={e.spacing}
+                  value={document.theme.spacing}
+                  options={['compact', 'normal', 'relaxed']}
+                  onChange={(value) => changeTheme({ spacing: value as Theme['spacing'] })}
+                />
+                <Choice
+                  label={e.shadow}
+                  value={document.theme.shadow}
+                  options={['none', 'soft', 'strong']}
+                  onChange={(value) => changeTheme({ shadow: value as Theme['shadow'] })}
+                />
+                <Choice
+                  label={e.hover}
+                  value={document.theme.hover}
+                  options={['none', 'lift', 'accent']}
+                  onChange={(value) => changeTheme({ hover: value as Theme['hover'] })}
+                />
+                <Choice
+                  label={e.radius}
+                  value={String(document.theme.shape.radius)}
+                  options={['0', '4', '8', '12', '16', '24']}
+                  onChange={(value) =>
+                    changeTheme({
+                      shape: {
+                        ...document.theme.shape,
+                        radius: Number(value) as Theme['shape']['radius'],
+                      },
+                    })
+                  }
+                />
+                <Choice
+                  label={e.borderWidth}
+                  value={String(document.theme.shape.borderWidth)}
+                  options={['0', '1', '2', '4']}
+                  onChange={(value) =>
+                    changeTheme({
+                      shape: {
+                        ...document.theme.shape,
+                        borderWidth: Number(value) as Theme['shape']['borderWidth'],
+                      },
+                    })
+                  }
+                />
+                <Choice
+                  label={e.borderStyle}
+                  value={document.theme.shape.borderStyle}
+                  options={['solid', 'dashed', 'dotted', 'double']}
+                  onChange={(value) =>
+                    changeTheme({
+                      shape: {
+                        ...document.theme.shape,
+                        borderStyle: value as Theme['shape']['borderStyle'],
+                      },
+                    })
+                  }
+                />
+              </div>
+            </>
           )}
 
-          <div style={two}>
-            <Choice
-              label={e.headingFont}
-              value={document.theme.typography.headingFont}
-              options={FONTS}
-              onChange={(value) =>
-                changeTheme({
-                  typography: {
-                    ...document.theme.typography,
-                    headingFont: value as Theme['typography']['headingFont'],
-                  },
-                })
-              }
+          {tab === 'layout' && (
+            <LayoutPanel
+              document={document}
+              content={content}
+              selected={selected}
+              drag={drag}
+              setDrag={setDrag}
+              onSelect={(region, index) => {
+                setSelected({ region, index });
+                setTab('component');
+              }}
+              onAdd={add}
+              onMove={move}
+              onRemove={removeComponent}
             />
-            <Choice
-              label={e.bodyFont}
-              value={document.theme.typography.bodyFont}
-              options={FONTS}
-              onChange={(value) =>
-                changeTheme({
-                  typography: {
-                    ...document.theme.typography,
-                    bodyFont: value as Theme['typography']['bodyFont'],
-                  },
-                })
-              }
+          )}
+
+          {tab === 'component' && (
+            <ComponentInspector
+              document={document}
+              content={content}
+              selected={selected}
+              onPatch={(patch) => {
+                if (!selected) return;
+                patchComponent(selected.region, selected.index, patch);
+              }}
+              onRemove={() => {
+                if (selected) removeComponent(selected.region, selected.index);
+              }}
             />
-            <Choice
-              label={e.scale}
-              value={document.theme.typography.scale}
-              options={['compact', 'normal', 'large']}
-              onChange={(value) =>
-                changeTheme({
-                  typography: {
-                    ...document.theme.typography,
-                    scale: value as Theme['typography']['scale'],
-                  },
-                })
-              }
-            />
-            <Choice
-              label={e.headingWeight}
-              value={String(document.theme.typography.headingWeight)}
-              options={['400', '600', '700', '800']}
-              onChange={(value) =>
-                changeTheme({
-                  typography: {
-                    ...document.theme.typography,
-                    headingWeight: Number(value) as Theme['typography']['headingWeight'],
-                  },
-                })
-              }
-            />
-            <Choice
-              label={e.headingCase}
-              value={document.theme.typography.headingCase}
-              options={['normal', 'uppercase']}
-              onChange={(value) =>
-                changeTheme({
-                  typography: {
-                    ...document.theme.typography,
-                    headingCase: value as Theme['typography']['headingCase'],
-                  },
-                })
-              }
-            />
-            <Choice
-              label={e.letterSpacing}
-              value={document.theme.typography.letterSpacing}
-              options={['tight', 'normal', 'wide']}
-              onChange={(value) =>
-                changeTheme({
-                  typography: {
-                    ...document.theme.typography,
-                    letterSpacing: value as Theme['typography']['letterSpacing'],
-                  },
-                })
-              }
-            />
-            <Choice
-              label={e.spacing}
-              value={document.theme.spacing}
-              options={['compact', 'normal', 'relaxed']}
-              onChange={(value) => changeTheme({ spacing: value as Theme['spacing'] })}
-            />
-            <Choice
-              label={e.shadow}
-              value={document.theme.shadow}
-              options={['none', 'soft', 'strong']}
-              onChange={(value) => changeTheme({ shadow: value as Theme['shadow'] })}
-            />
-            <Choice
-              label={e.hover}
-              value={document.theme.hover}
-              options={['none', 'lift', 'accent']}
-              onChange={(value) => changeTheme({ hover: value as Theme['hover'] })}
-            />
-            <Choice
-              label={e.radius}
-              value={String(document.theme.shape.radius)}
-              options={['0', '4', '8', '12', '16', '24']}
-              onChange={(value) =>
-                changeTheme({
-                  shape: {
-                    ...document.theme.shape,
-                    radius: Number(value) as Theme['shape']['radius'],
-                  },
-                })
-              }
-            />
-            <Choice
-              label={e.borderWidth}
-              value={String(document.theme.shape.borderWidth)}
-              options={['0', '1', '2', '4']}
-              onChange={(value) =>
-                changeTheme({
-                  shape: {
-                    ...document.theme.shape,
-                    borderWidth: Number(value) as Theme['shape']['borderWidth'],
-                  },
-                })
-              }
-            />
-            <Choice
-              label={e.borderStyle}
-              value={document.theme.shape.borderStyle}
-              options={['solid', 'dashed', 'dotted', 'double']}
-              onChange={(value) =>
-                changeTheme({
-                  shape: {
-                    ...document.theme.shape,
-                    borderStyle: value as Theme['shape']['borderStyle'],
-                  },
-                })
-              }
-            />
-          </div>
+          )}
+
+          {warnings.length > 0 && (
+            <div style={{ marginTop: 16 }}>
+              <h3 style={heading}>{e.contrast}</h3>
+              <ul style={{ paddingLeft: 18, fontSize: 13 }}>
+                {warnings.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
       </div>
-
-      {warnings.length > 0 && (
-        <section aria-label={e.contrast} style={panel}>
-          <h3 style={heading}>{e.contrast}</h3>
-          <ul style={{ paddingLeft: 18, fontSize: 13 }}>
-            {warnings.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-        {COMPONENT_TYPES.map((type) => (
-          <button
-            key={type}
-            style={ghostBtn}
-            onClick={() => add(type)}
-            disabled={
-              (type === 'header' && components('main').some((c) => c.type === 'header')) ||
-              (type === 'sections' &&
-                [...components('main'), ...components('aside')].some((c) => c.type === 'sections'))
-            }
-          >
-            {e.addComponent} {type}
-          </button>
-        ))}
-      </div>
-
-      <Region
-        region="main"
-        document={document}
-        content={content}
-        drag={drag}
-        setDrag={setDrag}
-        move={move}
-        remove={(index) =>
-          setComponents(
-            'main',
-            components('main').filter((_, at) => at !== index),
-          )
-        }
-        patch={(index, patch) => patchComponent('main', index, patch)}
-        showAside={document.layout.kind !== 'single'}
-      />
-      {document.layout.kind !== 'single' && (
-        <Region
-          region="aside"
-          document={document}
-          content={content}
-          drag={drag}
-          setDrag={setDrag}
-          move={move}
-          remove={(index) =>
-            setComponents(
-              'aside',
-              components('aside').filter((_, at) => at !== index),
-            )
-          }
-          patch={(index, patch) => patchComponent('aside', index, patch)}
-          showAside
-        />
-      )}
 
       {error && <ErrorBanner message={error} />}
       {diagnostics.length > 0 && (
@@ -876,25 +1051,126 @@ function Editor({
 
 type Region = 'main' | 'aside';
 
-function Region({
+function componentSummary(component: ProfileComponent, content: ProfileContent): string {
+  switch (component.type) {
+    case 'header':
+      return content.displayName;
+    case 'about':
+      return component.heading || content.bio.slice(0, 48) || 'Bio';
+    case 'section':
+      return (
+        content.sections.find((item) => item.id === component.contentId)?.heading ??
+        component.contentId
+      );
+    case 'sections':
+      return `${content.sections.length} section${content.sections.length === 1 ? '' : 's'}`;
+    case 'list':
+      return (
+        content.lists.find((item) => item.id === component.contentId)?.title ?? component.contentId
+      );
+    case 'facts':
+      return (
+        content.facts.find((item) => item.id === component.contentId)?.title ?? component.contentId
+      );
+    case 'divider':
+      return component.divider;
+  }
+}
+
+function LayoutPanel({
+  document,
+  content,
+  selected,
+  drag,
+  setDrag,
+  onSelect,
+  onAdd,
+  onMove,
+  onRemove,
+}: {
+  document: ProfileDocument;
+  content: ProfileContent;
+  selected: { region: Region; index: number } | null;
+  drag: { region: Region; index: number } | null;
+  setDrag: (value: { region: Region; index: number } | null) => void;
+  onSelect: (region: Region, index: number) => void;
+  onAdd: (type: (typeof COMPONENT_TYPES)[number]) => void;
+  onMove: (region: Region, index: number, delta: number, to?: Region) => void;
+  onRemove: (region: Region, index: number) => void;
+}) {
+  const { t } = useTranslation();
+  const e = t.editor;
+  const all = [...document.layout.regions.main, ...(document.layout.regions.aside ?? [])];
+  return (
+    <div>
+      <p style={hint}>{e.layoutHint}</p>
+      <h3 style={heading}>{e.addComponent}</h3>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16 }}>
+        {COMPONENT_TYPES.map((type) => (
+          <button
+            key={type}
+            style={tiny}
+            onClick={() => onAdd(type)}
+            disabled={
+              (type === 'header' && all.some((c) => c.type === 'header')) ||
+              (type === 'sections' && all.some((c) => c.type === 'sections'))
+            }
+          >
+            + {type}
+          </button>
+        ))}
+      </div>
+      <RegionList
+        region="main"
+        document={document}
+        content={content}
+        selected={selected}
+        drag={drag}
+        setDrag={setDrag}
+        onSelect={onSelect}
+        onMove={onMove}
+        onRemove={onRemove}
+        showAside={document.layout.kind !== 'single'}
+      />
+      {document.layout.kind !== 'single' && (
+        <RegionList
+          region="aside"
+          document={document}
+          content={content}
+          selected={selected}
+          drag={drag}
+          setDrag={setDrag}
+          onSelect={onSelect}
+          onMove={onMove}
+          onRemove={onRemove}
+          showAside
+        />
+      )}
+    </div>
+  );
+}
+
+function RegionList({
   region,
   document,
   content,
+  selected,
   drag,
   setDrag,
-  move,
-  remove,
-  patch,
+  onSelect,
+  onMove,
+  onRemove,
   showAside,
 }: {
   region: Region;
   document: ProfileDocument;
   content: ProfileContent;
+  selected: { region: Region; index: number } | null;
   drag: { region: Region; index: number } | null;
   setDrag: (value: { region: Region; index: number } | null) => void;
-  move: (region: Region, index: number, delta: number, to?: Region) => void;
-  remove: (index: number) => void;
-  patch: (index: number, patch: Partial<ProfileComponent>) => void;
+  onSelect: (region: Region, index: number) => void;
+  onMove: (region: Region, index: number, delta: number, to?: Region) => void;
+  onRemove: (region: Region, index: number) => void;
   showAside: boolean;
 }) {
   const { t } = useTranslation();
@@ -902,172 +1178,251 @@ function Region({
   const list =
     region === 'main' ? document.layout.regions.main : (document.layout.regions.aside ?? []);
   return (
-    <section aria-label={region === 'main' ? e.main : e.aside} style={panel}>
-      <h3 style={heading}>{region === 'main' ? e.main : e.aside}</h3>
-      <p style={{ color: 'var(--text-muted)', fontSize: 12, marginBottom: 10 }}>{e.dragHint}</p>
+    <section aria-label={region === 'main' ? e.main : e.aside} style={{ marginTop: 14 }}>
+      <h4 style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
+        {region === 'main' ? e.main : e.aside}
+      </h4>
       {list.length === 0 && <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>{e.empty}</p>}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {list.map((component, index) => (
-          <div
-            key={component.id}
-            draggable
-            onDragStart={() => setDrag({ region, index })}
-            onDragOver={(event) => event.preventDefault()}
-            onDrop={() => {
-              if (drag && drag.region === region && drag.index !== index)
-                move(region, drag.index, index - drag.index);
-              setDrag(null);
-            }}
-            style={card}
-          >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {list.map((component, index) => {
+          const isSelected = selected?.region === region && selected.index === index;
+          return (
             <div
-              style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}
+              key={component.id}
+              draggable
+              onDragStart={() => setDrag({ region, index })}
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={() => {
+                if (drag && drag.region === region && drag.index !== index)
+                  onMove(region, drag.index, index - drag.index);
+                setDrag(null);
+              }}
+              style={{
+                ...card,
+                borderColor: isSelected ? 'var(--accent)' : 'var(--border)',
+                boxShadow: isSelected ? '0 0 0 1px var(--accent)' : 'none',
+              }}
             >
-              <strong style={{ fontSize: 14 }}>
-                {component.type} <code style={{ fontSize: 11 }}>{component.id}</code>
-              </strong>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                <button style={tiny} onClick={() => move(region, index, -1)}>
-                  {e.moveUp}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(region, index)}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    textAlign: 'left',
+                    background: 'none',
+                    border: 0,
+                    color: 'var(--text)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <strong style={{ fontSize: 13 }}>{component.type}</strong>
+                  <span
+                    style={{
+                      display: 'block',
+                      color: 'var(--text-muted)',
+                      fontSize: 12,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {componentSummary(component, content)}
+                  </span>
                 </button>
-                <button style={tiny} onClick={() => move(region, index, 1)}>
-                  {e.moveDown}
+                <button
+                  style={tiny}
+                  aria-label={e.moveUp}
+                  onClick={() => onMove(region, index, -1)}
+                >
+                  ↑
+                </button>
+                <button
+                  style={tiny}
+                  aria-label={e.moveDown}
+                  onClick={() => onMove(region, index, 1)}
+                >
+                  ↓
                 </button>
                 {showAside && (
                   <button
                     style={tiny}
-                    onClick={() => move(region, index, 0, region === 'main' ? 'aside' : 'main')}
+                    aria-label={region === 'main' ? e.toAside : e.toMain}
+                    onClick={() => onMove(region, index, 0, region === 'main' ? 'aside' : 'main')}
                   >
-                    {region === 'main' ? e.toAside : e.toMain}
+                    {region === 'main' ? '→' : '←'}
                   </button>
                 )}
-                <button style={{ ...tiny, color: '#ffb4b4' }} onClick={() => remove(index)}>
-                  {e.remove}
+                <button
+                  style={{ ...tiny, color: '#ffb4b4' }}
+                  aria-label={e.remove}
+                  onClick={() => onRemove(region, index)}
+                >
+                  ×
                 </button>
               </div>
             </div>
-
-            <div style={two}>
-              <Choice
-                label={e.surface}
-                value={component.style?.surface ?? 'plain'}
-                options={['plain', 'card', 'outlined', 'accent']}
-                onChange={(value) =>
-                  patch(index, { style: { ...component.style, surface: value as never } })
-                }
-              />
-              <Choice
-                label={e.align}
-                value={component.style?.align ?? 'start'}
-                options={['start', 'center']}
-                onChange={(value) =>
-                  patch(index, { style: { ...component.style, align: value as never } })
-                }
-              />
-              <Choice
-                label={e.width}
-                value={component.style?.width ?? 'normal'}
-                options={['narrow', 'normal', 'wide']}
-                onChange={(value) =>
-                  patch(index, { style: { ...component.style, width: value as never } })
-                }
-              />
-            </div>
-
-            {component.type === 'about' && (
-              <Field
-                label={e.heading}
-                value={component.heading ?? ''}
-                onChange={(value) => patch(index, { heading: value })}
-              />
-            )}
-            {component.type === 'header' && (
-              <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 13 }}>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={component.showTagline}
-                    onChange={(event) => patch(index, { showTagline: event.target.checked })}
-                  />{' '}
-                  {e.showTagline}
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={component.showMood}
-                    onChange={(event) => patch(index, { showMood: event.target.checked })}
-                  />{' '}
-                  {e.showMood}
-                </label>
-              </div>
-            )}
-            {'contentId' in component && (
-              <ContentChoice
-                label={e.contentItem}
-                type={
-                  component.type === 'section'
-                    ? 'section'
-                    : component.type === 'list'
-                      ? 'list'
-                      : 'facts'
-                }
-                value={component.contentId}
-                content={content}
-                onChange={(value) => patch(index, { contentId: value })}
-              />
-            )}
-            {component.type === 'section' && (
-              <Choice
-                label={e.variant}
-                value={component.variant}
-                options={['plain', 'quote', 'highlight']}
-                onChange={(value) => patch(index, { variant: value as never })}
-              />
-            )}
-            {component.type === 'sections' && (
-              <>
-                <Choice
-                  label={e.variant}
-                  value={component.variant}
-                  options={['plain', 'quote', 'highlight']}
-                  onChange={(value) => patch(index, { variant: value as never })}
-                />
-                <Choice
-                  label={e.columns}
-                  value={component.columns}
-                  options={['1', 'auto']}
-                  onChange={(value) => patch(index, { columns: value as never })}
-                />
-              </>
-            )}
-            {component.type === 'list' && (
-              <Choice
-                label={e.presentation}
-                value={component.presentation}
-                options={['bullets', 'numbered', 'chips']}
-                onChange={(value) => patch(index, { presentation: value as never })}
-              />
-            )}
-            {component.type === 'facts' && (
-              <Choice
-                label={e.presentation}
-                value={component.presentation}
-                options={['rows', 'grid']}
-                onChange={(value) => patch(index, { presentation: value as never })}
-              />
-            )}
-            {component.type === 'divider' && (
-              <Choice
-                label={e.divider}
-                value={component.divider}
-                options={['line', 'space', 'dots']}
-                onChange={(value) => patch(index, { divider: value as never })}
-              />
-            )}
-          </div>
-        ))}
+          );
+        })}
       </div>
     </section>
+  );
+}
+
+function ComponentInspector({
+  document,
+  content,
+  selected,
+  onPatch,
+  onRemove,
+}: {
+  document: ProfileDocument;
+  content: ProfileContent;
+  selected: { region: Region; index: number } | null;
+  onPatch: (patch: Partial<ProfileComponent>) => void;
+  onRemove: () => void;
+}) {
+  const { t } = useTranslation();
+  const e = t.editor;
+  if (!selected) return <p style={hint}>{e.selectComponent}</p>;
+  const list =
+    selected.region === 'main'
+      ? document.layout.regions.main
+      : (document.layout.regions.aside ?? []);
+  const component = list[selected.index];
+  if (!component) return <p style={hint}>{e.selectComponent}</p>;
+  return (
+    <div>
+      <p style={hint}>{e.liveHint}</p>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 8,
+          marginBottom: 10,
+        }}
+      >
+        <h3 style={{ ...heading, marginBottom: 0 }}>
+          {e.editComponent}: {component.type}
+        </h3>
+        <button style={{ ...tiny, color: '#ffb4b4' }} onClick={onRemove}>
+          {e.remove}
+        </button>
+      </div>
+      <p style={{ ...hint, marginTop: -4 }}>
+        <code style={{ fontSize: 11 }}>{component.id}</code>
+      </p>
+
+      <div style={two}>
+        <Choice
+          label={e.surface}
+          value={component.style?.surface ?? 'plain'}
+          options={['plain', 'card', 'outlined', 'accent']}
+          onChange={(value) => onPatch({ style: { ...component.style, surface: value as never } })}
+        />
+        <Choice
+          label={e.align}
+          value={component.style?.align ?? 'start'}
+          options={['start', 'center']}
+          onChange={(value) => onPatch({ style: { ...component.style, align: value as never } })}
+        />
+        <Choice
+          label={e.width}
+          value={component.style?.width ?? 'normal'}
+          options={['narrow', 'normal', 'wide']}
+          onChange={(value) => onPatch({ style: { ...component.style, width: value as never } })}
+        />
+      </div>
+
+      {component.type === 'about' && (
+        <Field
+          label={e.heading}
+          value={component.heading ?? ''}
+          onChange={(value) => onPatch({ heading: value })}
+        />
+      )}
+      {component.type === 'header' && (
+        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 13, marginTop: 10 }}>
+          <label>
+            <input
+              type="checkbox"
+              checked={component.showTagline}
+              onChange={(event) => onPatch({ showTagline: event.target.checked })}
+            />{' '}
+            {e.showTagline}
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={component.showMood}
+              onChange={(event) => onPatch({ showMood: event.target.checked })}
+            />{' '}
+            {e.showMood}
+          </label>
+        </div>
+      )}
+      {'contentId' in component && (
+        <ContentChoice
+          label={e.contentItem}
+          type={
+            component.type === 'section' ? 'section' : component.type === 'list' ? 'list' : 'facts'
+          }
+          value={component.contentId}
+          content={content}
+          onChange={(value) => onPatch({ contentId: value })}
+        />
+      )}
+      {component.type === 'section' && (
+        <Choice
+          label={e.variant}
+          value={component.variant}
+          options={['plain', 'quote', 'highlight']}
+          onChange={(value) => onPatch({ variant: value as never })}
+        />
+      )}
+      {component.type === 'sections' && (
+        <>
+          <Choice
+            label={e.variant}
+            value={component.variant}
+            options={['plain', 'quote', 'highlight']}
+            onChange={(value) => onPatch({ variant: value as never })}
+          />
+          <Choice
+            label={e.columns}
+            value={component.columns}
+            options={['1', 'auto']}
+            onChange={(value) => onPatch({ columns: value as never })}
+          />
+        </>
+      )}
+      {component.type === 'list' && (
+        <Choice
+          label={e.presentation}
+          value={component.presentation}
+          options={['bullets', 'numbered', 'chips']}
+          onChange={(value) => onPatch({ presentation: value as never })}
+        />
+      )}
+      {component.type === 'facts' && (
+        <Choice
+          label={e.presentation}
+          value={component.presentation}
+          options={['rows', 'grid']}
+          onChange={(value) => onPatch({ presentation: value as never })}
+        />
+      )}
+      {component.type === 'divider' && (
+        <Choice
+          label={e.divider}
+          value={component.divider}
+          options={['line', 'space', 'dots']}
+          onChange={(value) => onPatch({ divider: value as never })}
+        />
+      )}
+    </div>
   );
 }
 
@@ -1183,6 +1538,12 @@ const panel: CSSProperties = {
   padding: '16px 18px',
 };
 const heading: CSSProperties = { fontSize: 15, fontWeight: 700, marginBottom: 10 };
+const hint: CSSProperties = {
+  color: 'var(--text-muted)',
+  fontSize: 12,
+  lineHeight: 1.5,
+  marginBottom: 12,
+};
 const two: CSSProperties = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fit, minmax(9rem, 1fr))',

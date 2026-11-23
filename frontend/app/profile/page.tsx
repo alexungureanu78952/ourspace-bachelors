@@ -330,14 +330,54 @@ export default function ProfilePage() {
 
             <section style={panel}>
               <h2 style={heading}>{p.editContent}</h2>
-              <div style={{ display: 'grid', gap: 8, fontSize: 14 }}>
-                <Row label={p.displayName} value={profile.displayName} />
-                {content.tagline && <Row label={t.edit.tagline} value={content.tagline} />}
-                {content.mood && <Row label={t.edit.mood} value={content.mood} />}
-                <Row label={t.edit.sections} value={String(content.sections.length)} muted />
-                <Row label={t.edit.lists} value={String(content.lists.length)} muted />
-                <Row label={t.edit.facts} value={String(content.facts.length)} muted />
-              </div>
+              {content.tagline && (
+                <p style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>{content.tagline}</p>
+              )}
+              {content.mood && (
+                <p style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 8 }}>
+                  {t.edit.mood}: {content.mood}
+                </p>
+              )}
+              {content.bio && (
+                <p
+                  style={{
+                    color: 'var(--text-muted)',
+                    fontSize: 14,
+                    lineHeight: 1.55,
+                    marginBottom: 10,
+                  }}
+                >
+                  {content.bio.length > 180 ? content.bio.slice(0, 177) + '…' : content.bio}
+                </p>
+              )}
+              {content.sections.length === 0 &&
+              content.lists.length === 0 &&
+              content.facts.length === 0 ? (
+                <p style={{ color: 'var(--text-muted)', fontSize: 13, lineHeight: 1.5 }}>
+                  {p.noContent}
+                </p>
+              ) : (
+                <div style={{ display: 'grid', gap: 10, marginTop: 8 }}>
+                  {content.sections.length > 0 && (
+                    <ContentGroup
+                      label={t.edit.sections}
+                      values={content.sections.map((section) => section.heading)}
+                    />
+                  )}
+                  {content.lists.length > 0 && (
+                    <ContentGroup
+                      label={t.edit.lists}
+                      values={content.lists.map((list) => list.title)}
+                    />
+                  )}
+                  {content.facts.length > 0 && (
+                    <ContentGroup
+                      label={t.edit.facts}
+                      values={content.facts.map((facts) => facts.title || facts.id)}
+                    />
+                  )}
+                </div>
+              )}
               <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
                 <button onClick={() => router.push('/edit')} style={ghostBtn}>
                   {p.editContent}
@@ -361,13 +401,36 @@ export default function ProfilePage() {
   );
 }
 
-function Row({ label, value, muted }: { label: string; value: string; muted?: boolean }) {
+function ContentGroup({ label, values }: { label: string; values: string[] }) {
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-      <span style={{ color: 'var(--text-muted)' }}>{label}</span>
-      <span style={{ color: muted ? 'var(--text-muted)' : 'var(--text)', textAlign: 'right' }}>
-        {value}
+    <div>
+      <span
+        style={{
+          fontSize: 11,
+          fontWeight: 600,
+          letterSpacing: '0.08em',
+          textTransform: 'uppercase',
+          color: 'var(--text-muted)',
+        }}
+      >
+        {label}
       </span>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+        {values.map((value) => (
+          <span
+            key={value}
+            style={{
+              fontSize: 12,
+              padding: '4px 9px',
+              borderRadius: 999,
+              background: 'var(--surface-2)',
+              border: '1px solid var(--border)',
+            }}
+          >
+            {value}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }

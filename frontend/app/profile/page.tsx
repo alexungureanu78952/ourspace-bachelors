@@ -76,6 +76,21 @@ export default function ProfilePage() {
     });
   }, [auth.kind, router, p.loadError]);
 
+  useEffect(() => {
+    if (!profile) return;
+    const refresh = (): void => {
+      if (document.visibilityState === 'visible') {
+        void loadPage(profile.id).catch(() => undefined);
+      }
+    };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [profile, loadPage]);
+
   if (auth.kind === 'loading') return <Spinner />;
   if (auth.kind !== 'ready') return null;
   if (profile === undefined || (profile && !content)) return <Spinner />;

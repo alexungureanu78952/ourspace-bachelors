@@ -62,6 +62,7 @@ export default function EditPage() {
         initialVersion={loaded.version}
         onCancel={() => router.push('/profile')}
         onViewPage={() => router.push('/profile')}
+        onOpenEditor={() => router.push('/editor')}
       />
     </Shell>
   );
@@ -77,12 +78,14 @@ function ContentForm({
   initialVersion,
   onCancel,
   onViewPage,
+  onOpenEditor,
 }: {
   profileId: string;
   initial: ProfileContent;
   initialVersion: number;
   onCancel: () => void;
   onViewPage: () => void;
+  onOpenEditor: () => void;
 }) {
   const { t } = useTranslation();
   const e = t.edit;
@@ -90,11 +93,13 @@ function ContentForm({
   const [version, setVersion] = useState(initialVersion);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [status, setStatus] = useState('');
   const [loading, setLoading] = useState(false);
 
   const update = <K extends keyof ProfileContent>(key: K, value: ProfileContent[K]): void => {
     setContent((current) => ({ ...current, [key]: value }));
     setSaved(false);
+    setStatus('');
   };
 
   async function handleSubmit(event: React.FormEvent) {
@@ -106,6 +111,7 @@ function ContentForm({
     setLoading(true);
     setError('');
     setSaved(false);
+    setStatus(e.submitting);
     const clean: ProfileContent = {
       ...content,
       displayName: content.displayName.trim(),
@@ -136,7 +142,24 @@ function ContentForm({
       setContent(result.content);
       setVersion(result.version);
       setSaved(true);
+      setStatus(e.updatingPage);
+
+      // Content is embedded in the built page, so saving has to rebuild the current layout.
+      const job = await rebuildLatest(profileId);
+      if (!job) {
+        setStatus('');
+        setError(t.profile.noRevision);
+        return;
+      }
+      if (job.status !== 'succeeded') {
+        setStatus('');
+        setError(job.diagnostics[0]?.message ?? e.fallbackError);
+        return;
+      }
+      setStatus('');
+      onViewPage();
     } catch (caught) {
+      setStatus('');
       setError(
         caught instanceof VersionConflictError
           ? e.versionConflict
@@ -144,27 +167,6 @@ function ContentForm({
             ? caught.message
             : e.fallbackError,
       );
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function rebuildAndView(): Promise<void> {
-    setLoading(true);
-    setError('');
-    try {
-      const job = await rebuildLatest(profileId);
-      if (!job) {
-        setError(t.profile.noRevision);
-        return;
-      }
-      if (job.status !== 'succeeded') {
-        setError(job.diagnostics[0]?.message ?? e.fallbackError);
-        return;
-      }
-      onViewPage();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : e.fallbackError);
     } finally {
       setLoading(false);
     }
@@ -183,9 +185,13 @@ function ContentForm({
       </p>
 
       {error && <ErrorBanner message={error} />}
-      {saved && !error && (
+      {status && (
+        <p role="status" style={{ color: 'var(--text-muted)', fontSize: 14, marginBottom: 16 }}>
+          {status}
+        </p>
+      )}
+      {saved && (
         <div
-          role="status"
           style={{
             display: 'flex',
             gap: 10,
@@ -197,8 +203,11 @@ function ContentForm({
           }}
         >
           <span>{e.saved}</span>
-          <button type="button" onClick={() => void rebuildAndView()} style={ghostBtn}>
-            {t.profile.rebuild}
+          <button type="button" onClick={onViewPage} style={ghostBtn}>
+            {t.profile.yourPage}
+          </button>
+          <button type="button" onClick={onOpenEditor} style={ghostBtn}>
+            {t.profile.openEditor}
           </button>
         </div>
       )}

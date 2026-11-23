@@ -79,6 +79,7 @@ export type Translations = {
     remove: string;
     submit: string;
     submitting: string;
+    updatingPage: string;
     cancel: string;
     displayNameRequired: string;
     versionConflict: string;
@@ -272,8 +273,9 @@ const translations: Record<Locale, Translations> = {
       factValue: 'Value',
       addFactItem: 'Add fact',
       remove: 'Remove',
-      submit: 'Save changes',
+      submit: 'Save and update page',
       submitting: 'Saving…',
+      updatingPage: 'Saved. Updating your page…',
       cancel: 'Cancel',
       displayNameRequired: 'Display name is required.',
       versionConflict: 'This content changed elsewhere. Reload before saving again.',
@@ -471,8 +473,9 @@ const translations: Record<Locale, Translations> = {
       factValue: 'Valoare',
       addFactItem: 'Adaugă fapt',
       remove: 'Elimină',
-      submit: 'Salvează modificările',
+      submit: 'Salvează și actualizează pagina',
       submitting: 'Se salvează…',
+      updatingPage: 'Salvat. Se actualizează pagina…',
       cancel: 'Anulează',
       displayNameRequired: 'Numele afișat este obligatoriu.',
       versionConflict:

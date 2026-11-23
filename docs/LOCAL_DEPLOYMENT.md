@@ -62,6 +62,14 @@ The generator service is disabled until a provider is configured. Initialize cre
 
 The same variables drive npm run benchmark (for example, set LLM_API_KEY_FILE=.local/deployment/llm-api-key in the shell). Without --yes it only prints the worst-case number of calls. Reports are written to .local/benchmarks.
 
+The separate moderator service uses the same provider configuration. Add the account IDs that may perform human moderation to `.local/deployment/profiles.json`:
+
+```json
+"Moderation": { "ModeratorUserIds": ["00000000-0000-0000-0000-000000000000"] }
+```
+
+Those accounts see a Moderation link and can approve pages after the AI review. Empty means nobody can perform human moderation. Recreate the profiles service after editing the file.
+
 ## Browser certificate trust
 
 The local CA is intentionally not installed in your operating system automatically. To trust it for your own Windows account, review .local/deployment/ca.crt and optionally run:

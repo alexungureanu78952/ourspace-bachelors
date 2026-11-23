@@ -738,6 +738,9 @@ export default function ProfilePage() {
                   {p.saveHandle}
                 </button>
               </form>
+              <p style={{ color: 'var(--text-muted)', fontSize: 12, marginBottom: 12 }}>
+                {p.handleAliasHint}
+              </p>
               {content.tagline && (
                 <p style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>{content.tagline}</p>
               )}

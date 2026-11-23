@@ -43,8 +43,17 @@ public sealed class ProfileOperations(IProfileStore store, ICurrentUser currentU
         var ownerId = RequireUser();
         var profile = await store.FindByOwnerAsync(ownerId, cancellationToken);
         if (profile is null) return null;
+        var previousHandle = profile.Handle;
         profile.Update(displayName, bio, handle);
-        await store.UpdateAsync(profile, cancellationToken);
+        if (handle is null)
+        {
+            await store.UpdateAsync(profile, cancellationToken);
+        }
+        else
+        {
+            await store.SaveHandleChangeAsync(profile, previousHandle, clock.GetUtcNow(), cancellationToken);
+        }
+
         return ToResponse(profile);
     }
 
@@ -53,8 +62,9 @@ public sealed class ProfileOperations(IProfileStore store, ICurrentUser currentU
         var ownerId = RequireUser();
         var profile = await store.FindByOwnerAsync(ownerId, cancellationToken);
         if (profile is null) return null;
+        var previousHandle = profile.Handle;
         profile.SetHandle(handle);
-        await store.UpdateAsync(profile, cancellationToken);
+        await store.SaveHandleChangeAsync(profile, previousHandle, clock.GetUtcNow(), cancellationToken);
         return ToResponse(profile);
     }
 

@@ -18,7 +18,13 @@ export default function PublicProfilePage() {
     }
 
     getPublicProfile(handle)
-      .then(setProfile)
+      .then((loaded) => {
+        setProfile(loaded);
+        // Retained usernames redirect to the profile's current canonical address.
+        if (loaded && loaded.handle !== handle) {
+          window.history.replaceState(null, '', '/p/' + encodeURIComponent(loaded.handle));
+        }
+      })
       .catch((caught) => {
         setProfile(null);
         setError(caught instanceof Error ? caught.message : 'Could not load this profile.');

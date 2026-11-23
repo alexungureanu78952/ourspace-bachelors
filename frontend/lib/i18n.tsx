@@ -62,6 +62,7 @@ export type Translations = {
     publicAddress: string;
     saveHandle: string;
     handleSaved: string;
+    handleAliasHint: string;
     emptyTitle: string;
     emptyBody: string;
     openEditor: string;
@@ -315,6 +316,8 @@ const translations: Record<Locale, Translations> = {
       publicAddress: 'Username',
       saveHandle: 'Save username',
       handleSaved: 'Username updated.',
+      handleAliasHint:
+        'Your previous username keeps redirecting here until someone else claims it.',
       emptyTitle: 'Your page is not built yet',
       emptyBody:
         'Design it visually or describe it to AI. Every save is validated and compiled into the page shown here.',
@@ -579,6 +582,7 @@ const translations: Record<Locale, Translations> = {
       publicAddress: 'Nume de utilizator',
       saveHandle: 'Salvează numele de utilizator',
       handleSaved: 'Numele de utilizator a fost actualizat.',
+      handleAliasHint: 'Numele anterior redirecționează aici până când altcineva îl revendică.',
       emptyTitle: 'Pagina ta nu este încă generată',
       emptyBody:
         'Proiectează pagina vizual sau descrie-o AI-ului. Fiecare salvare este validată și compilată în pagina afișată aici.',

@@ -178,6 +178,10 @@ public sealed class RevisionTests
 
         public Task UpdateAsync(Profile profile, CancellationToken cancellationToken) => Task.CompletedTask;
 
+        public Task SaveHandleChangeAsync(
+            Profile profile, string previousHandle, DateTimeOffset now, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
         public Task UpdateContentAsync(Profile profile, int expectedVersion, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 

@@ -624,6 +624,25 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                     b.ToTable("ProfileArtifacts", (string)null);
                 });
 
+            modelBuilder.Entity("OurSpace.Profiles.Domain.ProfileHandleAlias", b =>
+                {
+                    b.Property<string>("Handle")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Handle");
+
+                    b.HasIndex("ProfileId");
+
+                    b.ToTable("ProfileHandleAliases", (string)null);
+                });
+
             modelBuilder.Entity("OurSpace.Profiles.Domain.ProfilePublication", b =>
                 {
                     b.Property<Guid>("ProfileId")
@@ -974,6 +993,15 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("RevisionId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OurSpace.Profiles.Domain.ProfileHandleAlias", b =>
+                {
+                    b.HasOne("OurSpace.Profiles.Domain.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

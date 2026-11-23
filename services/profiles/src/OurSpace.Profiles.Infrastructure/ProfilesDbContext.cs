@@ -17,6 +17,7 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
     public DbSet<PublicationValidation> PublicationValidations => Set<PublicationValidation>();
     public DbSet<ModerationReview> ModerationReviews => Set<ModerationReview>();
     public DbSet<ArtifactRevocation> ArtifactRevocations => Set<ArtifactRevocation>();
+    public DbSet<ProfileHandleAlias> HandleAliases => Set<ProfileHandleAlias>();
 
     /// <summary>
     /// A build job can become terminal through worker completion, creator cancellation or lease expiry. Whichever
@@ -55,6 +56,13 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
         profile.Property(p => p.Content).HasColumnType("jsonb");
         profile.Property(p => p.ContentVersion).HasDefaultValue(1).IsConcurrencyToken();
         profile.HasIndex(p => p.OwnerId).IsUnique().HasFilter("NOT \"IsArchived\"");
+
+        var alias = modelBuilder.Entity<ProfileHandleAlias>();
+        alias.ToTable("ProfileHandleAliases");
+        alias.HasKey(a => a.Handle);
+        alias.Property(a => a.Handle).HasMaxLength(30);
+        alias.HasIndex(a => a.ProfileId);
+        alias.HasOne<Profile>().WithMany().HasForeignKey(a => a.ProfileId).OnDelete(DeleteBehavior.Cascade);
 
         var revision = modelBuilder.Entity<ProfileRevision>();
         revision.ToTable("ProfileRevisions", table =>

@@ -149,7 +149,9 @@ public sealed class PublicationApiTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
         Assert.Equal(newHandle, (await changed.Content.ReadFromJsonAsync<ProfileResponse>())!.Handle);
         using var oldAddress = await anonymous.GetAsync($"/api/v1/public/profiles/{profile.Handle}");
-        Assert.Equal(HttpStatusCode.NotFound, oldAddress.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, oldAddress.StatusCode);
+        Assert.Equal(newHandle,
+            (await oldAddress.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("handle").GetString());
         using var newAddress = await anonymous.GetAsync($"/api/v1/public/profiles/{newHandle}");
         Assert.Equal(HttpStatusCode.OK, newAddress.StatusCode);
 
@@ -159,6 +161,51 @@ public sealed class PublicationApiTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NotFound, after.StatusCode);
         using var afterArtifact = await anonymous.GetAsync($"/public/profiles/{profileId}");
         Assert.Equal(HttpStatusCode.NotFound, afterArtifact.StatusCode);
+    }
+
+    [Fact]
+    public async Task OldUsernameRedirectsUntilAnotherAccountClaimsIt()
+    {
+        var (factory, _) = await FreshFactoryAsync();
+        await using var _factory = factory;
+        using var owner = User(factory);
+        using var worker = Worker(factory);
+        var oldHandle = "alias-" + Guid.NewGuid().ToString("N")[..8];
+        var newHandle = "aliasnew-" + Guid.NewGuid().ToString("N")[..8];
+        var (profileId, artifactId) = await BuildArtifactAsync(owner, worker, oldHandle);
+        using var published = await PutAsync(owner, profileId, 1, artifactId);
+        Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+        await ApproveWithAiAsync(worker);
+
+        using var renamed = await owner.PutAsJsonAsync(
+            "/api/v1/profiles/me/handle", new { handle = newHandle });
+        Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
+
+        using var anonymous = factory.CreateClient();
+        using var oldAddress = await anonymous.GetAsync($"/api/v1/public/profiles/{oldHandle}");
+        Assert.Equal(HttpStatusCode.OK, oldAddress.StatusCode);
+        var oldBody = await oldAddress.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(profileId, oldBody.GetProperty("profileId").GetGuid());
+        Assert.Equal(newHandle, oldBody.GetProperty("handle").GetString());
+
+        // A different account can claim the retained username. The alias disappears and the address now
+        // belongs to the new profile.
+        using var claimant = User(factory);
+        var (claimantProfile, claimantArtifact) = await BuildArtifactAsync(claimant, worker, oldHandle);
+        using var claimantPublished = await PutAsync(claimant, claimantProfile, 1, claimantArtifact);
+        Assert.Equal(HttpStatusCode.OK, claimantPublished.StatusCode);
+        await ApproveWithAiAsync(worker);
+
+        using var claimed = await anonymous.GetAsync($"/api/v1/public/profiles/{oldHandle}");
+        Assert.Equal(HttpStatusCode.OK, claimed.StatusCode);
+        var claimedBody = await claimed.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(claimantProfile, claimedBody.GetProperty("profileId").GetGuid());
+        Assert.Equal(oldHandle, claimedBody.GetProperty("handle").GetString());
+
+        using var original = await anonymous.GetAsync($"/api/v1/public/profiles/{newHandle}");
+        Assert.Equal(HttpStatusCode.OK, original.StatusCode);
+        Assert.Equal(profileId, (await original.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("profileId").GetGuid());
     }
 
     [Fact]
@@ -345,9 +392,11 @@ public sealed class PublicationApiTests(PostgresFixture postgres)
         Assert.Empty(await database.PublicationAudits.Where(item => item.ProfileId == profileId).ToListAsync());
     }
 
-    private static async Task<(Guid ProfileId, Guid ArtifactId)> BuildArtifactAsync(HttpClient owner, HttpClient worker)
+    private static async Task<(Guid ProfileId, Guid ArtifactId)> BuildArtifactAsync(
+        HttpClient owner, HttpClient worker, string? handle = null)
     {
-        using var profile = await owner.PostAsJsonAsync("/api/v1/profiles/", new { displayName = "Publisher" });
+        using var profile = await owner.PostAsJsonAsync(
+            "/api/v1/profiles/", new { displayName = "Publisher", handle });
         var profileId = (await profile.Content.ReadFromJsonAsync<ProfileResponse>())!.Id;
         using var revisionResponse = await owner.PostAsJsonAsync($"/api/v1/profiles/{profileId}/revisions", new
         {

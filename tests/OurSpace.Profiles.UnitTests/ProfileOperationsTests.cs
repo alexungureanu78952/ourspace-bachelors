@@ -142,6 +142,13 @@ public sealed class ProfileOperationsTests
             return Task.CompletedTask;
         }
 
+        public Task SaveHandleChangeAsync(
+            Profile profile, string previousHandle, DateTimeOffset now, CancellationToken cancellationToken)
+        {
+            UpdateCount++;
+            return Task.CompletedTask;
+        }
+
         public Task UpdateContentAsync(Profile profile, int expectedVersion, CancellationToken cancellationToken)
         {
             UpdateCount++;

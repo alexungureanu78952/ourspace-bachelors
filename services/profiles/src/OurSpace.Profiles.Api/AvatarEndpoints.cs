@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.Options;
 using OurSpace.Profiles.Application;
 
 namespace OurSpace.Profiles.Api;
@@ -49,6 +50,15 @@ internal static class AvatarEndpoints
             await operations.GetStatusAsync(profileId, jobId, cancellationToken) is { } job
                 ? Results.Ok(job)
                 : Results.NotFound());
+
+        api.MapPost("/assets/garbage-collection", async (
+            AvatarOperations operations, IOptions<AvatarMaintenanceSettings> settings,
+            CancellationToken cancellationToken) =>
+        {
+            var deleted = await operations.CollectGarbageAsync(
+                settings.Value.RetentionHours, cancellationToken);
+            return Results.Ok(new { deleted });
+        });
     }
 
     public static void MapAvatarWorkerEndpoints(this RouteGroupBuilder worker)

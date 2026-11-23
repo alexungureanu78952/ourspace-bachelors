@@ -4,12 +4,21 @@ using OurSpace.Profiles.Domain;
 namespace OurSpace.Profiles.Application;
 
 public sealed record AvatarJobResponse(
-    Guid JobId, string Status, Guid? AssetId, string? FailureReason);
+    Guid JobId, string Status, string? AssetId, string? FailureReason);
 
 public sealed record AvatarClaim(
     Guid JobId, long FencingToken, DateTimeOffset LeaseExpiresAt, string OriginalBase64);
 
 public sealed record AvatarAssetContent(byte[] Bytes, string ContentType, string Sha256, DateTimeOffset CreatedAt);
+
+public sealed class AvatarMaintenanceSettings
+{
+    /// <summary>How long an unreferenced asset is retained before garbage collection.</summary>
+    public int RetentionHours { get; set; } = 24;
+
+    /// <summary>How often the background collector runs.</summary>
+    public int IntervalMinutes { get; set; } = 60;
+}
 
 /// <summary>
 /// Owner upload and bounded-worker protocol for profile pictures. Uploads are stored as jobs; image decoding and
@@ -92,6 +101,17 @@ public sealed class AvatarOperations(
         }
     }
 
+    /// <summary>Administrator-triggered garbage collection using the configured retention.</summary>
+    public async Task<int> CollectGarbageAsync(
+        int retentionHours, CancellationToken cancellationToken)
+    {
+        if (!currentUser.IsInRole(ModerationOperations.AdministratorRole))
+            throw new ModerationForbiddenException();
+        if (retentionHours is < 1 or > 8760)
+            throw new ModerationStateException("Avatar retention must be between 1 and 8760 hours.");
+        return await avatars.CollectGarbageAsync(clock.GetUtcNow().AddHours(-retentionHours), cancellationToken);
+    }
+
     public Task<AvatarAssetContent?> FindAssetAsync(Guid assetId, CancellationToken cancellationToken) =>
         FindAssetCoreAsync(assetId, cancellationToken);
 
@@ -113,6 +133,6 @@ public sealed class AvatarOperations(
             AvatarJobStatus.Failed => "failed",
             _ => "unknown",
         },
-        job.AssetId,
+        job.AssetId?.ToString("N"),
         job.FailureReason);
 }

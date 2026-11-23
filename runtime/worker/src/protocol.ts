@@ -77,6 +77,7 @@ export interface ModerationClaim {
   lists: { id: string; title: string; items: string[] }[];
   facts: { id: string; title: string; items: { label: string; value: string }[] }[];
   links: { id: string; label: string; url: string }[];
+  avatar: { assetId: string; alt: string } | null;
 }
 
 /** Response of POST /internal/v1/avatar-jobs/claim. */

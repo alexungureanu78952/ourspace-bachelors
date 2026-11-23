@@ -34,6 +34,13 @@ builder.Services.AddScoped<PublicProfileOperations>();
 builder.Services.AddScoped<ModerationOperations>();
 builder.Services.AddScoped<ArtifactOperations>();
 builder.Services.AddScoped<AvatarOperations>();
+builder.Services.AddOptions<AvatarMaintenanceSettings>()
+    .BindConfiguration("Avatars")
+    .Validate(settings => settings.RetentionHours is >= 1 and <= 8760 &&
+        settings.IntervalMinutes is >= 1 and <= 1440,
+        "Avatars retention must be 1-8760 hours and the interval 1-1440 minutes.")
+    .ValidateOnStart();
+builder.Services.AddHostedService<AvatarGarbageCollector>();
 builder.Services.AddScoped<GenerationOperations>();
 builder.Services.AddScoped<GenerationWorkerOperations>();
 var generationSettings = builder.Configuration.GetSection("Generation").Get<GenerationSettings>() ?? new GenerationSettings();

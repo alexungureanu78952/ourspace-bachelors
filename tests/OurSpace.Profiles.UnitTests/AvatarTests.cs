@@ -39,6 +39,20 @@ public sealed class AvatarTests
     }
 
     [Fact]
+    public void AvatarReviewsRequireAHumanDecisionEvenAfterAiApproval()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var review = ModerationReview.Create(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), now);
+        review.Claim(1, now, TimeSpan.FromMinutes(1));
+        review.ReportAi(1, true, "test", "test", "", "Looks fine.", true, now);
+        Assert.Equal(ModerationStatus.PendingHuman, review.Status);
+        Assert.Contains("human review", review.AiReason, StringComparison.OrdinalIgnoreCase);
+
+        review.Decide(Guid.NewGuid(), true, "Image reviewed.", now);
+        Assert.Equal(ModerationStatus.Approved, review.Status);
+    }
+
+    [Fact]
     public void ProcessedAssetsMustBeBoundedWebPImages()
     {
         var job = AvatarJob.Create(

@@ -58,12 +58,53 @@ public sealed class AvatarApiTests(PostgresFixture postgres) : IClassFixture<Pos
         }
 
         using var anonymous = factory.CreateClient();
-        using var response = await anonymous.GetAsync($"/assets/{asset.Id}");
+        using var response = await anonymous.GetAsync($"/assets/{asset.Id:N}");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("image/webp", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal(bytes, await response.Content.ReadAsByteArrayAsync());
         Assert.Equal("public, max-age=31536000, immutable", response.Headers.CacheControl?.ToString());
         Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
+    }
+
+    [Fact]
+    public async Task GarbageCollectionRemovesOldUnreferencedAssets()
+    {
+        await using var factory = new ProfileApiFactory(postgres.ProfilesConnection);
+        using var owner = await OwnerClientAsync(factory);
+        var profileId = await CreateProfileAsync(owner);
+        var profile = await owner.GetFromJsonAsync<ProfileResponse>($"/api/v1/profiles/{profileId}");
+        var old = DateTimeOffset.UtcNow.AddDays(-2);
+        var job = AvatarJob.Create(Guid.NewGuid(), profileId, profile!.OwnerId, [1], old);
+        var bytes = new byte[]
+        {
+            (byte)'R', (byte)'I', (byte)'F', (byte)'F', 0, 0, 0, 0,
+            (byte)'W', (byte)'E', (byte)'B', (byte)'P',
+        };
+        var asset = ProfileAsset.Create(Guid.NewGuid(), job, bytes, new string('a', 64), 1, 1, old);
+
+        await using (var database = Database())
+        {
+            database.ProfileAssets.Add(asset);
+            await database.SaveChangesAsync();
+        }
+
+        using var admin = await AdminClientAsync(factory);
+        using var collected = await admin.PostAsync("/api/v1/assets/garbage-collection", null);
+        Assert.Equal(HttpStatusCode.OK, collected.StatusCode);
+        var result = await collected.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(result.GetProperty("deleted").GetInt32() >= 1);
+
+        using var anonymous = factory.CreateClient();
+        using var assetResponse = await anonymous.GetAsync($"/assets/{asset.Id}");
+        Assert.Equal(HttpStatusCode.NotFound, assetResponse.StatusCode);
+    }
+
+    private static Task<HttpClient> AdminClientAsync(ProfileApiFactory factory)
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-User", Guid.NewGuid().ToString());
+        client.DefaultRequestHeaders.Add("X-Test-Role", "admin");
+        return Task.FromResult(client);
     }
 
     private ProfilesDbContext Database() =>

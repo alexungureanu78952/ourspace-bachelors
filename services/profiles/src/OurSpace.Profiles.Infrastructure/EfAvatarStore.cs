@@ -59,4 +59,20 @@ public sealed class EfAvatarStore(ProfilesDbContext database) : IAvatarStore
     public Task<ProfileAsset?> FindAssetAsync(Guid assetId, CancellationToken cancellationToken) =>
         database.ProfileAssets.AsNoTracking()
             .SingleOrDefaultAsync(asset => asset.Id == assetId, cancellationToken);
+
+    public Task<int> CollectGarbageAsync(DateTimeOffset cutoff, CancellationToken cancellationToken) =>
+        database.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM "ProfileAssets" asset
+            WHERE asset."CreatedAt" < {cutoff}
+              AND NOT EXISTS (
+                  SELECT 1 FROM "Profiles" profile
+                  WHERE profile."Content" IS NOT NULL
+                    AND profile."Content"->'avatar'->>'assetId' =
+                        replace(asset."Id"::text, '-', ''))
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM "ProfilePublications" publication
+                  JOIN "ProfileArtifacts" artifact ON publication."ArtifactId" = artifact."Id"
+                  WHERE artifact."AvatarAssetId" = asset."Id")
+            """, cancellationToken);
 }

@@ -31,9 +31,14 @@ public sealed class ProfileArtifact
     /// <summary>The runtime's artifact metadata document as produced by assembleArtifact.</summary>
     public string Metadata { get; private set; } = "{}";
 
+    /// <summary>The avatar asset embedded in this artifact, if any. Used to keep live assets until publication changes.</summary>
+    public Guid? AvatarAssetId { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
-    public static ProfileArtifact Create(Guid id, BuildJob job, BuildAttempt attempt, ProfileRevision revision, VerifiedArtifact verified, DateTimeOffset now)
+    public static ProfileArtifact Create(
+        Guid id, BuildJob job, BuildAttempt attempt, ProfileRevision revision, VerifiedArtifact verified,
+        DateTimeOffset now, Guid? avatarAssetId = null)
     {
         ArgumentNullException.ThrowIfNull(job);
         ArgumentNullException.ThrowIfNull(attempt);
@@ -62,6 +67,7 @@ public sealed class ProfileArtifact
             Html = verified.Html,
             Headers = verified.HeadersJson,
             Metadata = verified.MetadataJson,
+            AvatarAssetId = avatarAssetId,
             CreatedAt = BuildJob.Truncate(now),
         };
     }

@@ -14,4 +14,10 @@ public interface IAvatarStore
     Task SaveAsync(AvatarJob job, ProfileAsset? asset, CancellationToken cancellationToken);
 
     Task<ProfileAsset?> FindAssetAsync(Guid assetId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Deletes old assets that no current profile content and no current publication still references. Historical
+    /// artifacts are deliberately not retained: once the owner removes a picture, the asset is disposable.
+    /// </summary>
+    Task<int> CollectGarbageAsync(DateTimeOffset cutoff, CancellationToken cancellationToken);
 }

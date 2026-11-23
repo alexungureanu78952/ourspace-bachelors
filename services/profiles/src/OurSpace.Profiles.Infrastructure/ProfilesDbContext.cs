@@ -141,6 +141,9 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
         artifact.HasIndex(a => a.BuildAttemptId).IsUnique();
         artifact.HasIndex(a => a.RevisionId);
         artifact.HasIndex(a => new { a.ProfileId, a.CreatedAt });
+        artifact.HasIndex(a => a.AvatarAssetId);
+        artifact.HasOne<ProfileAsset>().WithMany().HasForeignKey(a => a.AvatarAssetId)
+            .OnDelete(DeleteBehavior.SetNull);
         artifact.HasOne<ProfileRevision>().WithMany().HasForeignKey(a => a.RevisionId).OnDelete(DeleteBehavior.Restrict);
         artifact.HasOne<BuildAttempt>().WithMany().HasForeignKey(a => a.BuildAttemptId).OnDelete(DeleteBehavior.Restrict);
 
@@ -268,7 +271,7 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
         avatarJob.HasIndex(j => new { j.Status, j.CreatedAt });
         avatarJob.HasIndex(j => j.LeaseExpiresAt);
         avatarJob.HasOne<Profile>().WithMany().HasForeignKey(j => j.ProfileId).OnDelete(DeleteBehavior.Cascade);
-        avatarJob.HasOne<ProfileAsset>().WithMany().HasForeignKey(j => j.AssetId).OnDelete(DeleteBehavior.Restrict);
+        avatarJob.HasOne<ProfileAsset>().WithMany().HasForeignKey(j => j.AssetId).OnDelete(DeleteBehavior.SetNull);
 
         var asset = modelBuilder.Entity<ProfileAsset>();
         asset.ToTable("ProfileAssets", table =>

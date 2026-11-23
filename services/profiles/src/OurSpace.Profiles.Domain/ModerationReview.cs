@@ -81,14 +81,18 @@ public sealed class ModerationReview
 
     public void ReportAi(
         long fencingToken, bool approved, string provider, string model, string categories, string reason,
-        DateTimeOffset now)
+        bool requireHuman, DateTimeOffset now)
     {
         RequireLease(fencingToken);
         AiProvider = Clip(provider, 100);
         AiModel = Clip(model, 100);
-        AiCategories = Clip(categories, 1000);
-        AiReason = Clip(reason, MaxReasonLength);
-        Status = approved ? ModerationStatus.Approved : ModerationStatus.Rejected;
+        AiCategories = Clip(
+            requireHuman ? (categories.Length == 0 ? "avatar" : categories + ", avatar") : categories, 1000);
+        AiReason = Clip(
+            requireHuman ? reason + " Profile picture requires human review." : reason, MaxReasonLength);
+        Status = approved
+            ? requireHuman ? ModerationStatus.PendingHuman : ModerationStatus.Approved
+            : ModerationStatus.Rejected;
         LeaseExpiresAt = null;
         UpdatedAt = now.ToUniversalTime();
     }

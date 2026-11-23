@@ -78,7 +78,13 @@ public sealed record ProfileContent(
         var links = (Links ?? [])
             .Select(link => link with { Url = NormalizeExternalUrl(link.Url) })
             .ToArray();
-        return this with { Links = links };
+        var avatar = Avatar;
+        if (avatar is not null && Guid.TryParse(avatar.AssetId, out var assetId))
+        {
+            avatar = avatar with { AssetId = assetId.ToString("N") };
+        }
+
+        return this with { Links = links, Avatar = avatar };
     }
 
     public string Serialize() => JsonSerializer.Serialize(this, JsonOptions);

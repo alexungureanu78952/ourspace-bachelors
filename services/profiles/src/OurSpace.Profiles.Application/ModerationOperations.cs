@@ -16,7 +16,8 @@ public sealed record ModerationClaim(
     IReadOnlyList<ProfileContentSection> Sections,
     IReadOnlyList<ProfileContentList> Lists,
     IReadOnlyList<ProfileContentFacts> Facts,
-    IReadOnlyList<ProfileContentLink> Links);
+    IReadOnlyList<ProfileContentLink> Links,
+    ProfileContentAvatar? Avatar);
 
 public sealed class ModerationForbiddenException() : Exception("Administrator access is required.");
 public sealed class ModerationStateException(string message) : Exception(message);
@@ -122,7 +123,7 @@ public sealed class ModerationOperations(
         return new ModerationClaim(
             review.Id, review.FencingToken, review.LeaseExpiresAt!.Value,
             content.DisplayName, content.Tagline, content.Mood, content.Bio,
-            content.Sections, content.Lists, content.Facts, content.Links ?? []);
+            content.Sections, content.Lists, content.Facts, content.Links ?? [], content.Avatar);
     }
 
     public async Task HeartbeatAsync(Guid reviewId, long fencingToken, CancellationToken cancellationToken)
@@ -139,9 +140,12 @@ public sealed class ModerationOperations(
     {
         var review = await reviews.FindAsync(reviewId, cancellationToken)
             ?? throw new StaleModerationLeaseException();
+        var profile = await profiles.FindAsync(review.ProfileId, cancellationToken);
+        var avatarNeedsHumanReview = profile?.GetContent().Avatar is not null;
         var now = clock.GetUtcNow();
         if (approved is { } decision)
-            review.ReportAi(fencingToken, decision, provider, model, categories, reason, now);
+            review.ReportAi(
+                fencingToken, decision, provider, model, categories, reason, avatarNeedsHumanReview, now);
         else
             review.ReportAiFailure(fencingToken, reason, now);
         await reviews.SaveAsync(review, cancellationToken);

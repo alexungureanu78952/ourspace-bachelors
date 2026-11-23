@@ -614,6 +614,9 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<Guid?>("AvatarAssetId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("BuildAttemptId")
                         .HasColumnType("uuid");
 
@@ -679,6 +682,8 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                         .IsFixedLength();
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AvatarAssetId");
 
                     b.HasIndex("BuildAttemptId")
                         .IsUnique();
@@ -1039,7 +1044,7 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                     b.HasOne("OurSpace.Profiles.Domain.ProfileAsset", null)
                         .WithMany()
                         .HasForeignKey("AssetId")
-                        .OnDelete(DeleteBehavior.Restrict);
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("OurSpace.Profiles.Domain.Profile", null)
                         .WithMany()
@@ -1110,6 +1115,11 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
 
             modelBuilder.Entity("OurSpace.Profiles.Domain.ProfileArtifact", b =>
                 {
+                    b.HasOne("OurSpace.Profiles.Domain.ProfileAsset", null)
+                        .WithMany()
+                        .HasForeignKey("AvatarAssetId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("OurSpace.Profiles.Domain.BuildAttempt", null)
                         .WithMany()
                         .HasForeignKey("BuildAttemptId")

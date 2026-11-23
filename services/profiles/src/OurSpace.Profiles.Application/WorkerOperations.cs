@@ -86,7 +86,8 @@ public sealed class WorkerOperations(IRevisionStore revisions, IBuildStore build
                 ?? throw new InvalidOperationException("A job's revision is missing.");
             var verified = ArtifactVerifier.Verify(revision, submitted.Html, submitted.Headers, submitted.Metadata);
             var attempt = job.Attempts.Single(a => a.FencingToken == job.FencingToken);
-            artifact = ProfileArtifact.Create(Guid.NewGuid(), job, attempt, revision, verified, now);
+            artifact = ProfileArtifact.Create(
+                Guid.NewGuid(), job, attempt, revision, verified, now, AvatarAssetId(job.DataSnapshot));
         }
 
         // Stale leases are rejected here before anything is stored; a cancelled job stores no artifact.
@@ -106,6 +107,27 @@ public sealed class WorkerOperations(IRevisionStore revisions, IBuildStore build
         {
             throw new StaleLeaseException("The job changed concurrently: " + exception.Message);
         }
+    }
+
+    private static Guid? AvatarAssetId(string dataSnapshot)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(dataSnapshot);
+            if (document.RootElement.TryGetProperty("avatar", out var avatar) &&
+                avatar.ValueKind == JsonValueKind.Object &&
+                avatar.TryGetProperty("assetId", out var assetId) &&
+                Guid.TryParse(assetId.GetString(), out var parsed))
+            {
+                return parsed;
+            }
+        }
+        catch (JsonException)
+        {
+            // The build validator will reject a malformed snapshot before this point.
+        }
+
+        return null;
     }
 
     internal static List<BuildDiagnostic> NormalizeDiagnostics(IReadOnlyList<BuildDiagnostic>? diagnostics)

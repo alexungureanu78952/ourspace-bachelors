@@ -50,6 +50,15 @@ export type Translations = {
     appealPlaceholder: string;
     appealing: string;
     appealSent: string;
+    history: string;
+    historyEmpty: string;
+    currentVersion: string;
+    restore: string;
+    restoreHint: string;
+    restoreConfirm: string;
+    unpublish: string;
+    unpublishing: string;
+    unpublishConfirm: string;
     publicAddress: string;
     saveHandle: string;
     handleSaved: string;
@@ -293,6 +302,16 @@ const translations: Record<Locale, Translations> = {
       appealPlaceholder: 'Why should this page be published?',
       appealing: 'Sending appeal…',
       appealSent: 'Appeal sent. A human moderator will review it.',
+      history: 'Publish history',
+      historyEmpty: 'No publication changes yet.',
+      currentVersion: 'Current',
+      restore: 'Restore',
+      restoreHint:
+        'Restoring validates the selected artifact again and requires the same consent before publishing.',
+      restoreConfirm: 'Restore this version as the public page?',
+      unpublish: 'Unpublish',
+      unpublishing: 'Unpublishing…',
+      unpublishConfirm: 'Take the public page offline?',
       publicAddress: 'Username',
       saveHandle: 'Save username',
       handleSaved: 'Username updated.',
@@ -547,6 +566,16 @@ const translations: Record<Locale, Translations> = {
       appealPlaceholder: 'De ce ar trebui publicată această pagină?',
       appealing: 'Se trimite apelul…',
       appealSent: 'Apel trimis. Un moderator uman îl va verifica.',
+      history: 'Istoric publicări',
+      historyEmpty: 'Încă nu există modificări de publicare.',
+      currentVersion: 'Curentă',
+      restore: 'Restaurează',
+      restoreHint:
+        'Restaurarea validează din nou versiunea selectată și cere același consimțământ înainte de publicare.',
+      restoreConfirm: 'Restaurezi această versiune ca pagină publică?',
+      unpublish: 'Retrage pagina',
+      unpublishing: 'Se retrage…',
+      unpublishConfirm: 'Retragi pagina publică?',
       publicAddress: 'Nume de utilizator',
       saveHandle: 'Salvează numele de utilizator',
       handleSaved: 'Numele de utilizator a fost actualizat.',

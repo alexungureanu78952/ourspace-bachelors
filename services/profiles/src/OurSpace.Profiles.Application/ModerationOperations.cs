@@ -26,7 +26,8 @@ public sealed class ModerationStateException(string message) : Exception(message
 /// publication validation still runs before a page can be published at all.
 /// </summary>
 public sealed class ModerationOperations(
-    IProfileStore profiles, IModerationStore reviews, ICurrentUser currentUser, TimeProvider clock)
+    IProfileStore profiles, IModerationStore reviews, IArtifactRevocationStore revocations,
+    ICurrentUser currentUser, TimeProvider clock)
 {
     public const string AdministratorRole = "admin";
     public static readonly TimeSpan Lease = TimeSpan.FromSeconds(120);
@@ -67,6 +68,8 @@ public sealed class ModerationOperations(
         if (review is null) return null;
         var profile = await profiles.FindAsync(review.ProfileId, cancellationToken);
         if (profile is null || !profile.IsOwnedBy(userId)) return null;
+        if (await revocations.FindAsync(review.ArtifactId, cancellationToken) is not null)
+            throw new ModerationStateException("This page was revoked by an operator and cannot be appealed.");
         try
         {
             review.Appeal(notes, clock.GetUtcNow());
@@ -107,6 +110,13 @@ public sealed class ModerationOperations(
         if (review is null) return null;
         var profile = await profiles.FindAsync(review.ProfileId, cancellationToken)
             ?? throw new InvalidOperationException("A moderation review's profile is missing.");
+        if (await revocations.FindAsync(review.ArtifactId, cancellationToken) is not null)
+        {
+            review.Revoke("The artifact was revoked before review completed.", clock.GetUtcNow());
+            await reviews.SaveAsync(review, cancellationToken);
+            return null;
+        }
+
         var content = profile.GetContent();
         return new ModerationClaim(
             review.Id, review.FencingToken, review.LeaseExpiresAt!.Value,

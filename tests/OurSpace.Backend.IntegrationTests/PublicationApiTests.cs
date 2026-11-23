@@ -49,6 +49,8 @@ public sealed class PublicationApiTests(PostgresFixture postgres)
         Assert.NotNull(history);
         Assert.Equal(["unpublish", "publish"], history.Select(item => item.Action));
         Assert.All(history, item => Assert.Equal(profileId, item.ProfileId));
+        Assert.NotNull(history[1].NewArtifactCreatedAt);
+        Assert.NotNull(history[1].NewArtifactRevisionId);
 
         await using var database = Database(connection);
         Assert.Equal(2, await database.PublicationAudits.CountAsync(item => item.ProfileId == profileId));
@@ -265,6 +267,54 @@ public sealed class PublicationApiTests(PostgresFixture postgres)
         using var moderator = Moderator(factory);
         var queue = await moderator.GetFromJsonAsync<List<JsonElement>>("/api/v1/moderation/reviews");
         Assert.Contains(queue!, item => item.GetProperty("id").GetGuid() == publication.ModerationReviewId);
+    }
+
+    [Fact]
+    public async Task AdminRevocationHidesThePageAndBlocksRepublishing()
+    {
+        var (factory, _) = await FreshFactoryAsync();
+        await using var _factory = factory;
+        using var owner = User(factory);
+        using var worker = Worker(factory);
+        var (profileId, artifactId) = await BuildArtifactAsync(owner, worker);
+        var profile = await owner.GetFromJsonAsync<ProfileResponse>($"/api/v1/profiles/{profileId}");
+        Assert.NotNull(profile);
+        using var published = await PutAsync(owner, profileId, 1, artifactId);
+        Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+        await ApproveWithAiAsync(worker);
+
+        using var anonymous = factory.CreateClient();
+        using var visible = await anonymous.GetAsync($"/api/v1/public/profiles/{profile.Handle}");
+        Assert.Equal(HttpStatusCode.OK, visible.StatusCode);
+
+        using var ordinary = Moderator(factory, administrator: false);
+        using var forbidden = await ordinary.PostAsJsonAsync(
+            $"/api/v1/artifacts/{artifactId}/revocation", new { reason = "No access." });
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+
+        using var moderator = Moderator(factory);
+        using var revoked = await moderator.PostAsJsonAsync(
+            $"/api/v1/artifacts/{artifactId}/revocation",
+            new { reason = "Malicious redirect added after publication." });
+        Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
+        var revocation = await revoked.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(artifactId, revocation.GetProperty("artifactId").GetGuid());
+
+        using var hidden = await anonymous.GetAsync($"/api/v1/public/profiles/{profile.Handle}");
+        Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+        using var hiddenArtifact = await anonymous.GetAsync($"/public/profiles/{profileId}");
+        Assert.Equal(HttpStatusCode.NotFound, hiddenArtifact.StatusCode);
+
+        var rejected = await owner.GetFromJsonAsync<PublicationResponse>(
+            $"/api/v1/profiles/{profileId}/publication");
+        Assert.Equal("rejected", rejected!.ModerationStatus);
+        Assert.Contains("Revoked", rejected.ModerationReason);
+
+        using var republish = await PutAsync(owner, profileId, 2, artifactId);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, republish.StatusCode);
+        var validation = await owner.GetFromJsonAsync<PublicationValidationResponse>(
+            $"/api/v1/profiles/{profileId}/publication/validation?artifactId={artifactId}");
+        Assert.Contains(validation!.Errors, item => item.Code == "ARTIFACT_REVOKED");
     }
 
     [Fact]

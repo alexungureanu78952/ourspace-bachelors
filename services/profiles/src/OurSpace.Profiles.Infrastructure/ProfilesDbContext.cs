@@ -16,6 +16,7 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
     public DbSet<PublicationAudit> PublicationAudits => Set<PublicationAudit>();
     public DbSet<PublicationValidation> PublicationValidations => Set<PublicationValidation>();
     public DbSet<ModerationReview> ModerationReviews => Set<ModerationReview>();
+    public DbSet<ArtifactRevocation> ArtifactRevocations => Set<ArtifactRevocation>();
 
     /// <summary>
     /// A build job can become terminal through worker completion, creator cancellation or lease expiry. Whichever
@@ -229,6 +230,16 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
         moderation.HasIndex(r => new { r.ProfileId, r.ArtifactId }).IsUnique();
         moderation.HasOne<Profile>().WithMany().HasForeignKey(r => r.ProfileId).OnDelete(DeleteBehavior.Restrict);
         moderation.HasOne<ProfileArtifact>().WithMany().HasForeignKey(r => r.ArtifactId).OnDelete(DeleteBehavior.Restrict);
+
+        var revocation = modelBuilder.Entity<ArtifactRevocation>();
+        revocation.ToTable("ArtifactRevocations");
+        revocation.HasKey(r => r.Id);
+        revocation.Property(r => r.Id).ValueGeneratedNever();
+        revocation.Property(r => r.Reason).HasMaxLength(ArtifactRevocation.MaxReasonLength);
+        revocation.HasIndex(r => r.ArtifactId).IsUnique();
+        revocation.HasIndex(r => new { r.ProfileId, r.CreatedAt });
+        revocation.HasOne<Profile>().WithMany().HasForeignKey(r => r.ProfileId).OnDelete(DeleteBehavior.Restrict);
+        revocation.HasOne<ProfileArtifact>().WithMany().HasForeignKey(r => r.ArtifactId).OnDelete(DeleteBehavior.Restrict);
 
         var validation = modelBuilder.Entity<PublicationValidation>();
         validation.ToTable("PublicationValidations", table =>

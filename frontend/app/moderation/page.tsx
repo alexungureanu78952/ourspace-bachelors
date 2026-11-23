@@ -6,6 +6,7 @@ import {
   getModerationAccess,
   getModerationReview,
   getModerationReviews,
+  revokeArtifact,
   type ModerationReview,
   type ModerationReviewDetail,
 } from '../../lib/api';
@@ -25,9 +26,11 @@ export default function ModerationPage() {
   const [reviews, setReviews] = useState<ModerationReview[]>([]);
   const [detail, setDetail] = useState<ModerationReviewDetail | null>(null);
   const [notes, setNotes] = useState('');
+  const [revokeReason, setRevokeReason] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [revoking, setRevoking] = useState(false);
 
   const loadQueue = useCallback(async (): Promise<void> => {
     setReviews(await getModerationReviews());
@@ -83,6 +86,34 @@ export default function ModerationPage() {
       setError(caught instanceof Error ? caught.message : 'Could not save the decision.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function revoke(): Promise<void> {
+    if (!detail) return;
+    if (
+      !window.confirm(
+        'Revoke this artifact? It will disappear from the public site and cannot be published again.',
+      )
+    ) {
+      return;
+    }
+    setRevoking(true);
+    setError('');
+    setNotice('');
+    try {
+      await revokeArtifact(
+        detail.review.artifactId,
+        revokeReason.trim() || 'Revoked by an administrator.',
+      );
+      await loadQueue();
+      setDetail(null);
+      setRevokeReason('');
+      setNotice('Artifact revoked. Public delivery is disabled.');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not revoke the artifact.');
+    } finally {
+      setRevoking(false);
     }
   }
 
@@ -215,6 +246,39 @@ export default function ModerationPage() {
                 </button>
                 <button onClick={() => void decide(false)} disabled={busy} style={ghostBtn}>
                   Keep rejected
+                </button>
+              </div>
+              <div
+                style={{
+                  marginTop: 18,
+                  paddingTop: 14,
+                  borderTop: '1px solid var(--border)',
+                  display: 'grid',
+                  gap: 8,
+                }}
+              >
+                <strong style={{ fontSize: 13 }}>Revoke the underlying artifact</strong>
+                <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+                  Use this for security or abuse. Revocation is final for this artifact and removes
+                  it from public delivery.
+                </p>
+                <input
+                  aria-label="Revocation reason"
+                  value={revokeReason}
+                  onChange={(event) => setRevokeReason(event.target.value)}
+                  maxLength={2000}
+                  placeholder="Reason shown in the audit trail"
+                  style={{
+                    width: '100%',
+                    padding: 8,
+                    borderRadius: 8,
+                    background: 'var(--surface-2)',
+                    border: '1px solid var(--border)',
+                    color: 'var(--text)',
+                  }}
+                />
+                <button onClick={() => void revoke()} disabled={revoking} style={ghostBtn}>
+                  {revoking ? 'Revoking…' : 'Revoke artifact'}
                 </button>
               </div>
             </>

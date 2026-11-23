@@ -10,7 +10,8 @@ public sealed record PublicationResponse(
 
 public sealed record PublicationAuditResponse(
     Guid Id, Guid ProfileId, Guid ActorId, string Action, Guid? PreviousArtifactId, Guid? NewArtifactId,
-    int PublicationVersion, DateTimeOffset CreatedAt, string CorrelationId);
+    int PublicationVersion, DateTimeOffset CreatedAt, string CorrelationId,
+    DateTimeOffset? NewArtifactCreatedAt = null, Guid? NewArtifactRevisionId = null);
 
 public sealed class PublicationVersionMismatchException()
     : Exception("The publication version does not match If-Match.");
@@ -37,7 +38,7 @@ public sealed class PublicationValidationRejectedException(string code, Publicat
 /// </summary>
 public sealed class PublicationOperations(
     IProfileStore profiles, IRevisionStore revisions, IBuildStore builds, IPublicationStore publications,
-    IModerationStore moderation, ICurrentUser currentUser, TimeProvider clock)
+    IModerationStore moderation, IArtifactRevocationStore revocations, ICurrentUser currentUser, TimeProvider clock)
 {
     private readonly ProfileAccess access = new(currentUser, profiles);
 
@@ -64,7 +65,19 @@ public sealed class PublicationOperations(
             : await builds.FindLatestArtifactAsync(profile.Id, cancellationToken);
         if (artifact is null || artifact.ProfileId != profile.Id) return null;
         var revision = await revisions.FindAsync(profile.Id, artifact.RevisionId, cancellationToken);
-        return revision is null ? null : PublicationValidator.Validate(profile, revision, artifact);
+        if (revision is null) return null;
+        var report = PublicationValidator.Validate(profile, revision, artifact);
+        return await revocations.FindAsync(artifact.Id, cancellationToken) is null
+            ? report
+            : report with
+            {
+                Errors =
+                [
+                    .. report.Errors,
+                    new PublicationFinding("ARTIFACT_REVOKED", "error",
+                        "This artifact was revoked by an operator and cannot be published.", "", null),
+                ],
+            };
     }
 
     public async Task<IReadOnlyList<PublicationAuditResponse>?> HistoryAsync(Guid profileId, CancellationToken cancellationToken)
@@ -72,9 +85,28 @@ public sealed class PublicationOperations(
         var (_, profile) = await access.FindOwnedAsync(profileId, cancellationToken);
         if (profile is null) return null;
         var history = await publications.HistoryAsync(profile.Id, cancellationToken);
-        return history.Select(a => new PublicationAuditResponse(
-            a.Id, a.ProfileId, a.ActorId, a.Action, a.PreviousArtifactId, a.NewArtifactId,
-            a.PublicationVersion, a.CreatedAt, a.CorrelationId)).ToList();
+        var artifacts = new Dictionary<Guid, ProfileArtifact>();
+        foreach (var artifactId in history
+                     .Where(item => item.NewArtifactId is not null)
+                     .Select(item => item.NewArtifactId!.Value)
+                     .Distinct())
+        {
+            if (await builds.FindArtifactAsync(artifactId, cancellationToken) is { } artifact)
+            {
+                artifacts[artifactId] = artifact;
+            }
+        }
+
+        return history.Select(a =>
+        {
+            var artifact = a.NewArtifactId is { } id && artifacts.TryGetValue(id, out var found)
+                ? found
+                : null;
+            return new PublicationAuditResponse(
+                a.Id, a.ProfileId, a.ActorId, a.Action, a.PreviousArtifactId, a.NewArtifactId,
+                a.PublicationVersion, a.CreatedAt, a.CorrelationId,
+                artifact?.CreatedAt, artifact?.RevisionId);
+        }).ToList();
     }
 
     /// <summary>
@@ -99,6 +131,12 @@ public sealed class PublicationOperations(
             if (artifact is null || artifact.ProfileId != profile.Id)
             {
                 throw new PublicationRejectedException("artifactId must reference a build of this profile.");
+            }
+
+            if (await revocations.FindAsync(artifact.Id, cancellationToken) is not null)
+            {
+                throw new PublicationRejectedException(
+                    "This artifact was revoked by an operator and cannot be published.");
             }
 
             var revision = await revisions.FindAsync(profile.Id, artifact.RevisionId, cancellationToken)

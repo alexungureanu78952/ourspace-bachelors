@@ -11,6 +11,7 @@ import {
   getMyProfile,
   getProfileContent,
   getPublication,
+  getPublicationHistory,
   getPublicationValidation,
   publishArtifact,
   rebuildLatest,
@@ -22,6 +23,7 @@ import {
   type Profile,
   type ProfileContent,
   type Publication,
+  type PublicationAudit,
   type PublicationValidation,
 } from '../../lib/api';
 import {
@@ -48,11 +50,14 @@ export default function ProfilePage() {
   const [page, setPage] = useState<CurrentPage | null>(null);
   const [latestRevisionId, setLatestRevisionId] = useState<string | null>(null);
   const [publication, setPublication] = useState<Publication | null>(null);
+  const [history, setHistory] = useState<PublicationAudit[]>([]);
   const [validation, setValidation] = useState<PublicationValidation | null>(null);
+  const [reviewArtifactId, setReviewArtifactId] = useState<string | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [acceptModeration, setAcceptModeration] = useState(false);
   const [acceptWarnings, setAcceptWarnings] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [unpublishing, setUnpublishing] = useState(false);
   const [handleDraft, setHandleDraft] = useState('');
   const [handleSaving, setHandleSaving] = useState(false);
   const [appealNotes, setAppealNotes] = useState('');
@@ -64,14 +69,16 @@ export default function ProfilePage() {
   const [busy, setBusy] = useState(false);
 
   const loadPage = useCallback(async (profileId: string) => {
-    const [current, latest, pub] = await Promise.all([
+    const [current, latest, pub, audit] = await Promise.all([
       getCurrentPage(profileId),
       getLatestRevision(profileId),
       getPublication(profileId),
+      getPublicationHistory(profileId),
     ]);
     setPage(current);
     setLatestRevisionId(latest?.id ?? null);
     setPublication(pub);
+    setHistory(audit);
   }, []);
 
   useEffect(() => {
@@ -83,16 +90,18 @@ export default function ProfilePage() {
         return;
       }
       setProfile(loaded);
-      const [loadedContent, current, latest, pub] = await Promise.all([
+      const [loadedContent, current, latest, pub, audit] = await Promise.all([
         getProfileContent(loaded.id),
         getCurrentPage(loaded.id),
         getLatestRevision(loaded.id),
         getPublication(loaded.id),
+        getPublicationHistory(loaded.id),
       ]);
       setContent(loadedContent.content);
       setPage(current);
       setLatestRevisionId(latest?.id ?? null);
       setPublication(pub);
+      setHistory(audit);
     })().catch((caught) => {
       setProfile(null);
       setError(caught instanceof Error ? caught.message : p.loadError);
@@ -141,6 +150,7 @@ export default function ProfilePage() {
 
   const runActive = run !== null && ACTIVE_RUN.has(run.status);
   const publicPage = publication?.moderationStatus === 'approved';
+  const revoked = publication?.moderationReason?.startsWith('Revoked') ?? false;
   const createdAt = new Date(profile.createdAt).toLocaleDateString(dateLocaleMap[locale], {
     year: 'numeric',
     month: 'long',
@@ -191,34 +201,36 @@ export default function ProfilePage() {
     }
   }
 
-  async function openReview(): Promise<void> {
-    if (!page) return;
+  async function openReview(artifactId: string | null = page?.artifactId ?? null): Promise<void> {
+    if (!artifactId) return;
+    setReviewArtifactId(artifactId);
     setReviewOpen(true);
     setValidation(null);
     setAcceptModeration(false);
     setAcceptWarnings(false);
     setError('');
     try {
-      setValidation(await getPublicationValidation(profile!.id, page.artifactId));
+      setValidation(await getPublicationValidation(profile!.id, artifactId));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : p.loadError);
     }
   }
 
   async function publish(): Promise<void> {
-    if (!page || !publication) return;
+    if (!reviewArtifactId || !publication) return;
     setPublishing(true);
     setError('');
     try {
-      const updated = await publishArtifact(
+      await publishArtifact(
         profile!.id,
         publication.version,
-        page.artifactId,
+        reviewArtifactId,
         acceptWarnings,
         acceptModeration,
       );
-      setPublication(updated);
       setReviewOpen(false);
+      setReviewArtifactId(null);
+      await loadPage(profile!.id);
       setNotice(p.publishedNotice);
     } catch (caught) {
       if (caught instanceof PublicationError && caught.validation) setValidation(caught.validation);
@@ -226,6 +238,27 @@ export default function ProfilePage() {
     } finally {
       setPublishing(false);
     }
+  }
+
+  async function unpublish(): Promise<void> {
+    if (!publication?.artifactId) return;
+    if (!window.confirm(p.unpublishConfirm)) return;
+    setUnpublishing(true);
+    setError('');
+    try {
+      await publishArtifact(profile!.id, publication.version, null, false, false);
+      await loadPage(profile!.id);
+      setNotice(p.notPublished);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t.design.fallbackError);
+    } finally {
+      setUnpublishing(false);
+    }
+  }
+
+  function restore(artifactId: string): void {
+    if (!window.confirm(p.restoreConfirm)) return;
+    void openReview(artifactId);
   }
 
   async function saveHandle(): Promise<void> {
@@ -470,7 +503,7 @@ export default function ProfilePage() {
             <section style={panel}>
               <h2 style={heading}>{p.publication}</h2>
               <p style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 10 }}>
-                {page && publication?.artifactId === page.artifactId
+                {publication?.artifactId
                   ? publication.moderationStatus === 'approved'
                     ? `${p.published} · v${publication.version}`
                     : publication.moderationStatus === 'rejected'
@@ -485,29 +518,31 @@ export default function ProfilePage() {
                   {p.moderationReason}: {publication.moderationReason}
                 </p>
               )}
-              {publication?.moderationStatus === 'rejected' && publication.moderationReviewId && (
-                <div style={{ display: 'grid', gap: 8, marginBottom: 12 }}>
-                  <p style={{ color: 'var(--text-muted)', fontSize: 12, lineHeight: 1.5 }}>
-                    {p.appealHint}
-                  </p>
-                  <textarea
-                    aria-label={p.appeal}
-                    value={appealNotes}
-                    onChange={(event) => setAppealNotes(event.target.value)}
-                    rows={3}
-                    maxLength={2000}
-                    placeholder={p.appealPlaceholder}
-                    style={{ ...input, resize: 'vertical' }}
-                  />
-                  <button
-                    onClick={() => void submitAppeal()}
-                    disabled={appealing || appealNotes.trim().length === 0}
-                    style={ghostBtn}
-                  >
-                    {appealing ? p.appealing : p.appeal}
-                  </button>
-                </div>
-              )}
+              {publication?.moderationStatus === 'rejected' &&
+                publication.moderationReviewId &&
+                !revoked && (
+                  <div style={{ display: 'grid', gap: 8, marginBottom: 12 }}>
+                    <p style={{ color: 'var(--text-muted)', fontSize: 12, lineHeight: 1.5 }}>
+                      {p.appealHint}
+                    </p>
+                    <textarea
+                      aria-label={p.appeal}
+                      value={appealNotes}
+                      onChange={(event) => setAppealNotes(event.target.value)}
+                      rows={3}
+                      maxLength={2000}
+                      placeholder={p.appealPlaceholder}
+                      style={{ ...input, resize: 'vertical' }}
+                    />
+                    <button
+                      onClick={() => void submitAppeal()}
+                      disabled={appealing || appealNotes.trim().length === 0}
+                      style={ghostBtn}
+                    >
+                      {appealing ? p.appealing : p.appeal}
+                    </button>
+                  </div>
+                )}
               <p
                 style={{
                   color: 'var(--text-muted)',
@@ -518,11 +553,18 @@ export default function ProfilePage() {
               >
                 {p.moderationNote}
               </p>
-              {page && (
-                <button onClick={() => void openReview()} style={ghostBtn}>
-                  {p.reviewPublish}
-                </button>
-              )}
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {page && (
+                  <button onClick={() => void openReview()} style={ghostBtn}>
+                    {p.reviewPublish}
+                  </button>
+                )}
+                {publication?.artifactId && (
+                  <button onClick={() => void unpublish()} disabled={unpublishing} style={ghostBtn}>
+                    {unpublishing ? p.unpublishing : p.unpublish}
+                  </button>
+                )}
+              </div>
               {reviewOpen && (
                 <div style={{ marginTop: 14, display: 'grid', gap: 10 }}>
                   {!validation && <p style={{ fontSize: 13 }}>{t.design.saving}</p>}
@@ -594,6 +636,80 @@ export default function ProfilePage() {
                   )}
                 </div>
               )}
+
+              <div
+                style={{
+                  marginTop: 18,
+                  paddingTop: 14,
+                  borderTop: '1px solid var(--border)',
+                }}
+              >
+                <h3 style={{ ...heading, marginBottom: 4 }}>{p.history}</h3>
+                <p style={{ color: 'var(--text-muted)', fontSize: 12, marginBottom: 10 }}>
+                  {p.restoreHint}
+                </p>
+                {history.length === 0 ? (
+                  <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>{p.historyEmpty}</p>
+                ) : (
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    {history.map((item) => {
+                      const current = item.newArtifactId === publication?.artifactId;
+                      return (
+                        <div
+                          key={item.id}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 10,
+                            flexWrap: 'wrap',
+                            padding: '8px 10px',
+                            border: '1px solid var(--border)',
+                            borderRadius: 8,
+                            background: current ? 'var(--surface-2)' : 'transparent',
+                          }}
+                        >
+                          <div style={{ minWidth: 0 }}>
+                            <strong style={{ fontSize: 13, textTransform: 'capitalize' }}>
+                              {item.action}
+                            </strong>
+                            <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+                              {' '}
+                              · v{item.publicationVersion} ·{' '}
+                              {new Date(item.createdAt).toLocaleString(dateLocaleMap[locale])}
+                            </span>
+                            <span
+                              style={{
+                                display: 'block',
+                                color: 'var(--text-muted)',
+                                fontSize: 11,
+                              }}
+                            >
+                              {item.newArtifactId
+                                ? item.newArtifactId.slice(0, 8) +
+                                  (item.newArtifactCreatedAt
+                                    ? ` · built ${new Date(
+                                        item.newArtifactCreatedAt,
+                                      ).toLocaleString(dateLocaleMap[locale])}`
+                                    : '')
+                                : '—'}
+                            </span>
+                          </div>
+                          {current ? (
+                            <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+                              {p.currentVersion}
+                            </span>
+                          ) : item.newArtifactId ? (
+                            <button onClick={() => restore(item.newArtifactId!)} style={ghostBtn}>
+                              {p.restore}
+                            </button>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </section>
 
             <section style={panel}>

@@ -309,6 +309,29 @@ export type Publication = {
   moderationReviewId: string | null;
 };
 
+export type PublicationAudit = {
+  id: string;
+  profileId: string;
+  actorId: string;
+  action: 'publish' | 'unpublish' | 'rollback';
+  previousArtifactId: string | null;
+  newArtifactId: string | null;
+  publicationVersion: number;
+  createdAt: string;
+  correlationId: string;
+  newArtifactCreatedAt: string | null;
+  newArtifactRevisionId: string | null;
+};
+
+export type ArtifactRevocation = {
+  id: string;
+  artifactId: string;
+  profileId: string;
+  revokedBy: string;
+  reason: string;
+  createdAt: string;
+};
+
 export type ModerationReview = {
   id: string;
   profileId: string;
@@ -390,6 +413,30 @@ export async function getPublication(profileId: string): Promise<Publication> {
   return res.json() as Promise<Publication>;
 }
 
+export async function getPublicationHistory(profileId: string): Promise<PublicationAudit[]> {
+  const res = await fetch(`/bff/profiles/${profileId}/publication/history`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`Loading publication history failed: ${res.status}`);
+  return res.json() as Promise<PublicationAudit[]>;
+}
+
+export async function revokeArtifact(
+  artifactId: string,
+  reason: string,
+): Promise<ArtifactRevocation> {
+  const csrf = await getCsrf();
+  const res = await fetch(`/bff/artifacts/${artifactId}/revocation`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
+    body: JSON.stringify({ reason }),
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    const error = (await res.json().catch(() => ({}))) as { title?: string; detail?: string };
+    throw new Error(error.detail ?? error.title ?? `Revocation failed: ${res.status}`);
+  }
+  return res.json() as Promise<ArtifactRevocation>;
+}
+
 export async function getPublicationValidation(
   profileId: string,
   artifactId?: string,
@@ -405,7 +452,7 @@ export async function getPublicationValidation(
 export async function publishArtifact(
   profileId: string,
   version: number,
-  artifactId: string,
+  artifactId: string | null,
   acceptWarnings: boolean,
   acceptModeration: boolean,
 ): Promise<Publication> {

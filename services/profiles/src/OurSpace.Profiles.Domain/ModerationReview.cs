@@ -102,6 +102,15 @@ public sealed class ModerationReview
         UpdatedAt = now.ToUniversalTime();
     }
 
+    /// <summary>An operator disabled the artifact. The review can no longer publish or be appealed.</summary>
+    public void Revoke(string reason, DateTimeOffset now)
+    {
+        AiReason = Clip("Revoked: " + reason, MaxReasonLength);
+        Status = ModerationStatus.Rejected;
+        LeaseExpiresAt = null;
+        UpdatedAt = now.ToUniversalTime();
+    }
+
     /// <summary>The owner disputes an AI rejection and asks a human moderator to decide.</summary>
     public void Appeal(string notes, DateTimeOffset now)
     {

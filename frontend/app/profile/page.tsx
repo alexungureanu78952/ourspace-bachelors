@@ -140,6 +140,7 @@ export default function ProfilePage() {
   if (profile === null || !content) return <ErrorBanner message={error || p.loadError} />;
 
   const runActive = run !== null && ACTIVE_RUN.has(run.status);
+  const publicPage = publication?.moderationStatus === 'approved';
   const createdAt = new Date(profile.createdAt).toLocaleDateString(dateLocaleMap[locale], {
     year: 'numeric',
     month: 'long',
@@ -299,9 +300,17 @@ export default function ProfilePage() {
             <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 4 }}>
               {profile.displayName}
               {content.tagline ? ' · ' + content.tagline : ''} · {p.created} {createdAt} ·{' '}
-              <a href={`/p/${profile.handle}`} target="_blank" rel="noreferrer">
-                /p/{profile.handle}
-              </a>
+              {publicPage ? (
+                <a
+                  href={`/p/${encodeURIComponent(profile.handle)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {profile.handle}
+                </a>
+              ) : (
+                <span title={p.notPublished}>{profile.handle}</span>
+              )}
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

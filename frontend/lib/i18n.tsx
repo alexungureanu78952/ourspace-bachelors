@@ -214,6 +214,14 @@ export type Translations = {
     empty: string;
     openEditor: string;
     documentSource: string;
+    saveAndBuild: string;
+    documentHint: string;
+    validDocument: string;
+    invalidJson: string;
+    invalidDocument: string;
+    privateNote: string;
+    privateDetails: string;
+    reset: string;
     ai: {
       title: string;
       hint: string;
@@ -429,7 +437,7 @@ const translations: Record<Locale, Translations> = {
     },
     design: {
       open: 'Design layout',
-      title: 'Design your layout',
+      title: 'Page source',
       subtitle:
         'Edit the layout (a limited JSX subset) and its CSS. Every save creates a new revision that is validated before you can preview it.',
       source: 'Layout — Profile.tsx',
@@ -457,6 +465,16 @@ const translations: Record<Locale, Translations> = {
       empty: 'There is no revision yet. Build a page in the visual editor first.',
       openEditor: 'Open visual editor',
       documentSource: 'Profile document',
+      saveAndBuild: 'Save and build',
+      documentHint:
+        'This is the profile document the page is compiled from. Edit the JSON, then save; the validator checks the schema and the build checks the full policy before the page is replaced.',
+      validDocument: 'The document matches the schema.',
+      invalidJson: 'The editor does not contain valid JSON.',
+      invalidDocument: 'The document does not match the profile document schema.',
+      privateNote:
+        'Only you can see this page and this revision metadata. Public visitors receive only the rendered page.',
+      privateDetails: 'Revision details (private)',
+      reset: 'Reload latest revision',
       ai: {
         title: 'Generate with AI',
         hint: 'Describe the look and feel you want. Your name, bio and sections are never sent to the AI provider; your description is (and your current layout code, if you start from it), so leave personal details out. The result is validated like any manual edit and can be changed afterwards.',
@@ -674,7 +692,7 @@ const translations: Record<Locale, Translations> = {
     },
     design: {
       open: 'Design aspect',
-      title: 'Designul profilului',
+      title: 'Codul paginii',
       subtitle:
         'Editează aspectul (un subset limitat de JSX) și CSS-ul. Fiecare salvare creează o revizie nouă, validată înainte de previzualizare.',
       source: 'Aspect — Profile.tsx',
@@ -702,6 +720,16 @@ const translations: Record<Locale, Translations> = {
       empty: 'Încă nu există nicio revizuire. Creează mai întâi o pagină în editorul vizual.',
       openEditor: 'Deschide editorul vizual',
       documentSource: 'Document de profil',
+      saveAndBuild: 'Salvează și compilează',
+      documentHint:
+        'Acesta este documentul din care este compilată pagina. Editează JSON-ul, apoi salvează; validatorul verifică schema, iar compilarea verifică întreaga politică înainte ca pagina să fie înlocuită.',
+      validDocument: 'Documentul respectă schema.',
+      invalidJson: 'Editorul nu conține JSON valid.',
+      invalidDocument: 'Documentul nu respectă schema documentului de profil.',
+      privateNote:
+        'Doar tu poți vedea această pagină și metadatele revizuirii. Vizitatorii publici primesc doar pagina randată.',
+      privateDetails: 'Detalii revizuire (privat)',
+      reset: 'Reîncarcă ultima revizuire',
       ai: {
         title: 'Generează cu AI',
         hint: 'Descrie aspectul dorit. Numele, bio-ul și secțiunile tale nu sunt trimise niciodată furnizorului AI; descrierea este trimisă (și codul aspectului actual, dacă pornești de la el), așa că nu include detalii personale. Rezultatul este validat ca orice editare manuală și poate fi modificat ulterior.',

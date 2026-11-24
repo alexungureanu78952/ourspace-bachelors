@@ -82,7 +82,7 @@ Storage: the content lives as a validated JSON document on the profile in Profil
 
 - At most 40 components in total. Component IDs match `^[a-z0-9-]{1,40}$` and are unique within the document; the compiler derives class names from them.
 - `header`, `about`, `sections` and `facts` occur at most once. They describe a single part of the page; repeating a section, list or divider component is the way to add more structure.
-- Every component may carry `style`: `surface` (`plain` | `card` | `outlined` | `accent`), `align` (`start` | `center`) and `width` (`narrow` | `normal` | `wide`). Unknown fields are rejected, never ignored.
+- Every component may carry `style`: `surface` (`plain` | `card` | `outlined` | `accent`), `align` (`start` | `center` | `end`) and `width` (`narrow` | `normal` | `wide`). Unknown fields are rejected, never ignored. `align` is logical: `start` and `end` follow the text direction, so right-to-left pages mirror without extra rules.
 - Free text inside the document is limited to short decorative labels: `heading` up to 80 characters, wherever a component allows one. Personal content belongs in profile content. This keeps the document safe to send to the AI and states the rule explicitly.
 - Content references (`contentId`) must resolve at build time. A dangling reference is a document diagnostic with a JSON-pointer path, not a crash. An unused content item is simply not shown.
 
@@ -90,7 +90,7 @@ Storage: the content lives as a validated JSON document on the profile in Profil
 
 | Type       | Fields                                                                                         | Binds                                    | Renders as                                                              |
 | ---------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------- |
-| `header`   | `showTagline`, `showMood` (bool); `avatar`: `none` \| `circle` \| `rounded` \| `square`        | displayName, tagline, mood, avatar       | `header` with h1, optional p elements and the avatar                    |
+| `header`   | `showTagline`, `showMood` (bool); `avatar`: `none` \| `circle` \| `rounded` \| `square`        | displayName, tagline, mood, avatar       | `header` with h1, optional p elements and the avatar beside the text    |
 | `about`    | `heading?`                                                                                     | bio                                      | `section` with optional h2 and p                                        |
 | `section`  | `contentId`; `variant`: `plain` \| `quote` \| `highlight`                                      | one `sections[]` item                    | `section` with h2 and p; the quote variant uses a `blockquote`-styled p |
 | `sections` | `variant` (as above); `columns`: `1` \| `auto`                                                 | all `sections[]` not placed individually | repeated `section` elements                                             |
@@ -98,6 +98,8 @@ Storage: the content lives as a validated JSON document on the profile in Profil
 | `facts`    | `contentId`; `presentation`: `rows` \| `grid`                                                  | one `facts[]` item                       | `section` with label/value pairs; `div` grid with `strong` labels       |
 | `links`    | `heading?`; `presentation`: `buttons` \| `list`                                                | `links[]`                                | `nav` region with safe anchors (section 8.1)                            |
 | `divider`  | `divider`: `line` \| `space` \| `dots` (renamed from `style` to avoid the common style object) | none                                     | `hr` or a spacer                                                        |
+
+Header composition keeps the avatar inside the text flow. The avatar is a flex sibling of an `.os-header-text` wrapper holding the name, tagline and mood; that wrapper is capped at 38rem and tagged `dir="auto"` so a name in another script sets its own direction. `align: start` places the avatar at the inline start, `center` centers the pair, and `end` mirrors the pair to the inline end. The avatar is 84px, so long names wrap inside the text column instead of pushing or overlapping the picture.
 
 Social slots (D4) are **outside** the sandboxed artifact. Per SOCIAL_PLATFORM_ARCHITECTURE.md, private or viewer-dependent data must never be baked into a public artifact, and generated profile code receives no social credentials. `socialSlots` therefore records only where the trusted application places its own components relative to the iframe: before it, after it, or in an aside column next to it. Until the social services exist, the application ignores slots, and the editor shows them as "coming soon". In-frame slots would need a validated host protocol and a separate ADR.
 

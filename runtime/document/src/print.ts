@@ -1,7 +1,7 @@
 import { VERSIONS } from '../../contracts/src/policy.js';
 import type { ProfileNodeV2, ProfileTreeV2 } from '../../contracts/src/schemas.js';
 
-const ATTRIBUTE_ORDER = ['className', 'id', 'title', 'role', 'aria-label'] as const;
+const ATTRIBUTE_ORDER = ['className', 'id', 'title', 'role', 'aria-label', 'dir'] as const;
 const VOID_TAGS = new Set(['br', 'hr']);
 
 const attribute = (value: string): string =>

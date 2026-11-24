@@ -22,6 +22,7 @@ export type ProfileNode =
     };
 export const propsSchema = z.strictObject({
   className: z.string().max(256).optional(),
+  dir: z.enum(['auto', 'ltr', 'rtl']).optional(),
   id: z.string().max(128).optional(),
   title: z.string().max(1024).optional(),
   role: z.enum(['main', 'region', 'article', 'list', 'listitem', 'presentation']).optional(),

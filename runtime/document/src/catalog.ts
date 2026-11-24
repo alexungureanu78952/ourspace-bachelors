@@ -24,7 +24,7 @@ export type SocialSlot = (typeof SOCIAL_SLOTS)[number];
 export const SOCIAL_PLACEMENTS = ['before', 'after', 'aside'] as const;
 
 export const SURFACES = ['plain', 'card', 'outlined', 'accent'] as const;
-export const ALIGNS = ['start', 'center'] as const;
+export const ALIGNS = ['start', 'center', 'end'] as const;
 export const WIDTHS = ['narrow', 'normal', 'wide'] as const;
 export const SECTION_VARIANTS = ['plain', 'quote', 'highlight'] as const;
 export const LIST_PRESENTATIONS = ['bullets', 'numbered', 'chips'] as const;

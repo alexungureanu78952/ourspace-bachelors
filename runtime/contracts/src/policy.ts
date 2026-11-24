@@ -74,7 +74,7 @@ export const TAGS = [
   'br',
   'hr',
 ] as const;
-export const ATTRIBUTES = ['className', 'id', 'title', 'role', 'aria-label'] as const;
+export const ATTRIBUTES = ['className', 'id', 'title', 'role', 'aria-label', 'dir'] as const;
 export const DATA_FIELDS = ['displayName', 'bio'] as const;
 export const CSS_PROPERTIES =
   'color background background-color padding padding-top padding-bottom padding-left padding-right margin margin-top margin-bottom margin-left margin-right border border-color border-width border-style border-radius display gap row-gap column-gap grid-template-columns grid-template-rows flex-direction flex-wrap align-items justify-content width max-width min-width height min-height max-height font-family font-size font-weight line-height letter-spacing text-align text-decoration box-shadow opacity'.split(

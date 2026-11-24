@@ -21,7 +21,13 @@ const element = (
   tag: ElementNodeV2['tag'],
   className: string,
   children: ProfileNodeV2[] = [],
-): ElementNodeV2 => ({ kind: 'element', tag, props: className ? { className } : {}, children });
+  extra: Partial<ElementNodeV2['props']> = {},
+): ElementNodeV2 => ({
+  kind: 'element',
+  tag,
+  props: { ...(className ? { className } : {}), ...extra },
+  children,
+});
 
 const data = (field: 'displayName' | 'tagline' | 'mood' | 'bio'): ProfileNodeV2 => ({
   kind: 'data',
@@ -35,7 +41,11 @@ function styleClasses(component: ProfileComponent): string {
   const style = component.style ?? {};
   return classes(
     style.surface && style.surface !== 'plain' ? 'os-surface-' + style.surface : undefined,
-    style.align === 'center' ? 'os-align-center' : undefined,
+    style.align === 'center'
+      ? 'os-align-center'
+      : style.align === 'end'
+        ? 'os-align-end'
+        : undefined,
     style.width ? 'os-width-' + style.width : undefined,
   );
 }
@@ -56,17 +66,21 @@ const binding = (component: ProfileComponent, node: ProfileNodeV2): ProfileNodeV
 function renderComponent(component: ProfileComponent): ProfileNodeV2 {
   switch (component.type) {
     case 'header': {
-      const children: ProfileNodeV2[] = [element('h1', '', [data('displayName')])];
-      if (component.showTagline) children.push(element('p', 'os-tagline', [data('tagline')]));
+      const text: ProfileNodeV2[] = [element('h1', '', [data('displayName')])];
+      if (component.showTagline) text.push(element('p', 'os-tagline', [data('tagline')]));
       if (component.showMood) {
-        children.push(
+        text.push(
           element('p', 'os-mood', [
             element('span', 'os-mood-label', [{ kind: 'text', value: 'Mood: ' }]),
             data('mood'),
           ]),
         );
       }
-      if (component.avatar !== 'none') children.push({ kind: 'avatar', shape: component.avatar });
+      const textGroup = element('div', 'os-header-text', text, { dir: 'auto' });
+      const children: ProfileNodeV2[] =
+        component.avatar === 'none'
+          ? [textGroup]
+          : [{ kind: 'avatar', shape: component.avatar }, textGroup];
       return element('header', componentClasses(component), children);
     }
     case 'about': {
@@ -246,11 +260,19 @@ function themeCss(theme: Theme): string {
       '; }',
     '.os-surface-accent h2, .os-surface-accent h1 { color: ' + palette.accentText + '; }',
     '.os-align-center { text-align: center; }',
+    '.os-align-end { text-align: end; }',
     '.os-width-narrow { max-width: 32rem; margin-left: auto; margin-right: auto; }',
     '.os-width-wide { max-width: 100%; }',
+    '.os-header { display: flex; align-items: center; justify-content: flex-start; gap: 1.25rem; flex-wrap: wrap; }',
+    '.os-header-text { display: flex; flex-direction: column; align-items: flex-start; text-align: start; min-width: 0; max-width: 38rem; }',
+    '.os-header-text h1 { margin-bottom: 0.28em; overflow-wrap: anywhere; }',
+    '.os-header.os-align-center { justify-content: center; }',
+    '.os-header.os-align-center .os-header-text { align-items: center; text-align: center; }',
+    '.os-header.os-align-end { flex-direction: row-reverse; justify-content: flex-start; }',
+    '.os-header.os-align-end .os-header-text { align-items: flex-end; text-align: end; }',
     '.os-tagline, .os-mood { color: ' + palette.mutedText + '; }',
     '.os-mood { font-size: 0.95em; }',
-    '.os-avatar { display: block; width: 96px; height: 96px; object-fit: cover; border: 1px solid ' +
+    '.os-avatar { display: block; width: 84px; min-width: 84px; height: 84px; margin: 0; object-fit: cover; border: 1px solid ' +
       palette.border +
       '; background: ' +
       palette.surface +

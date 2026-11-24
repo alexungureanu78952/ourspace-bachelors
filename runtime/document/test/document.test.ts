@@ -224,6 +224,31 @@ void test('external links enforce the public HTTPS policy and display the destin
   );
 });
 
+void test('header supports start, center and end alignment around the avatar', () => {
+  for (const align of ['start', 'center', 'end'] as const) {
+    const validation = validateDocument(
+      documentFor({
+        ...header,
+        avatar: 'circle',
+        style: { align },
+      }),
+      { ...data, avatar: { assetId: 'a'.repeat(32), alt: 'Portrait' } },
+    );
+    assert.equal(validation.ok, true, align);
+    if (!validation.ok) continue;
+    const html = renderToStaticMarkup(
+      renderProfile(
+        validation.tree,
+        { ...data, avatar: { assetId: 'a'.repeat(32), alt: 'Portrait' } },
+        'https://content.example.test',
+      ),
+    );
+    assert.match(html, /<div class="os-header-text"[^>]*>/);
+    assert.match(html, /<div class="os-header-text"[^>]*>.*<h1>Alex &amp; friends<\/h1>/);
+    if (align !== 'start') assert.match(html, new RegExp('os-header[^"]*os-align-' + align));
+  }
+});
+
 void test('the sections component renders only items no section component placed', () => {
   const validation = validateDocument(
     documentFor(

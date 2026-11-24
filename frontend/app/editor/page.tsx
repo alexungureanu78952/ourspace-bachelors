@@ -390,7 +390,8 @@ function Editor({
 
   const warnings = useMemo(() => contrastWarnings(document), [document]);
   const preview = useMemo(
-    () => (compiled.tree ? renderProfile(compiled.tree, content) : null),
+    // The avatar lives on the platform origin, not the content origin used by published artifacts.
+    () => (compiled.tree ? renderProfile(compiled.tree, content, '/bff') : null),
     [compiled.tree, content],
   );
   // The artifact paints html/body for a full-bleed page; the editor must not repaint the app shell.
@@ -1373,7 +1374,7 @@ function ComponentInspector({
         <Choice
           label={e.align}
           value={component.style?.align ?? 'start'}
-          options={['start', 'center']}
+          options={['start', 'center', 'end']}
           onChange={(value) => onPatch({ style: { ...component.style, align: value as never } })}
         />
         <Choice

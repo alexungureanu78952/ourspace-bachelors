@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { getPublicProfile, type PublicProfile } from '../../lib/api';
 import { Spinner, ErrorBanner } from '../../components/shared';
+import { ThemeToggle } from '../../components/theme';
 
 export default function PublicProfilePage() {
   const [profile, setProfile] = useState<PublicProfile | null | undefined>(undefined);
@@ -42,18 +43,7 @@ export default function PublicProfilePage() {
         flexDirection: 'column',
       }}
     >
-      <header
-        style={{
-          minHeight: 56,
-          borderBottom: '1px solid var(--border)',
-          padding: '8px 24px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-          flexWrap: 'wrap',
-        }}
-      >
+      <header className="os-topbar">
         <Link
           href="/"
           style={{
@@ -84,9 +74,12 @@ export default function PublicProfilePage() {
             <span style={{ color: 'var(--text-muted)', fontSize: 13 }}>{profile.displayName}</span>
           </span>
         )}
-        <Link href="/" style={{ fontSize: 13 }}>
-          Create your own page
-        </Link>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <Link href="/" style={{ fontSize: 13 }}>
+            Create your own page
+          </Link>
+          <ThemeToggle />
+        </div>
       </header>
       <main style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
         {error && <ErrorBanner message={error} />}
@@ -108,7 +101,7 @@ export default function PublicProfilePage() {
               flex: 1,
               minHeight: 'calc(100vh - 57px)',
               border: 0,
-              background: '#fff',
+              background: 'var(--preview-bg)',
             }}
           />
         )}

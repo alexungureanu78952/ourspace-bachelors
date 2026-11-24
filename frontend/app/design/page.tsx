@@ -229,7 +229,7 @@ export default function DesignPage() {
                   <p
                     role="status"
                     style={{
-                      color: validation?.success ? 'var(--text-muted)' : '#ff9ab0',
+                      color: validation?.success ? 'var(--text-muted)' : 'var(--error-text)',
                       fontSize: 12,
                       marginTop: 8,
                       whiteSpace: 'pre-wrap',
@@ -432,8 +432,9 @@ function parseDocument(
 const panel: CSSProperties = {
   background: 'var(--surface)',
   border: '1px solid var(--border)',
-  borderRadius: 14,
-  padding: '18px 22px',
+  borderRadius: 'var(--radius-card)',
+  padding: '20px 22px',
+  boxShadow: 'var(--shadow-soft)',
 };
 
 const manifestGrid: CSSProperties = {
@@ -451,14 +452,14 @@ const value: CSSProperties = {
 
 const codeEditor: CSSProperties = {
   width: '100%',
-  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+  fontFamily: 'var(--font-mono)',
   fontSize: 13,
   lineHeight: 1.55,
   padding: 14,
   background: 'var(--surface-2)',
   color: 'var(--text)',
   border: '1px solid var(--border)',
-  borderRadius: 10,
+  borderRadius: 'var(--radius-control)',
   resize: 'vertical',
   tabSize: 2,
 };

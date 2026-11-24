@@ -588,7 +588,7 @@ export default function ProfilePage() {
                     <>
                       {validation.errors.length > 0 && (
                         <div>
-                          <strong style={{ fontSize: 13, color: '#ff9ab0' }}>
+                          <strong style={{ fontSize: 13, color: 'var(--error-text)' }}>
                             {p.validationErrors}
                           </strong>
                           <ul style={{ paddingLeft: 18, fontSize: 12, marginTop: 6 }}>
@@ -605,7 +605,7 @@ export default function ProfilePage() {
                       )}
                       {validation.warnings.length > 0 && (
                         <div>
-                          <strong style={{ fontSize: 13, color: '#ffd479' }}>
+                          <strong style={{ fontSize: 13, color: 'var(--warning-text)' }}>
                             {p.validationWarnings}
                           </strong>
                           <ul style={{ paddingLeft: 18, fontSize: 12, marginTop: 6 }}>
@@ -872,8 +872,14 @@ function ContentGroup({ label, values }: { label: string; values: string[] }) {
 const panel = {
   background: 'var(--surface)',
   border: '1px solid var(--border)',
-  borderRadius: 14,
-  padding: '16px 18px',
+  borderRadius: 'var(--radius-card)',
+  padding: '20px 22px',
+  boxShadow: 'var(--shadow-soft)',
 } satisfies React.CSSProperties;
 
-const heading = { fontSize: 15, fontWeight: 700, marginBottom: 8 } satisfies React.CSSProperties;
+const heading = {
+  fontSize: 15,
+  fontWeight: 700,
+  letterSpacing: '-0.01em',
+  marginBottom: 10,
+} satisfies React.CSSProperties;

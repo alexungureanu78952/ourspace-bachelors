@@ -323,8 +323,14 @@ export default function ModerationPage() {
 const panel = {
   background: 'var(--surface)',
   border: '1px solid var(--border)',
-  borderRadius: 14,
-  padding: '16px 18px',
+  borderRadius: 'var(--radius-card)',
+  padding: '20px 22px',
+  boxShadow: 'var(--shadow-soft)',
 } satisfies React.CSSProperties;
 
-const heading = { fontSize: 15, fontWeight: 700, marginBottom: 10 } satisfies React.CSSProperties;
+const heading = {
+  fontSize: 15,
+  fontWeight: 700,
+  letterSpacing: '-0.01em',
+  marginBottom: 10,
+} satisfies React.CSSProperties;

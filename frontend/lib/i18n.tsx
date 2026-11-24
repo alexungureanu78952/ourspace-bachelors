@@ -146,6 +146,7 @@ export type Translations = {
     editor: string;
     code: string;
     moderation: string;
+    theme: string;
     skipToContent: string;
   };
   editor: {
@@ -421,6 +422,7 @@ const translations: Record<Locale, Translations> = {
       editor: 'Visual editor',
       code: 'Code',
       moderation: 'Moderation',
+      theme: 'Toggle light and dark theme',
       skipToContent: 'Skip to content',
     },
     editor: {
@@ -703,6 +705,7 @@ const translations: Record<Locale, Translations> = {
       editor: 'Editor vizual',
       code: 'Cod',
       moderation: 'Moderare',
+      theme: 'Comută tema deschisă și închisă',
       skipToContent: 'Sari la conținut',
     },
     editor: {

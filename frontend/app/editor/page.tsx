@@ -1303,7 +1303,7 @@ function RegionList({
                   </button>
                 )}
                 <button
-                  style={{ ...tiny, color: '#ffb4b4' }}
+                  style={{ ...tiny, color: 'var(--error-text)' }}
                   aria-label={e.remove}
                   onClick={() => onRemove(region, index)}
                 >
@@ -1355,7 +1355,7 @@ function ComponentInspector({
         <h3 style={{ ...heading, marginBottom: 0 }}>
           {e.editComponent}: {component.type}
         </h3>
-        <button style={{ ...tiny, color: '#ffb4b4' }} onClick={onRemove}>
+        <button style={{ ...tiny, color: 'var(--error-text)' }} onClick={onRemove}>
           {e.remove}
         </button>
       </div>
@@ -1600,10 +1600,16 @@ function newId(prefix: string): string {
 const panel: CSSProperties = {
   background: 'var(--surface)',
   border: '1px solid var(--border)',
-  borderRadius: 14,
-  padding: '16px 18px',
+  borderRadius: 'var(--radius-card)',
+  padding: '20px 22px',
+  boxShadow: 'var(--shadow-soft)',
 };
-const heading: CSSProperties = { fontSize: 15, fontWeight: 700, marginBottom: 10 };
+const heading: CSSProperties = {
+  fontSize: 15,
+  fontWeight: 700,
+  letterSpacing: '-0.01em',
+  marginBottom: 10,
+};
 const hint: CSSProperties = {
   color: 'var(--text-muted)',
   fontSize: 12,
@@ -1618,7 +1624,8 @@ const two: CSSProperties = {
 };
 const card: CSSProperties = {
   border: '1px solid var(--border)',
-  borderRadius: 10,
+  borderRadius: 'var(--radius-control)',
+  background: 'var(--surface-2)',
   padding: '12px 14px',
   display: 'flex',
   flexDirection: 'column',

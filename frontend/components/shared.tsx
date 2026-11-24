@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { getMe, getModerationAccess, signOut, type CurrentUser } from '../lib/api';
 import { useEffect, useState } from 'react';
 import { useTranslation, type Locale } from '../lib/i18n';
+import { ThemeToggle } from './theme';
 
 // ── Auth guard hook ───────────────────────────────────────────────────────────
 
@@ -93,19 +94,7 @@ export function Shell({
         flexDirection: 'column',
       }}
     >
-      <header
-        style={{
-          borderBottom: '1px solid var(--border)',
-          padding: '8px 24px',
-          minHeight: 56,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-          flexWrap: 'wrap',
-          flexShrink: 0,
-        }}
-      >
+      <header className="os-topbar">
         <a href="#main-content" className="os-skip-link">
           {t.shell.skipToContent}
         </a>
@@ -141,8 +130,9 @@ export function Shell({
             ))}
           </nav>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <LanguageSwitcher />
+          <ThemeToggle />
           <span
             style={{
               fontSize: 13,
@@ -165,10 +155,10 @@ export function Shell({
         tabIndex={-1}
         style={{
           flex: 1,
-          maxWidth: wide ? 1240 : 580,
+          maxWidth: wide ? 1280 : 620,
           width: '100%',
           margin: '0 auto',
-          padding: wide ? '28px 20px' : '48px 20px',
+          padding: wide ? '34px 22px 56px' : '64px 22px 80px',
           animation: 'fadeIn 0.2s ease',
         }}
       >
@@ -207,8 +197,8 @@ export function ErrorBanner({ message }: { message: string }) {
         background: 'var(--error-bg)',
         border: '1px solid var(--error-border)',
         color: 'var(--error-text)',
-        borderRadius: 8,
-        padding: '12px 16px',
+        borderRadius: 'var(--radius-control)',
+        padding: '13px 16px',
         marginBottom: 28,
         fontSize: 14,
       }}
@@ -230,24 +220,27 @@ export const centered: CSSProperties = {
 export const accentBtn: CSSProperties = {
   display: 'inline-block',
   background: 'var(--accent)',
-  color: '#0f0e17',
-  fontWeight: 700,
-  fontSize: 15,
-  padding: '12px 28px',
-  borderRadius: 8,
-  border: 'none',
+  color: 'var(--accent-text)',
+  fontWeight: 650,
+  fontSize: 14,
+  letterSpacing: '0.005em',
+  padding: '11px 22px',
+  borderRadius: 'var(--radius-control)',
+  border: '1px solid transparent',
   textDecoration: 'none',
   cursor: 'pointer',
-  transition: 'background 0.15s',
+  transition: 'background 0.15s ease, transform 0.15s ease',
+  boxShadow: '0 1px 0 rgba(255, 255, 255, 0.12) inset',
 };
 
 export const ghostBtn: CSSProperties = {
   fontSize: 13,
+  fontWeight: 500,
   color: 'var(--text-muted)',
-  background: 'none',
+  background: 'transparent',
   border: '1px solid var(--border)',
-  padding: '5px 12px',
-  borderRadius: 6,
+  padding: '7px 13px',
+  borderRadius: 'var(--radius-control)',
   cursor: 'pointer',
 };
 
@@ -256,16 +249,17 @@ export const input: CSSProperties = {
   background: 'var(--surface)',
   border: '1px solid var(--border)',
   color: 'var(--text)',
-  borderRadius: 8,
-  padding: '10px 14px',
+  borderRadius: 'var(--radius-control)',
+  padding: '11px 14px',
   fontSize: 15,
   outline: 'none',
 };
 
 export const label: CSSProperties = {
   display: 'block',
-  fontSize: 13,
+  fontSize: 12.5,
   fontWeight: 600,
   color: 'var(--text-muted)',
-  marginBottom: 8,
+  letterSpacing: '0.015em',
+  marginBottom: 7,
 };

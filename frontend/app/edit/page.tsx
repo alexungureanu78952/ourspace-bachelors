@@ -373,7 +373,7 @@ function ContentForm({
             </div>
           )}
           {avatarError && (
-            <p style={{ color: '#ff9ab0', fontSize: 13, marginTop: 8 }}>{avatarError}</p>
+            <p style={{ color: 'var(--error-text)', fontSize: 13, marginTop: 8 }}>{avatarError}</p>
           )}
           <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 8 }}>
             {e.avatarSaveHint}
@@ -672,21 +672,23 @@ function ContentForm({
 
 const fieldset = {
   border: '1px solid var(--border)',
-  borderRadius: 14,
-  padding: '18px 20px 20px',
+  borderRadius: 'var(--radius-card)',
+  background: 'var(--surface)',
+  padding: '20px 22px 22px',
   margin: 0,
   display: 'flex',
   flexDirection: 'column',
   gap: 16,
+  boxShadow: 'var(--shadow-soft)',
 } satisfies React.CSSProperties;
 
 const legend = {
-  fontSize: 13,
+  fontSize: 12,
   fontWeight: 700,
-  letterSpacing: '0.08em',
+  letterSpacing: '0.1em',
   textTransform: 'uppercase',
-  color: 'var(--text-muted)',
-  padding: '0 6px',
+  color: 'var(--secondary)',
+  padding: '0 8px',
 } satisfies React.CSSProperties;
 
 const twoColumns = {
@@ -697,7 +699,8 @@ const twoColumns = {
 
 const card = {
   border: '1px solid var(--border)',
-  borderRadius: 10,
+  borderRadius: 'var(--radius-control)',
+  background: 'var(--surface-2)',
   padding: '14px 16px',
   display: 'flex',
   flexDirection: 'column',
@@ -709,5 +712,5 @@ const removeButton = {
   ...ghostBtn,
   alignSelf: 'flex-start',
   marginTop: 10,
-  color: '#ffb4b4',
+  color: 'var(--error-text)',
 } satisfies React.CSSProperties;

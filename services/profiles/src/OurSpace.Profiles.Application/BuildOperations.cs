@@ -67,7 +67,7 @@ public sealed class BuildOperations(IProfileStore profiles, IRevisionStore revis
     {
         var userId = access.RequireUser();
         var artifact = await builds.FindArtifactAsync(artifactId, cancellationToken);
-        if (artifact is null) return null;
+        if (artifact is null || artifact.IsPurged) return null;
         var (_, profile) = await access.FindOwnedAsync(artifact.ProfileId, cancellationToken);
         if (profile is null) return null;
 
@@ -87,7 +87,7 @@ public sealed class BuildOperations(IProfileStore profiles, IRevisionStore revis
         var (_, profile) = await access.FindOwnedAsync(profileId, cancellationToken);
         if (profile is null) return null;
         var artifact = await builds.FindLatestArtifactAsync(profile.Id, cancellationToken);
-        if (artifact is null) return null;
+        if (artifact is null || artifact.IsPurged) return null;
 
         var token = Base64Url(RandomNumberGenerator.GetBytes(32));
         var session = PreviewSession.Create(Guid.NewGuid(), artifact, userId, CanonicalJson.Sha256Hex(token), clock.GetUtcNow());
@@ -100,7 +100,7 @@ public sealed class BuildOperations(IProfileStore profiles, IRevisionStore revis
     {
         if (token.Length is < 40 or > 64 || !token.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) return null;
         var found = await builds.FindPreviewAsync(CanonicalJson.Sha256Hex(token), cancellationToken);
-        if (found is not { } preview || !preview.Session.IsValidAt(clock.GetUtcNow())) return null;
+        if (found is not { } preview || preview.Artifact.IsPurged || !preview.Session.IsValidAt(clock.GetUtcNow())) return null;
         var headers = JsonSerializer.Deserialize<Dictionary<string, string>>(preview.Artifact.Headers) ?? [];
         return new PreviewContent(preview.Artifact.Html, headers);
     }

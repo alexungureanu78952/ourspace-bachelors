@@ -113,6 +113,10 @@ export interface GenerationClaim {
   runId: string;
   stepNumber: number;
   kind: 'generate' | 'repair';
+  /** The creator's chosen generation mode: document, plan, theme, ranked or repair. */
+  mode: 'document' | 'plan' | 'theme' | 'ranked' | 'repair';
+  /** Required for theme mode; the template the creator selected. */
+  templateId: string | null;
   fencingToken: number;
   leaseExpiresAt: string;
   prompt: string;
@@ -136,4 +140,6 @@ export interface GenerationReport {
   diagnostics: WorkerDiagnostic[];
   authoring?: 'document' | 'code';
   files?: { 'Profile.tsx'?: string; 'styles.css'?: string; 'profile.json'?: string };
+  /** Ranked mode: all valid candidate documents, best first. */
+  alternatives?: string[];
 }

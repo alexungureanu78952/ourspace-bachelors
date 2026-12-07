@@ -20,6 +20,7 @@ import { compileDocument } from '../src/compile.js';
 import { FONT_IDS, LAYOUT_KINDS } from '../src/catalog.js';
 import { printJsx, printSource } from '../src/print.js';
 import { validateDocument } from '../src/validate.js';
+import { TEMPLATES, buildTemplateDocument } from '../src/templates.js';
 import type { ProfileComponent, ProfileDocument } from '../src/schema.js';
 
 const data: ProfileDataV2 = {
@@ -644,4 +645,19 @@ void test('version 1 artifacts keep their v1 contract', () => {
   assert.equal(artifact.metadata.artifactFormatVersion, VERSIONS.artifact);
   assert.equal(artifact.metadata.sourceSchemaVersion, VERSIONS.source);
   assert.match(artifact.html, /ourspace-section/);
+});
+
+void test('every template builds a valid document for empty and full content catalogs', () => {
+  const empty = { sections: [], lists: [], facts: [], hasLinks: false, hasAvatar: false };
+  const full = { sections: ['s'], lists: ['l'], facts: ['f'], hasLinks: true, hasAvatar: true };
+  for (const template of TEMPLATES) {
+    for (const catalog of [empty, full]) {
+      const validation = validateDocument(buildTemplateDocument(template, catalog));
+      assert.equal(
+        validation.ok,
+        true,
+        template.id + ': ' + JSON.stringify(validation.diagnostics),
+      );
+    }
+  }
 });

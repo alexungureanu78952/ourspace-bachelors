@@ -15,6 +15,7 @@ import {
   startGeneration,
   type BuildDiagnostic,
   type BuildJob,
+  type GenerationMode,
   type GenerationRun,
   type Profile,
   type ProfileContent,
@@ -29,6 +30,8 @@ import {
   input,
   label,
 } from '../../components/shared';
+import { GenerationModePicker, TemplatePicker } from '../../components/generation';
+import { IdeaComparison } from '../../components/idea-comparison';
 import { useTranslation } from '../../lib/i18n';
 import { compileDocument } from '../../../runtime/document/src/compile.js';
 import { contrastRatio } from '../../../runtime/document/src/contrast.js';
@@ -38,6 +41,12 @@ import type {
   ProfileDocument,
   Theme,
 } from '../../../runtime/document/src/schema.js';
+import {
+  TEMPLATES,
+  buildTemplateDocument,
+  catalogFromContent,
+  getTemplate,
+} from '../../../runtime/document/src/templates.js';
 import { renderProfile } from '../../../runtime/renderer/src/render.js';
 
 const POLL_MS = 1000;
@@ -368,6 +377,11 @@ function Editor({
   const [run, setRun] = useState<GenerationRun | null>(null);
   const [job, setJob] = useState<BuildJob | null>(null);
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<GenerationMode>('plan');
+  const [templateId, setTemplateId] = useState<string | null>(TEMPLATES[0].id);
+  const [alternatives, setAlternatives] = useState<string[]>([]);
+  const [ideaNotice, setIdeaNotice] = useState('');
+  const [galleryNotice, setGalleryNotice] = useState('');
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -543,8 +557,16 @@ function Editor({
     setBusy(true);
     setError('');
     setJob(null);
+    setAlternatives([]);
+    setIdeaNotice('');
     try {
-      let current = await startGeneration(profile.id, description, revisionId);
+      let current = await startGeneration(
+        profile.id,
+        description,
+        revisionId,
+        mode,
+        mode === 'theme' ? templateId : null,
+      );
       setRun(current);
       for (let i = 0; i < GENERATION_POLL_LIMIT && ACTIVE_RUN.has(current.status); i++) {
         await new Promise((resolve) => setTimeout(resolve, GENERATION_POLL_MS));
@@ -560,6 +582,7 @@ function Editor({
           setRevisionId(latest?.id ?? null);
         }
       }
+      if (current.alternatives.length > 1) setAlternatives(current.alternatives);
       if (current.status === 'succeeded' && current.resultArtifactId) {
         const session = await createPreview(current.resultArtifactId);
         setPreviewUrl(session.url);
@@ -571,6 +594,16 @@ function Editor({
     }
   }
 
+  function chooseIdea(json: string): void {
+    try {
+      setDocument(normalizeDocument(JSON.parse(json), content));
+      setIdeaNotice(t.generation.ideaApplied);
+      setSaved(false);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : e.fallbackError);
+    }
+  }
+
   async function stop(): Promise<void> {
     if (!run) return;
     try {
@@ -578,6 +611,13 @@ function Editor({
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : e.fallbackError);
     }
+  }
+
+  function applyTemplate(id: string): void {
+    const template = getTemplate(id);
+    if (!template) return;
+    setGalleryNotice(t.generation.templateApplied);
+    update(buildTemplateDocument(template, catalogFromContent(content), template.defaultTheme));
   }
 
   function removeComponent(region: Region, index: number): void {
@@ -606,6 +646,23 @@ function Editor({
       </div>
 
       <section aria-label="AI" style={panel}>
+        <GenerationModePicker
+          mode={mode}
+          canRepair={Boolean(revisionId)}
+          onChange={(next) => {
+            setMode(next);
+            if (next === 'repair' && description.trim().length === 0) {
+              setDescription(
+                'Improve the current page and fix the build problems without changing the overall design.',
+              );
+            }
+          }}
+        />
+        {mode === 'theme' && (
+          <div style={{ marginTop: 12 }}>
+            <TemplatePicker selectedId={templateId} onPick={setTemplateId} />
+          </div>
+        )}
         <textarea
           aria-label={t.design.ai.title}
           value={description}
@@ -613,7 +670,7 @@ function Editor({
           rows={2}
           maxLength={2000}
           placeholder="A calm, green, nature-inspired page with large serif headings"
-          style={{ ...input, resize: 'vertical' }}
+          style={{ ...input, resize: 'vertical', marginTop: 12 }}
         />
         <div style={{ display: 'flex', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
           <button
@@ -634,6 +691,36 @@ function Editor({
             </span>
           )}
         </div>
+      </section>
+
+      {alternatives.length > 1 && (
+        <section style={panel}>
+          <IdeaComparison
+            alternatives={alternatives}
+            content={content}
+            busy={busy}
+            onChoose={chooseIdea}
+          />
+          {ideaNotice && (
+            <p role="status" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 8 }}>
+              {ideaNotice}
+            </p>
+          )}
+        </section>
+      )}
+
+      <section aria-label={t.generation.templates} style={panel}>
+        <h3 style={{ ...heading, marginBottom: 4 }}>{t.generation.templates}</h3>
+        <TemplatePicker
+          selectedId={null}
+          onPick={applyTemplate}
+          hint={t.generation.templateApplyHint}
+        />
+        {galleryNotice && (
+          <p role="status" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 8 }}>
+            {galleryNotice}
+          </p>
+        )}
       </section>
 
       <div className="os-editor-grid">

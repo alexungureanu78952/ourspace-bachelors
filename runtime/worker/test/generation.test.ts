@@ -21,6 +21,8 @@ const claim = (overrides: Partial<GenerationClaim> = {}): GenerationClaim => ({
   runId: '00000000-0000-0000-0000-0000000000aa',
   stepNumber: 1,
   kind: 'generate',
+  mode: 'document',
+  templateId: null,
   fencingToken: 3,
   leaseExpiresAt: new Date().toISOString(),
   prompt: 'A calm, green, nature-inspired profile',
@@ -153,6 +155,152 @@ void test('an invalid document shape is invalid output with a pointer', async ()
   assert.equal(report.outcome, 'invalid_output');
   assert.equal(report.diagnostics[0]?.code, 'DOCUMENT_INVALID');
   assert.match(report.diagnostics[0]?.path ?? '', /^\/layout/);
+});
+
+void test('theme mode keeps the chosen template and applies only the model theme', async () => {
+  const provider = new ScriptedProvider([{ json: DOCUMENT.theme }]);
+  const report = await generateStep(
+    provider,
+    claim({
+      mode: 'theme',
+      templateId: 'sidebar',
+      content: [
+        { type: 'section', id: 'bio' },
+        { type: 'facts', id: 'stats' },
+        { type: 'links', id: 'links' },
+      ],
+    }),
+    new AbortController().signal,
+    'document',
+  );
+  assert.equal(report.outcome, 'candidate', JSON.stringify(report.diagnostics));
+  assert.equal(report.promptVersion, 'profile-theme-v1');
+  const document = JSON.parse(report.files?.['profile.json'] ?? '{}') as {
+    layout: { kind: string; regions: { main: { type: string }[]; aside?: { type: string }[] } };
+    theme: { palette: { background: string } };
+  };
+  assert.equal(document.layout.kind, 'sidebar-right');
+  assert.equal(document.theme.palette.background, '#101322');
+  assert.ok(document.layout.regions.main.some((item) => item.type === 'sections'));
+  assert.ok(document.layout.regions.aside?.some((item) => item.type === 'facts'));
+  assert.match(provider.requests[0]?.system ?? '', /fixed to the/);
+});
+
+void test('theme mode rejects an unknown template', async () => {
+  const report = await generateStep(
+    new ScriptedProvider([{ json: DOCUMENT.theme }]),
+    claim({ mode: 'theme', templateId: 'missing-template' }),
+    new AbortController().signal,
+    'document',
+  );
+  assert.equal(report.outcome, 'invalid_output');
+  assert.equal(report.diagnostics[0]?.code, 'TEMPLATE_UNKNOWN');
+});
+
+void test('plan mode expands a template plan into a valid document', async () => {
+  const provider = new ScriptedProvider([
+    {
+      json: { template: 'editorial', theme: DOCUMENT.theme, density: 'compact', layout: 'single' },
+    },
+  ]);
+  const report = await generateStep(
+    provider,
+    claim({
+      mode: 'plan',
+      content: [
+        { type: 'list', id: 'music' },
+        { type: 'section', id: 'bio' },
+      ],
+    }),
+    new AbortController().signal,
+    'document',
+  );
+  assert.equal(report.outcome, 'candidate', JSON.stringify(report.diagnostics));
+  assert.equal(report.promptVersion, 'profile-plan-v1');
+  const document = JSON.parse(report.files?.['profile.json'] ?? '{}') as {
+    theme: { spacing: string; typography: { scale: string } };
+    layout: { regions: { main: { type: string }[] } };
+  };
+  assert.equal(document.theme.spacing, 'compact');
+  assert.equal(document.theme.typography.scale, 'compact');
+  assert.ok(document.layout.regions.main.some((item) => item.type === 'divider'));
+});
+
+void test('ranked plans pick the higher-scoring valid candidate', async () => {
+  const lowContrast = {
+    ...DOCUMENT.theme,
+    palette: {
+      ...DOCUMENT.theme.palette,
+      background: '#ffffff',
+      surface: '#ffffff',
+      text: '#999999',
+    },
+  };
+  const provider = new ScriptedProvider([
+    {
+      json: {
+        candidates: [
+          { template: 'minimal', theme: lowContrast },
+          { template: 'editorial', theme: DOCUMENT.theme },
+        ],
+      },
+    },
+  ]);
+  const report = await generateStep(
+    provider,
+    claim({ mode: 'ranked', content: [{ type: 'list', id: 'music' }] }),
+    new AbortController().signal,
+    'document',
+  );
+  assert.equal(report.outcome, 'candidate', JSON.stringify(report.diagnostics));
+  assert.equal(report.promptVersion, 'profile-ranked-plans-v1');
+  assert.equal(report.alternatives?.length, 2);
+  const document = JSON.parse(report.files?.['profile.json'] ?? '{}') as {
+    theme: { palette: { background: string } };
+  };
+  assert.equal(document.theme.palette.background, DOCUMENT.theme.palette.background);
+});
+
+void test('repair mode needs the current document and marks the prompt as a repair', async () => {
+  const provider = new ScriptedProvider([{ json: DOCUMENT }]);
+  const report = await generateStep(
+    provider,
+    claim({
+      mode: 'repair',
+      content: [{ type: 'list', id: 'music' }],
+      previousSource: {
+        manifest: { authoring: 'document' },
+        files: { 'profile.json': JSON.stringify(DOCUMENT) },
+      },
+      feedback: [
+        {
+          code: 'CONTRAST_LOW',
+          severity: 'warning',
+          message: 'Text on surface: 3.10:1 (needs 4.5:1).',
+          path: '/theme/palette/text',
+        },
+      ],
+    }),
+    new AbortController().signal,
+    'document',
+  );
+  assert.equal(report.outcome, 'candidate', JSON.stringify(report.diagnostics));
+  assert.equal(report.promptVersion, 'profile-repair-v1');
+  assert.match(provider.requests[0]?.system ?? '', /REPAIR MODE/);
+  assert.match(provider.requests[0]?.user ?? '', /Current profile\.json/);
+});
+
+void test('repair mode without a current document never calls the provider', async () => {
+  const provider = new ScriptedProvider([{ json: DOCUMENT }]);
+  const report = await generateStep(
+    provider,
+    claim({ mode: 'repair', previousSource: null }),
+    new AbortController().signal,
+    'document',
+  );
+  assert.equal(report.outcome, 'invalid_output');
+  assert.equal(report.diagnostics[0]?.code, 'REPAIR_BASE_MISSING');
+  assert.equal(provider.requests.length, 0);
 });
 
 void test('unusable replies are invalid output with actionable feedback, never candidates', async () => {

@@ -141,11 +141,13 @@ public sealed class ModerationOperations(
         var review = await reviews.FindAsync(reviewId, cancellationToken)
             ?? throw new StaleModerationLeaseException();
         var profile = await profiles.FindAsync(review.ProfileId, cancellationToken);
-        var avatarNeedsHumanReview = profile?.GetContent().Avatar is not null;
+        var content = profile?.GetContent();
+        var avatarRequiresHuman = content?.Avatar is not null;
+        IReadOnlyList<string> signals = content is null ? [] : ModerationSignals.Inspect(content);
         var now = clock.GetUtcNow();
         if (approved is { } decision)
             review.ReportAi(
-                fencingToken, decision, provider, model, categories, reason, avatarNeedsHumanReview, now);
+                fencingToken, decision, provider, model, categories, reason, avatarRequiresHuman, signals, now);
         else
             review.ReportAiFailure(fencingToken, reason, now);
         await reviews.SaveAsync(review, cancellationToken);

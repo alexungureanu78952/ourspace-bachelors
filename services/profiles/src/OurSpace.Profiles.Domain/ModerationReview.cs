@@ -81,15 +81,37 @@ public sealed class ModerationReview
 
     public void ReportAi(
         long fencingToken, bool approved, string provider, string model, string categories, string reason,
-        bool requireHuman, DateTimeOffset now)
+        bool avatarRequiresHuman, DateTimeOffset now) =>
+        ReportAi(fencingToken, approved, provider, model, categories, reason, avatarRequiresHuman, [], now);
+
+    /// <summary>
+    /// Records the AI decision. Deterministic signals and avatars cannot be overridden by the model: either
+    /// downgrades an approval to a human review, and the signals stay visible on the review for the moderator.
+    /// </summary>
+    public void ReportAi(
+        long fencingToken, bool approved, string provider, string model, string categories, string reason,
+        bool avatarRequiresHuman, IReadOnlyList<string> signals, DateTimeOffset now)
     {
+        ArgumentNullException.ThrowIfNull(signals);
         RequireLease(fencingToken);
+        var requireHuman = avatarRequiresHuman || signals.Count > 0;
         AiProvider = Clip(provider, 100);
         AiModel = Clip(model, 100);
-        AiCategories = Clip(
-            requireHuman ? (categories.Length == 0 ? "avatar" : categories + ", avatar") : categories, 1000);
-        AiReason = Clip(
-            requireHuman ? reason + " Profile picture requires human review." : reason, MaxReasonLength);
+
+        var categoryParts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(categories)) categoryParts.Add(categories.Trim());
+        categoryParts.AddRange(signals);
+        if (avatarRequiresHuman) categoryParts.Add("avatar");
+        AiCategories = Clip(string.Join(", ", categoryParts), 1000);
+
+        var reasonParts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(reason)) reasonParts.Add(reason.Trim());
+        if (signals.Count > 0)
+            reasonParts.Add("Held for human review because deterministic checks found: " +
+                string.Join(", ", signals) + ".");
+        if (avatarRequiresHuman) reasonParts.Add("Profile picture requires human review.");
+        AiReason = Clip(string.Join(" ", reasonParts), MaxReasonLength);
+
         Status = approved
             ? requireHuman ? ModerationStatus.PendingHuman : ModerationStatus.Approved
             : ModerationStatus.Rejected;

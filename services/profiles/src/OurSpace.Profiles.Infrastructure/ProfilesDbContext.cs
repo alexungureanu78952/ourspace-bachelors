@@ -142,6 +142,7 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
         artifact.HasIndex(a => a.RevisionId);
         artifact.HasIndex(a => new { a.ProfileId, a.CreatedAt });
         artifact.HasIndex(a => a.AvatarAssetId);
+        artifact.HasIndex(a => a.PurgedAt);
         artifact.HasOne<ProfileAsset>().WithMany().HasForeignKey(a => a.AvatarAssetId)
             .OnDelete(DeleteBehavior.SetNull);
         artifact.HasOne<ProfileRevision>().WithMany().HasForeignKey(a => a.RevisionId).OnDelete(DeleteBehavior.Restrict);
@@ -163,6 +164,8 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
             table.HasCheckConstraint("CK_GenerationRuns_Budget", "\"ModelCalls\" BETWEEN 0 AND \"MaxModelCalls\" AND \"TokensUsed\" >= 0");
             table.HasCheckConstraint("CK_GenerationRuns_Lease", "(\"Status\" = 'generating') = (\"LeaseExpiresAt\" IS NOT NULL)");
             table.HasCheckConstraint("CK_GenerationRuns_Result", "(\"Status\" = 'succeeded') = (\"ResultArtifactId\" IS NOT NULL)");
+            table.HasCheckConstraint("CK_GenerationRuns_Mode", "\"Mode\" IN ('document', 'plan', 'theme', 'ranked', 'repair')");
+            table.HasCheckConstraint("CK_GenerationRuns_Template", "(\"Mode\" = 'theme') = (\"TemplateId\" IS NOT NULL)");
         });
         run.HasKey(r => r.Id);
         run.Property(r => r.Id).ValueGeneratedNever();
@@ -170,7 +173,11 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
             status => status.ToString().ToLowerInvariant(),
             value => Enum.Parse<GenerationRunStatus>(value, true)).HasMaxLength(16);
         run.Property(r => r.Prompt).HasMaxLength(GenerationRun.MaxPromptLength);
+        run.Property(r => r.Mode).HasMaxLength(16).HasDefaultValue("document");
+        run.Property(r => r.TemplateId).HasMaxLength(GenerationRun.MaxTemplateIdLength);
+        run.Property(r => r.Prompt).HasMaxLength(GenerationRun.MaxPromptLength);
         run.Property(r => r.Feedback).HasColumnType("jsonb");
+        run.Property(r => r.Alternatives).HasColumnType("jsonb");
         run.Property(r => r.Diagnostics).HasColumnType("jsonb");
         run.Property(r => r.Version).IsRowVersion();
         run.Ignore(r => r.IsTerminal);

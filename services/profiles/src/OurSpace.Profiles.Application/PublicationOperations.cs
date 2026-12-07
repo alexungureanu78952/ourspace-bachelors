@@ -11,7 +11,7 @@ public sealed record PublicationResponse(
 public sealed record PublicationAuditResponse(
     Guid Id, Guid ProfileId, Guid ActorId, string Action, Guid? PreviousArtifactId, Guid? NewArtifactId,
     int PublicationVersion, DateTimeOffset CreatedAt, string CorrelationId,
-    DateTimeOffset? NewArtifactCreatedAt = null, Guid? NewArtifactRevisionId = null);
+    DateTimeOffset? NewArtifactCreatedAt = null, Guid? NewArtifactRevisionId = null, bool NewArtifactPurged = false);
 
 public sealed class PublicationVersionMismatchException()
     : Exception("The publication version does not match If-Match.");
@@ -66,6 +66,18 @@ public sealed class PublicationOperations(
         if (artifact is null || artifact.ProfileId != profile.Id) return null;
         var revision = await revisions.FindAsync(profile.Id, artifact.RevisionId, cancellationToken);
         if (revision is null) return null;
+        if (artifact.IsPurged)
+        {
+            return new PublicationValidationResponse(
+                artifact.Id, revision.Id, artifact.CreatedAt, artifact.ContentVersion, profile.ContentVersion,
+                [
+                    new PublicationFinding("ARTIFACT_PURGED", "error",
+                        "This version was retired by the retention policy and can no longer be restored.",
+                        "", null),
+                ],
+                []);
+        }
+
         var report = PublicationValidator.Validate(profile, revision, artifact);
         return await revocations.FindAsync(artifact.Id, cancellationToken) is null
             ? report
@@ -105,7 +117,7 @@ public sealed class PublicationOperations(
             return new PublicationAuditResponse(
                 a.Id, a.ProfileId, a.ActorId, a.Action, a.PreviousArtifactId, a.NewArtifactId,
                 a.PublicationVersion, a.CreatedAt, a.CorrelationId,
-                artifact?.CreatedAt, artifact?.RevisionId);
+                artifact?.CreatedAt, artifact?.RevisionId, artifact?.IsPurged ?? false);
         }).ToList();
     }
 
@@ -131,6 +143,12 @@ public sealed class PublicationOperations(
             if (artifact is null || artifact.ProfileId != profile.Id)
             {
                 throw new PublicationRejectedException("artifactId must reference a build of this profile.");
+            }
+
+            if (artifact.IsPurged)
+            {
+                throw new PublicationRejectedException(
+                    "This version was retired by the retention policy and can no longer be published.");
             }
 
             if (await revocations.FindAsync(artifact.Id, cancellationToken) is not null)

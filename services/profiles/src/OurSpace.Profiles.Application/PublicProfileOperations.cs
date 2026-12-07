@@ -40,7 +40,7 @@ public sealed class PublicProfileOperations(
         if (review?.IsApproved != true) return null;
         if (await revocations.FindAsync(artifactId, cancellationToken) is not null) return null;
         var artifact = await builds.FindArtifactAsync(artifactId, cancellationToken);
-        if (artifact is null || artifact.ProfileId != profile.Id) return null;
+        if (artifact is null || artifact.ProfileId != profile.Id || artifact.IsPurged) return null;
         var headers = JsonSerializer.Deserialize<Dictionary<string, string>>(artifact.Headers) ?? [];
         return new PublicArtifactResponse(artifact.Html, headers);
     }

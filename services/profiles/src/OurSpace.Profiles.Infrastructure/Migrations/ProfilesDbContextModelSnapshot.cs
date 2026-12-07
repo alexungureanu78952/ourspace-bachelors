@@ -256,6 +256,10 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Alternatives")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
                     b.Property<Guid?>("BaseRevisionId")
                         .HasColumnType("uuid");
 
@@ -294,6 +298,13 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                     b.Property<int>("MaxTokens")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("document");
+
                     b.Property<int>("ModelCalls")
                         .HasColumnType("integer");
 
@@ -318,6 +329,10 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
+
+                    b.Property<string>("TemplateId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
 
                     b.Property<int>("TokensUsed")
                         .HasColumnType("integer");
@@ -347,9 +362,13 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_GenerationRuns_Lease", "(\"Status\" = 'generating') = (\"LeaseExpiresAt\" IS NOT NULL)");
 
+                            t.HasCheckConstraint("CK_GenerationRuns_Mode", "\"Mode\" IN ('document', 'plan', 'theme', 'ranked', 'repair')");
+
                             t.HasCheckConstraint("CK_GenerationRuns_Result", "(\"Status\" = 'succeeded') = (\"ResultArtifactId\" IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_GenerationRuns_Status", "\"Status\" IN ('queued', 'generating', 'building', 'succeeded', 'failed', 'exhausted', 'cancelled')");
+
+                            t.HasCheckConstraint("CK_GenerationRuns_Template", "(\"Mode\" = 'theme') = (\"TemplateId\" IS NOT NULL)");
                         });
                 });
 
@@ -661,6 +680,9 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                     b.Property<Guid>("ProfileId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("PurgedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("RevisionId")
                         .HasColumnType("uuid");
 
@@ -687,6 +709,8 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
 
                     b.HasIndex("BuildAttemptId")
                         .IsUnique();
+
+                    b.HasIndex("PurgedAt");
 
                     b.HasIndex("RevisionId");
 

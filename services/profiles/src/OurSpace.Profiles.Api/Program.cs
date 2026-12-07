@@ -29,6 +29,7 @@ builder.Services.AddScoped<IPublicationStore, EfPublicationStore>();
 builder.Services.AddScoped<IModerationStore, EfModerationStore>();
 builder.Services.AddScoped<IArtifactRevocationStore, EfArtifactRevocationStore>();
 builder.Services.AddScoped<IAvatarStore, EfAvatarStore>();
+builder.Services.AddScoped<IArtifactRetentionStore, EfArtifactRetentionStore>();
 builder.Services.AddScoped<PublicationOperations>();
 builder.Services.AddScoped<PublicProfileOperations>();
 builder.Services.AddScoped<ModerationOperations>();
@@ -41,6 +42,18 @@ builder.Services.AddOptions<AvatarMaintenanceSettings>()
         "Avatars retention must be 1-8760 hours and the interval 1-1440 minutes.")
     .ValidateOnStart();
 builder.Services.AddHostedService<AvatarGarbageCollector>();
+builder.Services.AddOptions<ArtifactRetentionSettings>()
+    .BindConfiguration("Retention")
+    .Validate(settings => settings.PublishedVersionsToKeep is >= 1 and <= 500 &&
+        settings.PublishedDays is >= 1 and <= 3650 &&
+        settings.UnpublishedDays is >= 1 and <= 365 &&
+        settings.AuditDays is >= 0 and <= 3650 &&
+        settings.IntervalMinutes is >= 5 and <= 1440 &&
+        settings.BatchSize is >= 1 and <= 5000,
+        "Retention must keep 1-500 published versions, 1-3650 published days, 1-365 unpublished days, " +
+        "0-3650 audit days, run every 5-1440 minutes and process 1-5000 rows per batch.")
+    .ValidateOnStart();
+builder.Services.AddHostedService<ArtifactRetentionService>();
 builder.Services.AddScoped<GenerationOperations>();
 builder.Services.AddScoped<GenerationWorkerOperations>();
 var generationSettings = builder.Configuration.GetSection("Generation").Get<GenerationSettings>() ?? new GenerationSettings();

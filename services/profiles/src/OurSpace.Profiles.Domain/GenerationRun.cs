@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace OurSpace.Profiles.Domain;
 
 public enum GenerationRunStatus
@@ -47,6 +49,8 @@ public sealed class GenerationRun
     public const int DefaultMaxTokens = 60_000;
     public const int MaxProviderRetries = 3;
     public const int MaxPromptLength = 2_000;
+    public static readonly string[] Modes = ["document", "plan", "theme", "ranked", "repair"];
+    public const int MaxTemplateIdLength = 40;
     private readonly List<GenerationStep> steps = [];
 
     private GenerationRun() { }
@@ -59,6 +63,12 @@ public sealed class GenerationRun
 
     /// <summary>The creator's description. Excluded from logs (MVP_SPECIFICATION.md).</summary>
     public string Prompt { get; private set; } = string.Empty;
+
+    /// <summary>document, plan, theme, ranked or repair. Stored rather than inferred so prompts stay reproducible.</summary>
+    public string Mode { get; private set; } = "document";
+
+    /// <summary>The template selected by the creator for theme mode, if any.</summary>
+    public string? TemplateId { get; private set; }
 
     /// <summary>Optional revision the model starts from ("change my current layout").</summary>
     public Guid? BaseRevisionId { get; private set; }
@@ -82,6 +92,9 @@ public sealed class GenerationRun
     /// <summary>JSON diagnostics the next repair must address (validator or output-format problems).</summary>
     public string Feedback { get; private set; } = "[]";
 
+    /// <summary>The alternative candidate documents from ranked mode, best first. Empty for other modes.</summary>
+    public string Alternatives { get; private set; } = "[]";
+
     /// <summary>JSON diagnostics explaining a terminal failure.</summary>
     public string Diagnostics { get; private set; } = "[]";
 
@@ -97,7 +110,8 @@ public sealed class GenerationRun
     public bool NextCallIsRepair => CurrentRevisionId is not null || Feedback != "[]";
 
     public static GenerationRun Start(Guid id, Profile profile, Guid ownerId, string prompt, ProfileRevision? baseRevision, DateTimeOffset now,
-        int maxModelCalls = DefaultMaxModelCalls, int maxTokens = DefaultMaxTokens)
+        int maxModelCalls = DefaultMaxModelCalls, int maxTokens = DefaultMaxTokens,
+        string mode = "document", string? templateId = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(prompt);
@@ -111,6 +125,26 @@ public sealed class GenerationRun
             throw new GenerationRejectedException("GENERATION_PROMPT", $"Describe the layout in 1-{MaxPromptLength} characters of plain text.");
         }
 
+        var normalizedMode = mode.Trim().ToLowerInvariant();
+        if (!Modes.Contains(normalizedMode, StringComparer.Ordinal))
+        {
+            throw new GenerationRejectedException(
+                "GENERATION_MODE", "mode must be document, plan, theme, ranked or repair.");
+        }
+
+        if (normalizedMode == "theme" && !IsTemplateId(templateId))
+        {
+            throw new GenerationRejectedException(
+                "GENERATION_TEMPLATE", "Theme mode needs one template id from the catalog.");
+        }
+
+        if (normalizedMode != "theme") templateId = null;
+        if (normalizedMode == "repair" && baseRevision is null)
+        {
+            throw new GenerationRejectedException(
+                "GENERATION_BASE_REVISION", "Repair mode needs the revision of the current page.");
+        }
+
         if (baseRevision is not null && baseRevision.ProfileId != profile.Id)
         {
             throw new GenerationRejectedException("GENERATION_BASE_REVISION", "baseRevisionId must reference a revision of the same profile.");
@@ -122,6 +156,8 @@ public sealed class GenerationRun
             ProfileId = profile.Id,
             OwnerId = ownerId,
             Prompt = normalized,
+            Mode = normalizedMode,
+            TemplateId = templateId,
             BaseRevisionId = baseRevision?.Id,
             Status = GenerationRunStatus.Queued,
             MaxModelCalls = maxModelCalls,
@@ -158,12 +194,16 @@ public sealed class GenerationRun
     }
 
     /// <summary>Records a usable candidate; the caller has created its revision and build job.</summary>
-    public void RecordCandidate(long fencingToken, GenerationStepReport report, ProfileRevision revision, BuildJob build, DateTimeOffset now)
+    public void RecordCandidate(
+        long fencingToken, GenerationStepReport report, ProfileRevision revision, BuildJob build,
+        DateTimeOffset now, IReadOnlyList<string>? alternatives = null)
     {
         ArgumentNullException.ThrowIfNull(revision);
         ArgumentNullException.ThrowIfNull(build);
+        if (alternatives is { Count: > 3 }) throw new ArgumentOutOfRangeException(nameof(alternatives));
         var step = BeginReport(fencingToken, report, now);
         step.Finish(GenerationStepOutcome.Candidate, report, revision.Id, build.Id, now);
+        Alternatives = JsonSerializer.Serialize(alternatives ?? []);
         if (CancellationRequested)
         {
             build.RequestCancellation(now);
@@ -301,6 +341,17 @@ public sealed class GenerationRun
         {
             throw new StaleLeaseException("The generation lease is no longer held by this worker.");
         }
+    }
+
+    private static bool IsTemplateId(string? value)
+    {
+        if (value is not { Length: >= 1 and <= MaxTemplateIdLength } ||
+            !value.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-'))
+        {
+            return false;
+        }
+
+        return value[0] is not '-' && value[^1] is not '-';
     }
 
     private void Finish(GenerationRunStatus status, string diagnostics, DateTimeOffset now)

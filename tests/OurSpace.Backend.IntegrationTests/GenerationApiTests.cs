@@ -16,6 +16,80 @@ public sealed class GenerationApiTests(PostgresFixture postgres)
     private const string GoodTsx = "export default function Profile({ data }) { return <main className=\"p\"><h1>{data.displayName}</h1></main>; }";
 
     [Fact]
+    public async Task GenerationModesAreValidatedAndCarriedToTheWorkerClaim()
+    {
+        var (factory, _) = await FreshFactoryAsync();
+        await using var _factory = factory;
+        using var owner = User(factory);
+        using var worker = Worker(factory);
+        var profileId = await CreateProfileAsync(owner);
+
+        using var unknown = await owner.PostAsJsonAsync(
+            $"/api/v1/profiles/{profileId}/generation-runs", new { prompt = "A calm profile", mode = "unknown" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, unknown.StatusCode);
+        using var themeWithoutTemplate = await owner.PostAsJsonAsync(
+            $"/api/v1/profiles/{profileId}/generation-runs", new { prompt = "A calm profile", mode = "theme" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, themeWithoutTemplate.StatusCode);
+        using var repairWithoutBase = await owner.PostAsJsonAsync(
+            $"/api/v1/profiles/{profileId}/generation-runs", new { prompt = "A calm profile", mode = "repair" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, repairWithoutBase.StatusCode);
+
+        using var started = await owner.PostAsJsonAsync(
+            $"/api/v1/profiles/{profileId}/generation-runs",
+            new { prompt = "A calm profile", mode = "theme", templateId = "sidebar" });
+        Assert.Equal(HttpStatusCode.Accepted, started.StatusCode);
+        var run = (await started.Content.ReadFromJsonAsync<GenerationRunResponse>())!;
+        Assert.Equal("theme", run.Mode);
+        Assert.Equal("sidebar", run.TemplateId);
+
+        var claim = await ClaimGenerationAsync(worker);
+        Assert.Equal("theme", claim.GetProperty("mode").GetString());
+        Assert.Equal("sidebar", claim.GetProperty("templateId").GetString());
+    }
+
+    [Fact]
+    public async Task RankedRunsStoreAndExposeAllAlternatives()
+    {
+        var (factory, _) = await FreshFactoryAsync();
+        await using var _factory = factory;
+        using var owner = User(factory);
+        using var worker = Worker(factory);
+        var profileId = await CreateProfileAsync(owner);
+
+        using var started = await owner.PostAsJsonAsync(
+            $"/api/v1/profiles/{profileId}/generation-runs",
+            new { prompt = "Three ideas", mode = "ranked" });
+        Assert.Equal(HttpStatusCode.Accepted, started.StatusCode);
+        var run = (await started.Content.ReadFromJsonAsync<GenerationRunResponse>())!;
+        var claim = await ClaimGenerationAsync(worker);
+
+        const string first = "{\"schemaVersion\":\"profile-document-v1\"}";
+        const string second = "{\"schemaVersion\":\"profile-document-v1\",\"variant\":2}";
+        using var reported = await worker.PostAsJsonAsync(
+            $"/internal/v1/generation-runs/{run.Id}/steps",
+            new
+            {
+                fencingToken = claim.GetProperty("fencingToken").GetInt64(),
+                outcome = "candidate",
+                transient = false,
+                provider = "scripted",
+                model = "test-model",
+                promptVersion = "profile-ranked-plans-v1",
+                inputTokens = 100,
+                outputTokens = 50,
+                latencyMs = 10,
+                diagnostics = Array.Empty<object>(),
+                authoring = "document",
+                files = new Dictionary<string, string> { ["profile.json"] = first },
+                alternatives = new[] { first, second },
+            });
+        Assert.Equal(HttpStatusCode.OK, reported.StatusCode);
+
+        var stored = await GetRunAsync(owner, run.Id);
+        Assert.Equal(new[] { first, second }, stored.Alternatives);
+    }
+
+    [Fact]
     public async Task RejectedCandidateIsRepairedFromFeedbackUntilItBuilds()
     {
         var (factory, connection) = await FreshFactoryAsync();

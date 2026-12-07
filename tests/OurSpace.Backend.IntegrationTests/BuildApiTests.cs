@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OurSpace.Profiles.Application;
@@ -64,7 +66,7 @@ public sealed class BuildApiTests(PostgresFixture postgres)
         using var anonymous = factory.CreateClient();
         using var preview = await anonymous.GetAsync(url.AbsolutePath);
         Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
-        Assert.Equal("<!doctype html><html><body>built</body></html>", await preview.Content.ReadAsStringAsync());
+        Assert.Equal(ArtifactHtml, await preview.Content.ReadAsStringAsync());
         Assert.EndsWith("sandbox allow-scripts", preview.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
         using var guessed = await anonymous.GetAsync("/preview/" + new string('A', 43));
         Assert.Equal(HttpStatusCode.NotFound, guessed.StatusCode);
@@ -120,6 +122,21 @@ public sealed class BuildApiTests(PostgresFixture postgres)
         using var badArtifact = await workers[0].PostAsJsonAsync($"/internal/v1/build-jobs/{job.Id}/completion",
             new { fencingToken = fencing, outcome = "succeeded", transient = false, diagnostics = Array.Empty<object>(), artifact = Artifact(new string('0', 64)) });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, badArtifact.StatusCode);
+
+        // The model-free build worker is trusted, but its artifact may never widen the executable policy,
+        // smuggle extra markup, or disagree with the runtime digest it reports.
+        using var unsafeInline = await workers[0].PostAsJsonAsync($"/internal/v1/build-jobs/{job.Id}/completion",
+            new { fencingToken = fencing, outcome = "succeeded", transient = false, diagnostics = Array.Empty<object>(), artifact = Artifact(revision.SourceDigest, scriptSource: "'unsafe-inline'") });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, unsafeInline.StatusCode);
+        using var mismatchedHash = await workers[0].PostAsJsonAsync($"/internal/v1/build-jobs/{job.Id}/completion",
+            new { fencingToken = fencing, outcome = "succeeded", transient = false, diagnostics = Array.Empty<object>(), artifact = Artifact(revision.SourceDigest, scriptSource: "'sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='") });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, mismatchedHash.StatusCode);
+        using var extraMarkup = await workers[0].PostAsJsonAsync($"/internal/v1/build-jobs/{job.Id}/completion",
+            new { fencingToken = fencing, outcome = "succeeded", transient = false, diagnostics = Array.Empty<object>(), artifact = Artifact(revision.SourceDigest, html: ArtifactHtml.Replace("<body>", "<body><script>alert(1)</script>", StringComparison.Ordinal)) });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, extraMarkup.StatusCode);
+        using var wrongRuntime = await workers[0].PostAsJsonAsync($"/internal/v1/build-jobs/{job.Id}/completion",
+            new { fencingToken = fencing, outcome = "succeeded", transient = false, diagnostics = Array.Empty<object>(), artifact = Artifact(revision.SourceDigest, runtimeDigest: new string('b', 64)) });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, wrongRuntime.StatusCode);
 
         var diagnostics = new[] { new { code = "JSX_UNSUPPORTED", severity = "error", message = "Calls are not supported.", path = "Profile.tsx:2:10", recommendation = "Remove the call." } };
         using var rejected = await workers[0].PostAsJsonAsync($"/internal/v1/build-jobs/{job.Id}/completion",
@@ -203,20 +220,38 @@ public sealed class BuildApiTests(PostgresFixture postgres)
         return (profileId, (await created.Content.ReadFromJsonAsync<RevisionResponse>())!);
     }
 
-    internal static object Artifact(string sourceDigest)
+    internal const string ArtifactCss = "body{color:#111}";
+    internal const string ArtifactRuntime = "console.log('runtime')";
+    internal const string ArtifactPayload = "{\"tree\":{},\"data\":{}}";
+    internal const string ArtifactHtml =
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">" +
+        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
+        "<title>OurSpace profile</title><style>" + ArtifactCss + "</style></head><body>" +
+        "<div id=\"root\"></div><script id=\"profile-data\" type=\"application/json\">" +
+        ArtifactPayload + "</script><script>" + ArtifactRuntime + "</script></body></html>";
+
+    internal static object Artifact(
+        string sourceDigest,
+        string? html = null,
+        string? scriptSource = null,
+        string? runtimeDigest = null)
     {
-        const string html = "<!doctype html><html><body>built</body></html>";
+        var document = html ?? ArtifactHtml;
         var headers = new Dictionary<string, string>
         {
             ["Content-Type"] = "text/html; charset=utf-8",
-            ["Content-Security-Policy"] = "default-src 'none'; script-src 'sha256-x'; connect-src 'none'; frame-ancestors https://app.example.test; sandbox allow-scripts",
+            ["Content-Security-Policy"] =
+                "default-src 'none'; script-src " + (scriptSource ?? "'sha256-" + CspHash(ArtifactRuntime) + "'") +
+                "; style-src 'sha256-" + CspHash(ArtifactCss) + "'; connect-src 'none'; img-src 'none'; " +
+                "font-src 'none'; base-uri 'none'; form-action 'none'; " +
+                "frame-ancestors https://app.example.test; sandbox allow-scripts",
             ["X-Content-Type-Options"] = "nosniff",
             ["Referrer-Policy"] = "no-referrer",
             ["Cache-Control"] = "no-store",
         };
         return new
         {
-            html,
+            html = document,
             headers,
             metadata = new Dictionary<string, string>
             {
@@ -227,12 +262,15 @@ public sealed class BuildApiTests(PostgresFixture postgres)
                 ["runtimeVersion"] = "profile-runtime-v1",
                 ["policyVersion"] = "profile-policy-v1",
                 ["sourceDigest"] = sourceDigest,
-                ["runtimeDigest"] = new string('b', 64),
-                ["htmlDigest"] = CanonicalJson.Sha256Hex(html),
+                ["runtimeDigest"] = runtimeDigest ?? CanonicalJson.Sha256Hex(ArtifactRuntime),
+                ["htmlDigest"] = CanonicalJson.Sha256Hex(document),
                 ["headersDigest"] = CanonicalJson.Sha256Hex(CanonicalJson.StringObject(headers)),
             },
         };
     }
+
+    private static string CspHash(string value) =>
+        Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 }
 
 [CollectionDefinition(Name)]

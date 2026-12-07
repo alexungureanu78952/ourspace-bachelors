@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using OurSpace.Profiles.Domain;
 using Xunit;
@@ -126,8 +128,39 @@ public sealed class BuildJobTests
         var weakCsp = new Dictionary<string, string>(headers) { ["Content-Security-Policy"] = "default-src *" };
         Assert.Throws<ArtifactRejectedException>(() => ArtifactVerifier.Verify(revision, html, weakCsp, metadata));
 
+        var unsafeInline = new Dictionary<string, string>(headers)
+        {
+            ["Content-Security-Policy"] = headers["Content-Security-Policy"].Replace(
+                "'sha256-" + CspHash(Runtime) + "'", "'unsafe-inline'", StringComparison.Ordinal),
+        };
+        Assert.Throws<ArtifactRejectedException>(() => ArtifactVerifier.Verify(revision, html, unsafeInline, metadata));
+        Assert.Throws<ArtifactRejectedException>(() => ArtifactVerifier.Verify(
+            revision, html.Replace("<body>", "<body><script>alert(1)</script>", StringComparison.Ordinal), headers, metadata));
+
         var other = Revision(".other { color: #000; }");
         Assert.Throws<ArtifactRejectedException>(() => ArtifactVerifier.Verify(other, html, headers, metadata));
+    }
+
+    [Fact]
+    public void PurgingReclaimsHtmlAndKeepsProvenance()
+    {
+        var revision = Revision();
+        var (html, headers, metadata) = Artifact(revision);
+        var job = BuildJob.Schedule(
+            Guid.NewGuid(), revision, Guid.NewGuid(), """{"schemaVersion":"profile-data-v1"}""", T0);
+        job.Claim(Guid.NewGuid(), "w1", T0, Lease);
+        var verified = ArtifactVerifier.Verify(revision, html, headers, metadata);
+        var artifact = ProfileArtifact.Create(
+            Guid.NewGuid(), job, job.Attempts.Single(), revision, verified, T0);
+
+        artifact.Purge(T0);
+
+        Assert.True(artifact.IsPurged);
+        Assert.Empty(artifact.Html);
+        Assert.Equal(revision.SourceDigest, artifact.SourceDigest);
+        Assert.Equal(T0, artifact.PurgedAt);
+        artifact.Purge(T0.AddHours(1));
+        Assert.Equal(T0, artifact.PurgedAt);
     }
 
     private static BuildJob NewJob(int maxAttempts = 3) =>
@@ -141,13 +174,26 @@ public sealed class BuildJobTests
         return ProfileRevision.Create(Guid.NewGuid(), profile, null, RevisionOrigin.Manual, profile.OwnerId, T0, source);
     }
 
+    private const string Runtime = "console.log('runtime')";
+
     private static (string Html, Dictionary<string, string> Headers, JsonElement Metadata) Artifact(ProfileRevision revision)
     {
-        const string html = "<!doctype html><html><body></body></html>";
+        const string css = ".p { color: #111; }";
+        const string payload = "{\"tree\":{},\"data\":{}}";
+        var html =
+            "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">" +
+            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
+            "<title>OurSpace profile</title><style>" + css + "</style></head><body>" +
+            "<div id=\"root\"></div><script id=\"profile-data\" type=\"application/json\">" + payload +
+            "</script><script>" + Runtime + "</script></body></html>";
         var headers = new Dictionary<string, string>
         {
             ["Content-Type"] = "text/html; charset=utf-8",
-            ["Content-Security-Policy"] = "default-src 'none'; script-src 'sha256-x'; connect-src 'none'; frame-ancestors https://app.example; sandbox allow-scripts",
+            ["Content-Security-Policy"] =
+                "default-src 'none'; script-src 'sha256-" + CspHash(Runtime) +
+                "'; style-src 'sha256-" + CspHash(css) + "'; connect-src 'none'; img-src 'none'; " +
+                "font-src 'none'; base-uri 'none'; form-action 'none'; " +
+                "frame-ancestors https://app.example; sandbox allow-scripts",
             ["X-Content-Type-Options"] = "nosniff",
             ["Referrer-Policy"] = "no-referrer",
             ["Cache-Control"] = "no-store",
@@ -161,10 +207,13 @@ public sealed class BuildJobTests
             ["runtimeVersion"] = "profile-runtime-v1",
             ["policyVersion"] = "profile-policy-v1",
             ["sourceDigest"] = revision.SourceDigest,
-            ["runtimeDigest"] = new string('a', 64),
+            ["runtimeDigest"] = CanonicalJson.Sha256Hex(Runtime),
             ["htmlDigest"] = CanonicalJson.Sha256Hex(html),
             ["headersDigest"] = CanonicalJson.Sha256Hex(CanonicalJson.StringObject(headers)),
         });
         return (html, headers, metadata);
     }
+
+    private static string CspHash(string value) =>
+        Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 }

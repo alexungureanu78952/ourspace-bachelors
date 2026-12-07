@@ -34,7 +34,22 @@ public sealed class ProfileArtifact
     /// <summary>The avatar asset embedded in this artifact, if any. Used to keep live assets until publication changes.</summary>
     public Guid? AvatarAssetId { get; private set; }
 
+    /// <summary>
+    /// Set by the retention policy when the HTML bytes were removed to reclaim space. The row, its provenance and
+    /// the publication history remain, but the artifact can no longer be previewed or published.
+    /// </summary>
+    public DateTimeOffset? PurgedAt { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
+
+    public bool IsPurged => PurgedAt is not null;
+
+    public void Purge(DateTimeOffset now)
+    {
+        if (PurgedAt is not null) return;
+        Html = string.Empty;
+        PurgedAt = BuildJob.Truncate(now);
+    }
 
     public static ProfileArtifact Create(
         Guid id, BuildJob job, BuildAttempt attempt, ProfileRevision revision, VerifiedArtifact verified,

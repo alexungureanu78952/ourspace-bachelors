@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using OurSpace.Profiles.Domain;
 
@@ -11,9 +12,9 @@ namespace OurSpace.Profiles.Application;
 public sealed record GenerationContentItem(string Type, string Id);
 
 public sealed record GenerationClaim(
-    Guid RunId, int StepNumber, string Kind, long FencingToken, DateTimeOffset LeaseExpiresAt, string Prompt,
-    SourceBundleDto? PreviousSource, IReadOnlyList<GenerationContentItem> Content,
-    IReadOnlyList<BuildDiagnostic> Feedback, int RemainingTokens);
+    Guid RunId, int StepNumber, string Kind, string Mode, string? TemplateId, long FencingToken,
+    DateTimeOffset LeaseExpiresAt, string Prompt, SourceBundleDto? PreviousSource,
+    IReadOnlyList<GenerationContentItem> Content, IReadOnlyList<BuildDiagnostic> Feedback, int RemainingTokens);
 
 public sealed record GenerationLease(DateTimeOffset LeaseExpiresAt, bool CancellationRequested);
 
@@ -27,7 +28,8 @@ public enum GenerationReportOutcome
 public sealed record GenerationReport(
     long FencingToken, GenerationReportOutcome Outcome, bool Transient, string Provider, string Model, string PromptVersion,
     int InputTokens, int OutputTokens, int LatencyMs, IReadOnlyList<BuildDiagnostic> Diagnostics,
-    string? Authoring, string? ProfileJson, string? ProfileTsx, string? StylesCss);
+    string? Authoring, string? ProfileJson, string? ProfileTsx, string? StylesCss,
+    IReadOnlyList<string>? Alternatives = null);
 
 /// <summary>Internal model-call protocol for generation workers. Callers are authorized as workers at the transport boundary.</summary>
 public sealed class GenerationWorkerOperations(
@@ -64,8 +66,9 @@ public sealed class GenerationWorkerOperations(
             .ToList();
         if ((content.Links ?? []).Count > 0) catalog.Add(new GenerationContentItem("links", "links"));
 
-        return new GenerationClaim(run.Id, step.Number, step.Kind, run.FencingToken, run.LeaseExpiresAt!.Value, run.Prompt,
-            previous, catalog, JsonSerializer.Deserialize<List<BuildDiagnostic>>(run.Feedback, BuildOperations.Json) ?? [],
+        return new GenerationClaim(run.Id, step.Number, step.Kind, run.Mode, run.TemplateId, run.FencingToken,
+            run.LeaseExpiresAt!.Value, run.Prompt, previous, catalog,
+            JsonSerializer.Deserialize<List<BuildDiagnostic>>(run.Feedback, BuildOperations.Json) ?? [],
             Math.Max(0, run.MaxTokens - run.TokensUsed));
     }
 
@@ -106,6 +109,7 @@ public sealed class GenerationWorkerOperations(
             return GenerationOperations.ToResponse(run);
         }
 
+        var alternatives = NormalizeAlternatives(report.Alternatives, run.Mode);
         var now = clock.GetUtcNow();
         var step = new GenerationStepReport(report.Provider, report.Model, report.PromptVersion, report.InputTokens, report.OutputTokens,
             report.LatencyMs, JsonSerializer.Serialize(diagnostics, BuildOperations.Json));
@@ -120,14 +124,15 @@ public sealed class GenerationWorkerOperations(
                 await SaveOrStaleAsync(run, null, null, cancellationToken);
                 break;
             default:
-                await RecordCandidateAsync(run, report, step, now, cancellationToken);
+                await RecordCandidateAsync(run, report, step, now, alternatives, cancellationToken);
                 break;
         }
 
         return GenerationOperations.ToResponse(run);
     }
 
-    private async Task RecordCandidateAsync(GenerationRun run, GenerationReport report, GenerationStepReport step, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task RecordCandidateAsync(GenerationRun run, GenerationReport report, GenerationStepReport step, DateTimeOffset now,
+        IReadOnlyList<string> alternatives, CancellationToken cancellationToken)
     {
         object source;
         try
@@ -163,8 +168,36 @@ public sealed class GenerationWorkerOperations(
         var build = BuildJob.Schedule(Guid.NewGuid(), revision, run.OwnerId,
             BuildOperations.DataSnapshot(profile, revision.SchemaVersion), now,
             contentVersion: profile.ContentVersion);
-        run.RecordCandidate(report.FencingToken, step, revision, build, now);
+        run.RecordCandidate(report.FencingToken, step, revision, build, now, alternatives);
         await SaveOrStaleAsync(run, revision, build, cancellationToken);
+    }
+
+    private static List<string> NormalizeAlternatives(IReadOnlyList<string>? alternatives, string mode)
+    {
+        if (alternatives is null || alternatives.Count == 0) return [];
+        if (mode != "ranked")
+        {
+            throw new InvalidWorkerResultException("Only ranked runs may report alternative candidates.");
+        }
+
+        if (alternatives.Count > 3)
+        {
+            throw new InvalidWorkerResultException("At most 3 alternative candidates are accepted.");
+        }
+
+        var normalized = new List<string>(alternatives.Count);
+        foreach (var alternative in alternatives)
+        {
+            if (string.IsNullOrWhiteSpace(alternative) || !CanonicalJson.IsWellFormed(alternative) ||
+                Encoding.UTF8.GetByteCount(alternative) > 32_768)
+            {
+                throw new InvalidWorkerResultException("An alternative candidate is malformed or exceeds its size limit.");
+            }
+
+            normalized.Add(alternative);
+        }
+
+        return normalized;
     }
 
     private async Task SaveOrStaleAsync(GenerationRun run, ProfileRevision? revision, BuildJob? build, CancellationToken cancellationToken)

@@ -4,13 +4,14 @@ using OurSpace.Profiles.Application;
 namespace OurSpace.Profiles.Api;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record StartGenerationRequest(string? Prompt, Guid? BaseRevisionId);
+public sealed record StartGenerationRequest(
+    string? Prompt, Guid? BaseRevisionId, string? Mode, string? TemplateId);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record GenerationReportRequest(
     long? FencingToken, string? Outcome, bool Transient, string? Provider, string? Model, string? PromptVersion,
     int InputTokens, int OutputTokens, int LatencyMs, List<BuildDiagnostic>? Diagnostics,
-    string? Authoring, SourceFilesRequest? Files);
+    string? Authoring, SourceFilesRequest? Files, List<string>? Alternatives);
 
 internal static class GenerationEndpoints
 {
@@ -23,7 +24,9 @@ internal static class GenerationEndpoints
             var (request, error) = await BoundedJson.ReadAsync<StartGenerationRequest>(context, 16 * 1024);
             if (error is not null) return error;
             if (request!.Prompt is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["prompt"] = ["Required."] });
-            var run = await operations.StartAsync(profileId, request.Prompt, request.BaseRevisionId, cancellationToken);
+            var run = await operations.StartAsync(
+                profileId, request.Prompt, request.BaseRevisionId, request.Mode ?? "document", request.TemplateId,
+                cancellationToken);
             return run is null ? Results.NotFound() : Results.Accepted($"/api/v1/generation-runs/{run.Id}", run);
         });
         api.MapGet("/generation-runs/{runId:guid}", async (Guid runId, GenerationOperations operations, CancellationToken cancellationToken) =>
@@ -67,7 +70,8 @@ internal static class GenerationEndpoints
             var run = await operations.ReportAsync(runId, new GenerationReport(fencing, outcome.Value, request.Transient,
                 request.Provider ?? string.Empty, request.Model ?? string.Empty, request.PromptVersion ?? string.Empty,
                 request.InputTokens, request.OutputTokens, request.LatencyMs, request.Diagnostics ?? [],
-                request.Authoring, request.Files?.ProfileJson, request.Files?.ProfileTsx, request.Files?.StylesCss), cancellationToken);
+                request.Authoring, request.Files?.ProfileJson, request.Files?.ProfileTsx, request.Files?.StylesCss,
+                request.Alternatives), cancellationToken);
             return Results.Ok(run);
         });
     }

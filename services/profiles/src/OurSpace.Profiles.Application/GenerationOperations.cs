@@ -8,9 +8,10 @@ public sealed record GenerationStepSummary(
     Guid? RevisionId, string? BuildOutcome);
 
 public sealed record GenerationRunResponse(
-    Guid Id, Guid ProfileId, string Status, int ModelCalls, int MaxModelCalls, int TokensUsed, int MaxTokens,
-    bool CancellationRequested, Guid? CurrentRevisionId, Guid? ResultArtifactId, IReadOnlyList<BuildDiagnostic> Diagnostics,
-    IReadOnlyList<GenerationStepSummary> Steps, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt);
+    Guid Id, Guid ProfileId, string Status, string Mode, string? TemplateId, int ModelCalls, int MaxModelCalls,
+    int TokensUsed, int MaxTokens, bool CancellationRequested, Guid? CurrentRevisionId, Guid? ResultArtifactId,
+    IReadOnlyList<BuildDiagnostic> Diagnostics, IReadOnlyList<GenerationStepSummary> Steps,
+    DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt, IReadOnlyList<string> Alternatives);
 
 /// <summary>Creator-facing AI generation operations. Ownership always resolves through <see cref="ProfileAccess"/>.</summary>
 public sealed class GenerationOperations(
@@ -19,7 +20,9 @@ public sealed class GenerationOperations(
 {
     private readonly ProfileAccess access = new(currentUser, profiles);
 
-    public async Task<GenerationRunResponse?> StartAsync(Guid profileId, string prompt, Guid? baseRevisionId, CancellationToken cancellationToken)
+    public async Task<GenerationRunResponse?> StartAsync(
+        Guid profileId, string prompt, Guid? baseRevisionId, string mode, string? templateId,
+        CancellationToken cancellationToken)
     {
         var (userId, profile) = await access.FindOwnedAsync(profileId, cancellationToken);
         if (profile is null) return null;
@@ -43,7 +46,8 @@ public sealed class GenerationOperations(
             throw new GenerationLimitException($"The limit of {limits.MaxRunsPerOwnerPerDay} generations per day has been reached.");
         }
 
-        var run = GenerationRun.Start(Guid.NewGuid(), profile, userId, prompt, baseRevision, now, limits.MaxModelCalls, limits.MaxTokensPerRun);
+        var run = GenerationRun.Start(Guid.NewGuid(), profile, userId, prompt, baseRevision, now,
+            limits.MaxModelCalls, limits.MaxTokensPerRun, mode, templateId);
         await generations.AddRunAsync(run, cancellationToken);
         return ToResponse(run);
     }
@@ -83,12 +87,13 @@ public sealed class GenerationOperations(
     }
 
     internal static GenerationRunResponse ToResponse(GenerationRun run) => new(
-        run.Id, run.ProfileId, StatusName(run.Status), run.ModelCalls, run.MaxModelCalls, run.TokensUsed, run.MaxTokens,
-        run.CancellationRequested, run.CurrentRevisionId, run.ResultArtifactId,
+        run.Id, run.ProfileId, StatusName(run.Status), run.Mode, run.TemplateId, run.ModelCalls, run.MaxModelCalls,
+        run.TokensUsed, run.MaxTokens, run.CancellationRequested, run.CurrentRevisionId, run.ResultArtifactId,
         JsonSerializer.Deserialize<List<BuildDiagnostic>>(run.IsTerminal ? run.Diagnostics : run.Feedback, BuildOperations.Json) ?? [],
         run.Steps.OrderBy(s => s.Number).Select(s => new GenerationStepSummary(
             s.Number, s.Kind, s.Outcome, s.Provider, s.Model, s.InputTokens, s.OutputTokens, s.RevisionId, s.BuildOutcome)).ToList(),
-        run.CreatedAt, run.CompletedAt);
+        run.CreatedAt, run.CompletedAt,
+        JsonSerializer.Deserialize<List<string>>(run.Alternatives, BuildOperations.Json) ?? []);
 
     internal static string StatusName(GenerationRunStatus status) => status.ToString().ToLowerInvariant();
 }

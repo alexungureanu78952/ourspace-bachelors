@@ -356,6 +356,7 @@ export type PublicationAudit = {
   correlationId: string;
   newArtifactCreatedAt: string | null;
   newArtifactRevisionId: string | null;
+  newArtifactPurged: boolean;
 };
 
 export type ArtifactRevocation = {
@@ -568,25 +569,34 @@ export function createPreview(artifactId: string): Promise<{ url: string; expire
 
 // ── AI generation runs ────────────────────────────────────────────────────────
 
+export type GenerationMode = 'document' | 'plan' | 'theme' | 'ranked' | 'repair';
+
 export type GenerationRun = {
   id: string;
   status: 'queued' | 'generating' | 'building' | 'succeeded' | 'failed' | 'exhausted' | 'cancelled';
+  mode: GenerationMode;
+  templateId: string | null;
   modelCalls: number;
   maxModelCalls: number;
   tokensUsed: number;
   currentRevisionId: string | null;
   resultArtifactId: string | null;
   diagnostics: BuildDiagnostic[];
+  alternatives: string[];
 };
 
 export function startGeneration(
   profileId: string,
   prompt: string,
   baseRevisionId: string | null,
+  mode: GenerationMode = 'document',
+  templateId: string | null = null,
 ): Promise<GenerationRun> {
   return postJson<GenerationRun>(`/bff/profiles/${profileId}/generation-runs`, {
     prompt,
     baseRevisionId,
+    mode,
+    templateId,
   });
 }
 

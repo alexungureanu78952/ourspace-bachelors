@@ -1,11 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   appealModeration,
   assetUrl,
   cancelGeneration,
+  createDocumentRevision,
+  createPreview,
+  getBuild,
   getCurrentPage,
   getGeneration,
   getLatestRevision,
@@ -16,10 +19,12 @@ import {
   getPublicationValidation,
   publishArtifact,
   rebuildLatest,
+  startBuild,
   startGeneration,
   updateHandle,
   PublicationError,
   type CurrentPage,
+  type GenerationMode,
   type GenerationRun,
   type Profile,
   type ProfileContent,
@@ -38,6 +43,9 @@ import {
   label,
 } from '../../components/shared';
 import { useTranslation, dateLocaleMap } from '../../lib/i18n';
+import { GenerationModePicker } from '../../components/generation';
+import { IdeaComparison } from '../../components/idea-comparison';
+import { TEMPLATES } from '../../../runtime/document/src/templates.js';
 
 const ACTIVE_RUN = new Set<GenerationRun['status']>(['queued', 'generating', 'building']);
 
@@ -52,13 +60,23 @@ export default function ProfilePage() {
   const [latestRevisionId, setLatestRevisionId] = useState<string | null>(null);
   const [publication, setPublication] = useState<Publication | null>(null);
   const [history, setHistory] = useState<PublicationAudit[]>([]);
+  const [previewTarget, setPreviewTarget] = useState<{
+    artifactId: string;
+    version: number;
+    builtAt: string | null;
+    url: string;
+  } | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const [validation, setValidation] = useState<PublicationValidation | null>(null);
   const [reviewArtifactId, setReviewArtifactId] = useState<string | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewError, setReviewError] = useState('');
   const [acceptModeration, setAcceptModeration] = useState(false);
   const [acceptWarnings, setAcceptWarnings] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [unpublishing, setUnpublishing] = useState(false);
+  const [confirmingUnpublish, setConfirmingUnpublish] = useState(false);
+  const reviewRef = useRef<HTMLDivElement | null>(null);
   const [handleDraft, setHandleDraft] = useState('');
   const [handleSaving, setHandleSaving] = useState(false);
   const [appealNotes, setAppealNotes] = useState('');
@@ -66,8 +84,14 @@ export default function ProfilePage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [description, setDescription] = useState('');
+  const [generationMode, setGenerationMode] = useState<GenerationMode>('plan');
+  const [generationTemplate, setGenerationTemplate] = useState<string>(TEMPLATES[0].id);
+  const [alternatives, setAlternatives] = useState<string[]>([]);
+  const [applyingIdea, setApplyingIdea] = useState(false);
   const [run, setRun] = useState<GenerationRun | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const previewArtifactId = previewTarget?.artifactId ?? null;
 
   const loadPage = useCallback(async (profileId: string) => {
     const [current, latest, pub, audit] = await Promise.all([
@@ -125,6 +149,28 @@ export default function ProfilePage() {
   }, [profile, loadPage]);
 
   useEffect(() => {
+    if (!profile || !previewArtifactId) return;
+    const renew = (): void => {
+      if (document.visibilityState !== 'visible') return;
+      void createPreview(previewArtifactId)
+        .then((session) => {
+          setPreviewTarget((current) =>
+            current && current.artifactId === previewArtifactId
+              ? { ...current, url: session.url }
+              : current,
+          );
+        })
+        .catch(() => undefined);
+    };
+    window.addEventListener('focus', renew);
+    document.addEventListener('visibilitychange', renew);
+    return () => {
+      window.removeEventListener('focus', renew);
+      document.removeEventListener('visibilitychange', renew);
+    };
+  }, [profile, previewArtifactId]);
+
+  useEffect(() => {
     if (!profile) return;
     if (
       publication?.moderationStatus !== 'pending_ai' &&
@@ -144,6 +190,11 @@ export default function ProfilePage() {
     if (profile) setHandleDraft(profile.handle);
   }, [profile]);
 
+  useEffect(() => {
+    if (!reviewOpen) return;
+    reviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [reviewOpen, validation, reviewError]);
+
   if (auth.kind === 'loading') return <Spinner />;
   if (auth.kind !== 'ready') return null;
   if (profile === undefined || (profile && !content)) return <Spinner />;
@@ -152,6 +203,12 @@ export default function ProfilePage() {
   const runActive = run !== null && ACTIVE_RUN.has(run.status);
   const publicPage = publication?.moderationStatus === 'approved';
   const revoked = publication?.moderationReason?.startsWith('Revoked') ?? false;
+  const activePreview: {
+    artifactId: string;
+    version: number | null;
+    builtAt: string | null;
+    url: string;
+  } | null = previewTarget ?? (page ? { ...page, version: null } : null);
   const createdAt = new Date(profile.createdAt).toLocaleDateString(dateLocaleMap[locale], {
     year: 'numeric',
     month: 'long',
@@ -162,14 +219,22 @@ export default function ProfilePage() {
     setBusy(true);
     setError('');
     setNotice('');
+    setAlternatives([]);
     try {
-      let current = await startGeneration(profile!.id, description, latestRevisionId);
+      let current = await startGeneration(
+        profile!.id,
+        description,
+        latestRevisionId,
+        generationMode,
+        generationMode === 'theme' ? generationTemplate : null,
+      );
       setRun(current);
       for (let i = 0; i < 400 && ACTIVE_RUN.has(current.status); i++) {
         await new Promise((resolve) => setTimeout(resolve, 1500));
         current = await getGeneration(current.id);
         setRun(current);
       }
+      if (current.alternatives.length > 1) setAlternatives(current.alternatives);
       if (current.status === 'succeeded') {
         setNotice(p.aiDone);
         await loadPage(profile!.id);
@@ -181,6 +246,46 @@ export default function ProfilePage() {
       setError(caught instanceof Error ? caught.message : t.design.fallbackError);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function applyIdea(json: string, index: number): Promise<void> {
+    if (!profile) return;
+    if (index === 0 && run?.status === 'succeeded') {
+      setAlternatives([]);
+      setPreviewTarget(null);
+      setNotice(t.generation.ideaApplied);
+      await loadPage(profile.id);
+      return;
+    }
+
+    setApplyingIdea(true);
+    setError('');
+    setNotice('');
+    try {
+      const revision = await createDocumentRevision(
+        profile.id,
+        JSON.parse(json) as unknown,
+        latestRevisionId,
+      );
+      let job = await startBuild(profile.id, revision.id);
+      for (let i = 0; i < 120 && (job.status === 'queued' || job.status === 'running'); i++) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        job = await getBuild(job.id);
+      }
+
+      if (job.status === 'succeeded') {
+        setAlternatives([]);
+        setPreviewTarget(null);
+        setNotice(t.generation.ideaApplied);
+        await loadPage(profile.id);
+      } else {
+        setError(job.diagnostics[0]?.message ?? t.design.failed);
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t.design.fallbackError);
+    } finally {
+      setApplyingIdea(false);
     }
   }
 
@@ -202,30 +307,53 @@ export default function ProfilePage() {
     }
   }
 
+  async function loadValidation(artifactId: string): Promise<void> {
+    setReviewError('');
+    setValidation(null);
+    try {
+      setValidation(await getPublicationValidation(profile!.id, artifactId));
+    } catch (caught) {
+      setReviewError(caught instanceof Error ? caught.message : p.loadError);
+    }
+  }
+
   async function openReview(artifactId: string | null = page?.artifactId ?? null): Promise<void> {
     if (!artifactId) return;
     setReviewArtifactId(artifactId);
     setReviewOpen(true);
-    setValidation(null);
     setAcceptModeration(false);
     setAcceptWarnings(false);
     setError('');
+    await loadValidation(artifactId);
+  }
+
+  async function showArtifactPreview(
+    artifactId: string,
+    version: number,
+    builtAt: string | null,
+  ): Promise<void> {
+    setPreviewLoading(true);
     try {
-      setValidation(await getPublicationValidation(profile!.id, artifactId));
+      const session = await createPreview(artifactId);
+      setPreviewTarget({ artifactId, version, builtAt, url: session.url });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : p.loadError);
+    } finally {
+      setPreviewLoading(false);
     }
   }
 
   async function publish(): Promise<void> {
     if (!reviewArtifactId || !publication) return;
+    const artifactId = reviewArtifactId;
+    const builtAt = validation?.builtAt ?? page?.builtAt ?? null;
     setPublishing(true);
     setError('');
     try {
-      await publishArtifact(
+      const updated = await publishArtifact(
         profile!.id,
         publication.version,
-        reviewArtifactId,
+        artifactId,
         acceptWarnings,
         acceptModeration,
       );
@@ -233,6 +361,14 @@ export default function ProfilePage() {
       setReviewArtifactId(null);
       await loadPage(profile!.id);
       setNotice(p.publishedNotice);
+      // The latest build may be newer than what was just published; keep the preview on the published
+      // artifact so the owner sees the page that actually went live, including restored versions.
+      try {
+        const session = await createPreview(artifactId);
+        setPreviewTarget({ artifactId, version: updated.version, builtAt, url: session.url });
+      } catch {
+        setPreviewTarget(null);
+      }
     } catch (caught) {
       if (caught instanceof PublicationError && caught.validation) setValidation(caught.validation);
       setError(caught instanceof Error ? caught.message : t.design.fallbackError);
@@ -243,11 +379,12 @@ export default function ProfilePage() {
 
   async function unpublish(): Promise<void> {
     if (!publication?.artifactId) return;
-    if (!window.confirm(p.unpublishConfirm)) return;
     setUnpublishing(true);
     setError('');
     try {
       await publishArtifact(profile!.id, publication.version, null, false, false);
+      setConfirmingUnpublish(false);
+      setPreviewTarget(null);
       await loadPage(profile!.id);
       setNotice(p.notPublished);
     } catch (caught) {
@@ -257,9 +394,20 @@ export default function ProfilePage() {
     }
   }
 
-  function restore(artifactId: string): void {
-    if (!window.confirm(p.restoreConfirm)) return;
-    void openReview(artifactId);
+  function restore(item: PublicationAudit): void {
+    if (!item.newArtifactId) return;
+    setConfirmingUnpublish(false);
+    void showArtifactPreview(
+      item.newArtifactId,
+      item.publicationVersion,
+      item.newArtifactCreatedAt ?? null,
+    );
+    void openReview(item.newArtifactId);
+  }
+
+  function reviewCurrent(): void {
+    setPreviewTarget(null);
+    void openReview();
   }
 
   async function saveHandle(): Promise<void> {
@@ -306,6 +454,7 @@ export default function ProfilePage() {
       if (job.status === 'succeeded') {
         setNotice(p.rebuilt);
         setReviewOpen(false);
+        setPreviewTarget(null);
         await loadPage(profile!.id);
       } else {
         setError(job.diagnostics[0]?.message ?? t.design.failed);
@@ -385,7 +534,7 @@ export default function ProfilePage() {
               }}
             >
               <h2 style={heading}>{p.yourPage}</h2>
-              {page && (
+              {activePreview && (
                 <span
                   style={{
                     color: 'var(--text-muted)',
@@ -396,48 +545,69 @@ export default function ProfilePage() {
                     flexWrap: 'wrap',
                   }}
                 >
-                  {p.lastBuilt} {new Date(page.builtAt).toLocaleString(dateLocaleMap[locale])}
+                  {previewTarget?.version != null ? (
+                    <>
+                      {p.previewing} v{previewTarget.version}
+                      {previewTarget.builtAt
+                        ? ' · ' +
+                          new Date(previewTarget.builtAt).toLocaleString(dateLocaleMap[locale])
+                        : ''}
+                      <button onClick={() => setPreviewTarget(null)} style={ghostBtn}>
+                        {p.backToCurrent}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {p.lastBuilt}{' '}
+                      {activePreview.builtAt
+                        ? new Date(activePreview.builtAt).toLocaleString(dateLocaleMap[locale])
+                        : ''}
+                    </>
+                  )}
                   <button onClick={() => void refreshPage()} style={ghostBtn}>
                     {p.refresh}
                   </button>
-                  <a href={page.url} target="_blank" rel="noreferrer">
+                  <a href={activePreview.url} target="_blank" rel="noreferrer">
                     {p.viewFull}
                   </a>
                 </span>
               )}
             </div>
 
-            {page ? (
+            {activePreview ? (
               <>
                 <iframe
-                  key={page.artifactId + page.url}
+                  key={activePreview.artifactId + activePreview.url}
                   title={p.yourPage}
                   sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-                  src={page.url}
+                  src={activePreview.url}
                   className="os-preview-frame"
                 />
                 <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 8 }}>
-                  {p.privatePreview}
+                  {previewLoading ? p.previewLoading : p.privatePreview}
                 </p>
-                {latestRevisionId && page && latestRevisionId !== page.revisionId && (
-                  <p
-                    role="status"
-                    style={{
-                      color: 'var(--text-muted)',
-                      fontSize: 13,
-                      marginTop: 6,
-                      display: 'flex',
-                      gap: 8,
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    {p.draftNewer}
-                    <button onClick={() => void rebuild()} style={ghostBtn}>
-                      {p.rebuild}
-                    </button>
-                  </p>
-                )}
+                {!previewTarget &&
+                  latestRevisionId &&
+                  page &&
+                  latestRevisionId !== page.revisionId && (
+                    <p
+                      role="status"
+                      style={{
+                        color: 'var(--text-muted)',
+                        fontSize: 13,
+                        marginTop: 6,
+                        display: 'flex',
+                        gap: 8,
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      {p.draftNewer}
+                      <button onClick={() => void rebuild()} style={ghostBtn}>
+                        {p.rebuild}
+                      </button>
+                    </p>
+                  )}
               </>
             ) : (
               <div
@@ -469,6 +639,39 @@ export default function ProfilePage() {
               <p style={{ color: 'var(--text-muted)', fontSize: 13, lineHeight: 1.5 }}>
                 {p.aiHint}
               </p>
+              <div style={{ marginTop: 10 }}>
+                <GenerationModePicker
+                  mode={generationMode}
+                  canRepair={Boolean(latestRevisionId)}
+                  onChange={(next) => {
+                    setGenerationMode(next);
+                    if (next === 'repair' && description.trim().length === 0) {
+                      setDescription(
+                        'Improve the current page and fix the build problems without changing the overall design.',
+                      );
+                    }
+                  }}
+                />
+              </div>
+              {generationMode === 'theme' && (
+                <div style={{ marginTop: 8 }}>
+                  <label htmlFor="generation-template" style={label}>
+                    {t.generation.templates}
+                  </label>
+                  <select
+                    id="generation-template"
+                    value={generationTemplate}
+                    onChange={(event) => setGenerationTemplate(event.target.value)}
+                    style={input}
+                  >
+                    {TEMPLATES.map((template) => (
+                      <option key={template.id} value={template.id}>
+                        {template.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <textarea
                 aria-label={p.aiTitle}
                 value={description}
@@ -476,7 +679,7 @@ export default function ProfilePage() {
                 rows={4}
                 maxLength={2000}
                 placeholder={p.aiPlaceholder}
-                style={{ ...input, resize: 'vertical', marginTop: 4 }}
+                style={{ ...input, resize: 'vertical', marginTop: 10 }}
               />
               <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                 <button
@@ -513,6 +716,16 @@ export default function ProfilePage() {
                 >
                   {p.openEditor}
                 </button>
+              )}
+              {alternatives.length > 1 && (
+                <div style={{ marginTop: 14 }}>
+                  <IdeaComparison
+                    alternatives={alternatives}
+                    content={content}
+                    busy={applyingIdea}
+                    onChoose={(json, index) => void applyIdea(json, index)}
+                  />
+                </div>
               )}
             </section>
 
@@ -571,20 +784,72 @@ export default function ProfilePage() {
               </p>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {page && (
-                  <button onClick={() => void openReview()} style={ghostBtn}>
+                  <button onClick={reviewCurrent} style={ghostBtn}>
                     {p.reviewPublish}
                   </button>
                 )}
-                {publication?.artifactId && (
-                  <button onClick={() => void unpublish()} disabled={unpublishing} style={ghostBtn}>
+                {publication?.artifactId && !confirmingUnpublish && (
+                  <button
+                    onClick={() => setConfirmingUnpublish(true)}
+                    disabled={unpublishing}
+                    style={ghostBtn}
+                  >
                     {unpublishing ? p.unpublishing : p.unpublish}
                   </button>
                 )}
               </div>
+              {confirmingUnpublish && publication?.artifactId && (
+                <div
+                  style={{
+                    marginTop: 10,
+                    padding: '10px 12px',
+                    border: '1px solid var(--border)',
+                    borderRadius: 8,
+                    display: 'grid',
+                    gap: 8,
+                  }}
+                >
+                  <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>{p.unpublishConfirm}</p>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      onClick={() => void unpublish()}
+                      disabled={unpublishing}
+                      style={ghostBtn}
+                    >
+                      {unpublishing ? p.unpublishing : p.unpublish}
+                    </button>
+                    <button
+                      onClick={() => setConfirmingUnpublish(false)}
+                      disabled={unpublishing}
+                      style={ghostBtn}
+                    >
+                      {p.cancel}
+                    </button>
+                  </div>
+                </div>
+              )}
               {reviewOpen && (
-                <div style={{ marginTop: 14, display: 'grid', gap: 10 }}>
-                  {!validation && <p style={{ fontSize: 13 }}>{t.design.saving}</p>}
-                  {validation && (
+                <div ref={reviewRef} style={{ marginTop: 14, display: 'grid', gap: 10 }}>
+                  {reviewError ? (
+                    <div>
+                      <p role="alert" style={{ fontSize: 13, color: 'var(--error-text)' }}>
+                        {reviewError}
+                      </p>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                        <button
+                          onClick={() => reviewArtifactId && void loadValidation(reviewArtifactId)}
+                          style={ghostBtn}
+                        >
+                          {p.retry}
+                        </button>
+                        <button onClick={() => setReviewOpen(false)} style={ghostBtn}>
+                          {p.close}
+                        </button>
+                      </div>
+                    </div>
+                  ) : !validation ? (
+                    <p style={{ fontSize: 13 }}>{t.design.saving}</p>
+                  ) : (
                     <>
                       {validation.errors.length > 0 && (
                         <div>
@@ -716,9 +981,18 @@ export default function ProfilePage() {
                               {p.currentVersion}
                             </span>
                           ) : item.newArtifactId ? (
-                            <button onClick={() => restore(item.newArtifactId!)} style={ghostBtn}>
-                              {p.restore}
-                            </button>
+                            item.newArtifactPurged ? (
+                              <span
+                                style={{ color: 'var(--text-muted)', fontSize: 12 }}
+                                title={p.retiredHint}
+                              >
+                                {p.retired}
+                              </span>
+                            ) : (
+                              <button onClick={() => restore(item)} style={ghostBtn}>
+                                {p.restore}
+                              </button>
+                            )
                           ) : null}
                         </div>
                       );

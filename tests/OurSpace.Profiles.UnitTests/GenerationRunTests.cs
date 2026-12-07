@@ -142,6 +142,26 @@ public sealed class GenerationRunTests
         Assert.Throws<GenerationRejectedException>(() => GenerationRun.Start(Guid.NewGuid(), Owner, Owner.OwnerId, prompt, null, T0));
 
     [Fact]
+    public void GenerationModeAndTemplateAreValidatedAtStart()
+    {
+        Assert.Throws<GenerationRejectedException>(() => GenerationRun.Start(
+            Guid.NewGuid(), Owner, Owner.OwnerId, "A calm profile", null, T0, mode: "unknown"));
+        Assert.Throws<GenerationRejectedException>(() => GenerationRun.Start(
+            Guid.NewGuid(), Owner, Owner.OwnerId, "A calm profile", null, T0, mode: "theme"));
+        Assert.Throws<GenerationRejectedException>(() => GenerationRun.Start(
+            Guid.NewGuid(), Owner, Owner.OwnerId, "A calm profile", null, T0, mode: "repair"));
+        Assert.Throws<GenerationRejectedException>(() => GenerationRun.Start(
+            Guid.NewGuid(), Owner, Owner.OwnerId, "A calm profile", null, T0,
+            mode: "theme", templateId: "-invalid-"));
+
+        var run = GenerationRun.Start(
+            Guid.NewGuid(), Owner, Owner.OwnerId, "A calm profile", null, T0,
+            mode: "theme", templateId: "sidebar");
+        Assert.Equal("theme", run.Mode);
+        Assert.Equal("sidebar", run.TemplateId);
+    }
+
+    [Fact]
     public void UnrelatedBuildJobsAreIgnored()
     {
         var run = NewRun();

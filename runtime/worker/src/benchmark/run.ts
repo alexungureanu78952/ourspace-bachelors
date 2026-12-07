@@ -112,6 +112,8 @@ export async function runScenario(
       runId: scenario.id,
       stepNumber: result.steps.length + 1,
       kind: previous || feedback.length > 0 ? 'repair' : 'generate',
+      mode: 'document',
+      templateId: null,
       fencingToken: result.steps.length + 1,
       leaseExpiresAt: new Date().toISOString(),
       prompt: scenario.prompt,

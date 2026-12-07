@@ -22,6 +22,9 @@ export type Translations = {
     previewTitle: string;
     yourPage: string;
     lastBuilt: string;
+    previewing: string;
+    backToCurrent: string;
+    previewLoading: string;
     viewFull: string;
     privatePreview: string;
     refresh: string;
@@ -39,6 +42,8 @@ export type Translations = {
     publishing: string;
     publishedNotice: string;
     close: string;
+    cancel: string;
+    retry: string;
     staleContent: string;
     pendingAi: string;
     pendingHuman: string;
@@ -55,7 +60,8 @@ export type Translations = {
     currentVersion: string;
     restore: string;
     restoreHint: string;
-    restoreConfirm: string;
+    retired: string;
+    retiredHint: string;
     unpublish: string;
     unpublishing: string;
     unpublishConfirm: string;
@@ -211,6 +217,40 @@ export type Translations = {
     layoutHint: string;
     fallbackError: string;
   };
+  generation: {
+    modes: {
+      document: string;
+      plan: string;
+      theme: string;
+      ranked: string;
+      repair: string;
+    };
+    newDesign: string;
+    strategy: string;
+    guided: string;
+    freeform: string;
+    guidedHint: string;
+    freeformHint: string;
+    compareTitle: string;
+    compareHint: string;
+    bestMatch: string;
+    idea: string;
+    useIdea: string;
+    ideaApplied: string;
+    hints: {
+      document: string;
+      plan: string;
+      theme: string;
+      ranked: string;
+      repair: string;
+    };
+    templates: string;
+    templateHint: string;
+    templateApplyHint: string;
+    useTemplate: string;
+    templateApplied: string;
+    repairUnavailable: string;
+  };
   design: {
     open: string;
     title: string;
@@ -285,6 +325,9 @@ const translations: Record<Locale, Translations> = {
       previewTitle: 'Profile preview',
       yourPage: 'Your page',
       lastBuilt: 'Last built',
+      previewing: 'Previewing',
+      backToCurrent: 'Back to current page',
+      previewLoading: 'Opening preview…',
       viewFull: 'Open full page',
       privatePreview: 'Private preview — only you can see this until publishing is available.',
       refresh: 'Refresh',
@@ -304,6 +347,8 @@ const translations: Record<Locale, Translations> = {
       publishing: 'Publishing…',
       publishedNotice: 'Page submitted for moderation. The public link appears after approval.',
       close: 'Close',
+      cancel: 'Cancel',
+      retry: 'Try again',
       staleContent:
         'Your content changed after this page was built. Rebuild the page, then publish again.',
       pendingAi: 'Under AI review…',
@@ -324,7 +369,8 @@ const translations: Record<Locale, Translations> = {
       restore: 'Restore',
       restoreHint:
         'Restoring validates the selected artifact again and requires the same consent before publishing.',
-      restoreConfirm: 'Restore this version as the public page?',
+      retired: 'Retired',
+      retiredHint: 'This version is no longer stored under the retention policy.',
       unpublish: 'Unpublish',
       unpublishing: 'Unpublishing…',
       unpublishConfirm: 'Take the public page offline?',
@@ -489,6 +535,43 @@ const translations: Record<Locale, Translations> = {
         'Drag cards or use the arrows. Select a card to edit its properties; the preview follows every change.',
       fallbackError: 'Something went wrong.',
     },
+    generation: {
+      modes: {
+        document: 'Redesign',
+        plan: 'Design plan',
+        theme: 'Theme only',
+        ranked: 'Compare ideas',
+        repair: 'Fix current page',
+      },
+      newDesign: 'New design',
+      strategy: 'How AI should build it',
+      guided: 'Template-guided',
+      freeform: 'Freeform',
+      guidedHint:
+        'AI picks one of the five templates plus a matching theme. Predictable and easy to edit.',
+      freeformHint:
+        'AI can compose any supported component combination. More varied, but it may need repairs.',
+      compareTitle: 'Compare ideas',
+      compareHint:
+        'The best match is applied first. Preview another idea and use it if you prefer it.',
+      bestMatch: 'Best match',
+      idea: 'Idea',
+      useIdea: 'Use this idea',
+      ideaApplied: 'Idea applied and built.',
+      hints: {
+        document: 'A full page generated from your description.',
+        plan: 'AI picks a template, theme and layout; the compiler builds the page.',
+        theme: 'Keep a template and let AI choose only colors and typography.',
+        ranked: 'AI proposes 2–3 template-guided plans; the best validated one is applied.',
+        repair: 'Improve the current page and fix build problems without redesigning it.',
+      },
+      templates: 'Template',
+      templateHint: 'The layout stays fixed; AI only changes the theme.',
+      templateApplyHint: 'Pick a starting point, then edit it and save.',
+      useTemplate: 'Use template without AI',
+      templateApplied: 'Template applied to the editor.',
+      repairUnavailable: 'Open a page first to repair it.',
+    },
     design: {
       open: 'Design layout',
       title: 'Page source',
@@ -567,6 +650,9 @@ const translations: Record<Locale, Translations> = {
       previewTitle: 'Previzualizare profil',
       yourPage: 'Pagina ta',
       lastBuilt: 'Ultima compilare',
+      previewing: 'Previzualizezi',
+      backToCurrent: 'Înapoi la pagina curentă',
+      previewLoading: 'Se deschide previzualizarea…',
       viewFull: 'Deschide pagina completă',
       privatePreview: 'Previzualizare privată — doar tu o poți vedea până la publicare.',
       refresh: 'Reîncarcă',
@@ -587,6 +673,8 @@ const translations: Record<Locale, Translations> = {
       publishing: 'Se publică…',
       publishedNotice: 'Pagina a fost trimisă spre moderare. Linkul public apare după aprobare.',
       close: 'Închide',
+      cancel: 'Anulează',
+      retry: 'Încearcă din nou',
       staleContent:
         'Conținutul s-a schimbat după compilarea acestei pagini. Recompilează pagina, apoi publică din nou.',
       pendingAi: 'În verificare AI…',
@@ -607,7 +695,8 @@ const translations: Record<Locale, Translations> = {
       restore: 'Restaurează',
       restoreHint:
         'Restaurarea validează din nou versiunea selectată și cere același consimțământ înainte de publicare.',
-      restoreConfirm: 'Restaurezi această versiune ca pagină publică?',
+      retired: 'Retrasă',
+      retiredHint: 'Această versiune nu mai este păstrată conform politicii de retenție.',
       unpublish: 'Retrage pagina',
       unpublishing: 'Se retrage…',
       unpublishConfirm: 'Retragi pagina publică?',
@@ -771,6 +860,43 @@ const translations: Record<Locale, Translations> = {
       layoutHint:
         'Trage cardurile sau folosește săgețile. Selectează un card pentru a-i edita proprietățile; previzualizarea urmează fiecare modificare.',
       fallbackError: 'Ceva nu a mers greșit.',
+    },
+    generation: {
+      modes: {
+        document: 'Reproiectează',
+        plan: 'Plan de design',
+        theme: 'Doar tema',
+        ranked: 'Compară idei',
+        repair: 'Repară pagina',
+      },
+      newDesign: 'Design nou',
+      strategy: 'Cum construiește AI-ul',
+      guided: 'Ghidat de șablon',
+      freeform: 'Liber',
+      guidedHint:
+        'AI-ul alege unul dintre cele cinci șabloane și o temă potrivită. Previzibil și ușor de editat.',
+      freeformHint:
+        'AI-ul poate compune orice combinație de componente suportată. Mai variat, dar poate necesita reparări.',
+      compareTitle: 'Compară ideile',
+      compareHint:
+        'Cea mai bună potrivire este aplicată prima. Previzualizează altă idee și folosește-o dacă o preferi.',
+      bestMatch: 'Cea mai bună potrivire',
+      idea: 'Ideea',
+      useIdea: 'Folosește această idee',
+      ideaApplied: 'Ideea a fost aplicată și compilată.',
+      hints: {
+        document: 'O pagină completă generată din descrierea ta.',
+        plan: 'AI-ul alege șablonul, tema și aspectul; compilatorul construiește pagina.',
+        theme: 'Păstrează un șablon și lasă AI-ul să aleagă doar culorile și tipografia.',
+        ranked: 'AI-ul propune 2–3 planuri ghidate de șablon; cel mai bun validat este aplicat.',
+        repair: 'Îmbunătățește pagina curentă și repară problemele fără a o reproiecta.',
+      },
+      templates: 'Șablon',
+      templateHint: 'Aspectul rămâne fix; AI-ul schimbă doar tema.',
+      templateApplyHint: 'Alege un punct de plecare, editează-l și salvează.',
+      useTemplate: 'Folosește șablonul fără AI',
+      templateApplied: 'Șablonul a fost aplicat în editor.',
+      repairUnavailable: 'Deschide mai întâi o pagină pentru a o repara.',
     },
     design: {
       open: 'Design aspect',

@@ -144,6 +144,8 @@ void test('the document compiler is deterministic and produces a validated tree 
   assert.equal(validateCssV2(first.css), first.css);
   assert.match(first.css, /linear-gradient\(135deg/);
   assert.match(first.css, /\.os-profile/);
+  // Accent surfaces must use accentText for the header's secondary lines too.
+  assert.match(first.css, /\.os-surface-accent \.os-tagline, \.os-surface-accent \.os-mood/);
   // The whole document paints the theme background, so the iframe has no white gutter.
   assert.match(first.css, /html, body \{ margin: 0; min-height: 100vh; background: /);
   const validation = validateDocument(document, data);

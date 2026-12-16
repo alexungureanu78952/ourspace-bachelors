@@ -1,6 +1,7 @@
 import dns from 'node:dns';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { AxeBuilder } from '@axe-core/playwright';
 import { chromium } from 'playwright';
 
 // Test-process DNS adapter: browsers resolve .localhost automatically, Node may not.
@@ -10,9 +11,11 @@ dns.promises.lookup = (hostname, ...args) =>
   nativeLookup(localNames.has(hostname) ? '127.0.0.1' : hostname, ...args);
 const identity = 'https://identity.localhost:7443';
 const app = 'https://app.localhost:7443';
+const browserChannel =
+  process.env.PROFILE_BROWSER ?? (process.platform === 'win32' ? 'msedge' : 'chromium');
 const browser = await chromium.launch({
   headless: true,
-  ...(process.platform === 'win32' ? { channel: 'msedge' } : {}),
+  ...(browserChannel === 'chromium' ? {} : { channel: browserChannel }),
 });
 const context = await browser.newContext({ ignoreHTTPSErrors: true });
 const page = await context.newPage();
@@ -71,6 +74,14 @@ const login = async (credential) => {
   await page.getByLabel('Password', { exact: true }).fill(credential);
   await submit();
 };
+const signOut = async () => {
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await page.locator('#os-main-menu').waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await page.getByRole('heading', { name: 'Sign out of OurSpace' }).waitFor();
+  await submit();
+  await page.waitForURL(app + '/');
+};
 try {
   await waitReady();
   await page.goto(identity + '/account/register');
@@ -103,13 +114,7 @@ try {
   await page.getByLabel('Display name', { exact: true }).waitFor();
   await page.getByLabel('Display name', { exact: true }).fill('Docker deployment profile');
   await page.getByRole('button', { name: 'Create profile', exact: true }).click();
-  // After creation the SPA shows the profile view with an iframe whose src contains the profile ID.
-  const iframe = page.locator('iframe[src*="/bff/profiles/"]');
-  await iframe.waitFor();
-  const iframeSrc = (await iframe.getAttribute('src')) ?? '';
-  const profileIdMatch = iframeSrc.match(/\/bff\/profiles\/([^/]+)\/view/);
-  assert.ok(profileIdMatch, 'Profile iframe src must contain a profile ID.');
-  const profileId = profileIdMatch[1];
+  await page.waitForURL(app + '/profile');
   // Duplicate profile must be rejected; the SPA no longer shows a create form after success,
   // so test the constraint directly via the API.
   const { token: csrfToken } = await (await page.request.get(app + '/bff/csrf')).json();
@@ -122,15 +127,75 @@ try {
     ).status(),
     409,
   );
-  assert.equal(await page.getByText('Docker deployment profile', { exact: true }).count(), 1);
-  const stored = await page.request.get(app + '/bff/profiles/' + profileId);
+  const stored = await page.request.get(app + '/bff/profiles/me');
   assert.equal(stored.status(), 200, 'Profile must be stored through the container JWT validator.');
   const profile = await stored.json();
+  await page.locator('h1').filter({ hasText: 'Your page' }).waitFor();
   compose('up', '-d', '--no-deps', '--force-recreate', '--wait', 'identity', 'bff', 'profiles');
   await waitReady();
   assert.equal((await page.request.get(app + '/bff/me')).status(), 200);
   console.log('Authenticated session survived container recreation.');
   assert.equal((await page.request.get(app + '/bff/profiles/' + profile.id)).status(), 200);
+
+  await page.goto(app + '/profile');
+  await page.getByRole('button', { name: 'Edit design' }).first().waitFor();
+  const topbar = page.locator('header.os-topbar');
+  assert.equal(
+    await topbar.locator('a, nav').count(),
+    0,
+    'Top bar must contain only the menu button.',
+  );
+  assert.equal(await topbar.getByRole('button').count(), 1);
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  const menu = page.locator('#os-main-menu');
+  await menu.waitFor({ state: 'visible' });
+  const menuText = await menu.innerText();
+  assert.ok(menuText.includes('Docker deployment profile'), 'Menu must show the profile name.');
+  assert.ok(menuText.includes('Appearance') && menuText.includes('Language'));
+  assert.ok(menuText.includes('Sign out'));
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
+  assert.equal(await page.getByRole('button', { name: 'Open visual editor' }).count(), 0);
+
+  await page.getByRole('button', { name: 'Edit design' }).first().click();
+  await page.waitForURL(app + '/editor');
+  await page.getByRole('heading', { name: 'Design your page' }).waitFor();
+  await page.getByRole('button', { name: 'Design code' }).click();
+  await page.waitForURL(app + '/design');
+  await page.getByRole('heading', { name: 'Page source' }).waitFor();
+
+  await page.goto(app + '/editor');
+  await page.getByRole('heading', { name: 'Design your page' }).waitFor();
+  await page.getByRole('tab', { name: 'Styles' }).waitFor();
+  await page.getByRole('button', { name: /Scene Queen/ }).click();
+  await page.getByRole('button', { name: 'Apply this style' }).click();
+  await page.getByText(/Style applied\./).waitFor();
+  await page.getByRole('tab', { name: 'Theme' }).click();
+  await page.getByLabel('Colours: Page background').waitFor();
+  const accessibility = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  assert.deepEqual(
+    accessibility.violations.map((violation) => violation.id),
+    [],
+    'Editor must have no automated accessibility violations: ' +
+      JSON.stringify(
+        accessibility.violations.map((violation) => ({
+          id: violation.id,
+          nodes: violation.nodes.map((node) => ({
+            target: node.target,
+            summary: node.failureSummary,
+          })),
+        })),
+        null,
+        2,
+      ),
+  );
+  await page.getByRole('button', { name: 'Save and build' }).click();
+  await page.getByRole('link', { name: 'Open built page' }).waitFor({ timeout: 30000 });
+  assert.equal(await page.getByRole('heading', { name: 'Build problems' }).count(), 0);
+  console.log('Editor styles, pattern build and accessibility checks passed.');
+
   await page.goto(identity + '/account/forgot');
   await page.getByLabel('Email', { exact: true }).fill(email);
   await submit();
@@ -140,17 +205,11 @@ try {
   await submit();
   await page.getByRole('status').filter({ hasText: 'Password changed' }).waitFor();
   await page.goto(app + '/');
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await page.getByRole('heading', { name: 'Sign out of OurSpace' }).waitFor();
-  await submit();
-  await page.waitForURL(app + '/');
+  await signOut();
   assert.equal((await page.request.get(app + '/bff/me')).status(), 401);
   await login(replacement);
   await page.waitForURL(app + '/');
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await page.getByRole('heading', { name: 'Sign out of OurSpace' }).waitFor();
-  await submit();
-  await page.waitForURL(app + '/');
+  await signOut();
 
   for (const name of ['identity', 'bff']) {
     const keys = compose('exec', '-T', name, 'sh', '-c', 'cat /var/ourspace/keys/key-*.xml');

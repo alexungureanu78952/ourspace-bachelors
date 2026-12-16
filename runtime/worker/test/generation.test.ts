@@ -864,6 +864,39 @@ void test('benchmark loop repairs from real validator findings and records every
   assert.equal(exhausted.modelCalls, 2);
 });
 
+void test('benchmark runs the semantic rubric after a successful generation', async () => {
+  const { runScenario } = await import('../src/benchmark/run.js');
+  const provider = new ScriptedProvider([
+    { json: VALID },
+    {
+      json: {
+        styleAccuracy: 5,
+        layoutFit: 4,
+        readability: 4,
+        briefAdherence: 5,
+        notes: 'Clear and faithful.',
+      },
+    },
+  ]);
+  const result = await runScenario(
+    provider,
+    runtime,
+    runtimeV2,
+    { displayName: 'Alex', bio: 'Hi' },
+    noContent,
+    { id: 'semantic', prompt: 'A clean page' },
+    'code',
+    2,
+    60_000,
+    true,
+  );
+  assert.equal(result.status, 'succeeded');
+  assert.equal(result.modelCalls, 1);
+  assert.equal(result.semantic?.status, 'scored');
+  assert.equal(result.semantic?.overall, 4.5);
+  assert.equal(provider.requests.length, 2);
+});
+
 void test('profile data never reaches the model provider', async () => {
   const { runScenario } = await import('../src/benchmark/run.js');
   const provider = new ScriptedProvider([

@@ -76,7 +76,7 @@ The generator service is disabled until a provider is configured. Initialize cre
 
 3. Run docker compose -f infra/compose.yml up -d --force-recreate generator. Its log reports the provider and model, or the configuration error.
 
-The same variables drive npm run benchmark (for example, set LLM_API_KEY_FILE=.local/deployment/llm-api-key in the shell). Without --yes it only prints the worst-case number of calls. Reports are written to .local/benchmarks.
+The same variables drive npm run benchmark (for example, set LLM_API_KEY_FILE=.local/deployment/llm-api-key in the shell). Without --yes it only prints the worst-case number of calls. Reports are written to .local/benchmarks; add `--semantic` to run the separate LLM-judged rubric (styleAccuracy, layoutFit, readability, briefAdherence) after each successful scenario.
 
 The separate moderator service uses the same provider configuration. It is the primary moderator: approval publishes the page, and only rejected pages reach a human.
 

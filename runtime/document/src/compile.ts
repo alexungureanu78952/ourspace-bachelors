@@ -332,7 +332,9 @@ function themeCss(theme: Theme): string {
       '; padding: ' +
       space.block +
       '; }',
-    '.os-surface-accent h2, .os-surface-accent h1 { color: ' + palette.accentText + '; }',
+    '.os-surface-accent h2, .os-surface-accent h1, .os-surface-accent .os-tagline, .os-surface-accent .os-mood { color: ' +
+      palette.accentText +
+      '; }',
     '.os-align-center { text-align: center; }',
     '.os-align-end { text-align: end; }',
     '.os-width-narrow { max-width: 32rem; margin-left: auto; margin-right: auto; }',

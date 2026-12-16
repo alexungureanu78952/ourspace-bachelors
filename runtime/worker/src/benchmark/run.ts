@@ -1,6 +1,7 @@
 // Generation benchmark: runs fixed scenarios through the production prompt, provider adapter, sandboxed validator
 // and repair loop, without the services. Usage (spends provider credits):
-//   npm run benchmark -- --yes [--scenarios a,b] [--max-calls 3] [--out .local/benchmarks]
+//   npm run benchmark -- --yes [--scenarios a,b] [--max-calls 3] [--semantic] [--out .local/benchmarks]
+// --semantic adds one separate rubric model call per successful scenario.
 // The provider comes from the same LLM_* environment variables as the generator service.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
@@ -16,6 +17,8 @@ import type { ModelProvider } from '../llm/provider.js';
 import type { GenerationClaim, GenerationContentItem, WorkerDiagnostic } from '../protocol.js';
 import { runSandboxed } from '../sandbox.js';
 import type { RuntimeDescriptor, RuntimeDescriptorV2 } from '../../../contracts/src/schemas.js';
+import { evaluateScenario, RUBRIC_CRITERIA, RUBRIC_VERSION } from './rubric.js';
+import type { SemanticEvaluation } from './rubric.js';
 
 interface Scenario {
   id: string;
@@ -50,6 +53,7 @@ export interface ScenarioResult {
   latencyMs: number;
   steps: StepRecord[];
   finalSource?: Record<string, string>;
+  semantic?: SemanticEvaluation;
 }
 
 const CODE_MANIFEST = {
@@ -78,6 +82,7 @@ export async function runScenario(
   target: GenerationTarget,
   maxCalls: number,
   maxTokens: number,
+  semantic = false,
 ): Promise<ScenarioResult> {
   const result: ScenarioResult = {
     id: scenario.id,
@@ -171,6 +176,13 @@ export async function runScenario(
     if (build.outcome === 'succeeded') {
       result.status = 'succeeded';
       result.validFirstTry = result.modelCalls === 1;
+      if (semantic)
+        result.semantic = await evaluateScenario(provider, {
+          prompt: scenario.prompt,
+          target,
+          files,
+          sessionId: `${scenario.id}-semantic-rubric`,
+        });
       return result;
     }
     feedback = build.diagnostics.map((d) => ({ ...d, severity: 'error' as const }));
@@ -182,7 +194,14 @@ export async function runScenario(
 function summarize(results: ScenarioResult[]): Record<string, number> {
   const n = results.length || 1;
   const succeeded = results.filter((r) => r.status === 'succeeded');
-  return {
+  const semantic = results.filter((r) => r.semantic);
+  const scored = semantic.filter(
+    (r): r is ScenarioResult & { semantic: SemanticEvaluation & { overall: number } } =>
+      r.semantic?.status === 'scored' && r.semantic.overall !== undefined,
+  );
+  const mean = (values: number[]): number =>
+    values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length;
+  const summary: Record<string, number> = {
     scenarios: results.length,
     successRate: succeeded.length / n,
     firstTryValidRate: results.filter((r) => r.validFirstTry).length / n,
@@ -192,6 +211,24 @@ function summarize(results: ScenarioResult[]): Record<string, number> {
     totalOutputTokens: results.reduce((s, r) => s + r.outputTokens, 0),
     meanLatencyMs: results.reduce((s, r) => s + r.latencyMs, 0) / n,
   };
+  if (semantic.length > 0) {
+    summary['semanticScenarios'] = semantic.length;
+    summary['semanticScoredRate'] = scored.length / semantic.length;
+    summary['semanticMeanOverall'] = mean(scored.map((r) => r.semantic.overall));
+    summary['semanticInputTokens'] = semantic.reduce(
+      (sum, r) => sum + (r.semantic?.inputTokens ?? 0),
+      0,
+    );
+    summary['semanticOutputTokens'] = semantic.reduce(
+      (sum, r) => sum + (r.semantic?.outputTokens ?? 0),
+      0,
+    );
+    for (const criterion of RUBRIC_CRITERIA)
+      summary['semanticMean_' + criterion] = mean(
+        scored.map((r) => r.semantic.criteria?.[criterion] ?? 0),
+      );
+  }
+  return summary;
 }
 
 function argument(name: string): string | undefined {
@@ -221,9 +258,10 @@ async function main(): Promise<void> {
   const targets = targetList();
   const maxCalls = Number(argument('--max-calls') ?? 3);
   const maxTokens = Number(argument('--max-tokens') ?? 60_000);
+  const semantic = process.argv.includes('--semantic');
 
   console.log(
-    `${String(scenarios.length)} scenarios × ${targets.join('+')} on ${provider.name}/${provider.model}: up to ${String(scenarios.length * targets.length * maxCalls)} model calls and ${String(scenarios.length * targets.length * maxTokens)} tokens.`,
+    `${String(scenarios.length)} scenarios × ${targets.join('+')} on ${provider.name}/${provider.model}: up to ${String(scenarios.length * targets.length * maxCalls)} model calls and ${String(scenarios.length * targets.length * maxTokens)} tokens${semantic ? ' plus one semantic rubric call per successful scenario' : ''}.`,
   );
   if (!process.argv.includes('--yes')) {
     console.log('This spends provider credits. Re-run with --yes to start.');
@@ -244,10 +282,17 @@ async function main(): Promise<void> {
         target,
         maxCalls,
         maxTokens,
+        semantic,
       );
       results.push(outcome);
+      const rubric =
+        outcome.semantic?.status === 'scored'
+          ? ` semantic=${outcome.semantic.overall?.toFixed(2)}`
+          : outcome.semantic
+            ? ` semantic=error(${outcome.semantic.error ?? 'unknown'})`
+            : '';
       console.log(
-        `${target.padEnd(8)} ${scenario.id.padEnd(20)} ${outcome.status.padEnd(9)} calls=${String(outcome.modelCalls)} tokens=${String(outcome.inputTokens + outcome.outputTokens)} ${outcome.steps.map((s) => s.build ?? s.outcome).join(' > ')}`,
+        `${target.padEnd(8)} ${scenario.id.padEnd(20)} ${outcome.status.padEnd(9)} calls=${String(outcome.modelCalls)} tokens=${String(outcome.inputTokens + outcome.outputTokens)}${rubric} ${outcome.steps.map((s) => s.build ?? s.outcome).join(' > ')}`,
       );
     }
   }
@@ -264,6 +309,7 @@ async function main(): Promise<void> {
     maxCalls,
     maxTokens,
     startedAt: new Date().toISOString(),
+    ...(semantic ? { rubricVersion: RUBRIC_VERSION } : {}),
     summary: summarize(results),
     byTarget: Object.fromEntries(
       targets.map((target) => [target, summarize(results.filter((r) => r.target === target))]),

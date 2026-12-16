@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
+using OurSpace.Hosting;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace OurSpace.Identity.Api;
@@ -43,6 +44,33 @@ public sealed class IdentityClientRegistration(IServiceProvider services) : IHos
             Permissions.Prefixes.Scope + IdentityProtocolSettings.WorkerScope,
         ]);
         await UpsertAsync(manager, worker, cancellationToken);
+
+        // Separate service clients for Profiles and the BFF. Each can request only the eligibility scope,
+        // and neither is the browser BFF client, so browser flows can never obtain that scope.
+        await UpsertAsync(manager, EligibilityClient(
+            ServiceAuthentication.ProfilesClientId,
+            settings.ProfilesServiceClientSecret,
+            "OurSpace profiles service"), cancellationToken);
+        await UpsertAsync(manager, EligibilityClient(
+            ServiceAuthentication.BffClientId,
+            settings.BffServiceClientSecret,
+            "OurSpace BFF service"), cancellationToken);
+    }
+
+    private static OpenIddictApplicationDescriptor EligibilityClient(string clientId, string secret, string displayName)
+    {
+        var descriptor = new OpenIddictApplicationDescriptor
+        {
+            ClientId = clientId,
+            ClientSecret = secret,
+            ClientType = ClientTypes.Confidential,
+            DisplayName = displayName,
+        };
+        descriptor.Permissions.UnionWith([
+            Permissions.Endpoints.Token, Permissions.GrantTypes.ClientCredentials,
+            Permissions.Prefixes.Scope + ServiceAuthentication.EligibilityScope,
+        ]);
+        return descriptor;
     }
 
     private static async Task UpsertAsync(IOpenIddictApplicationManager manager, OpenIddictApplicationDescriptor descriptor, CancellationToken cancellationToken)

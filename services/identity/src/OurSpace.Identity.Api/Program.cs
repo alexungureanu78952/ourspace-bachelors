@@ -1,11 +1,14 @@
 using System.Security.Cryptography.X509Certificates;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Server;
+using OpenIddict.Validation;
+using OpenIddict.Validation.AspNetCore;
 using OurSpace.Hosting;
 using OurSpace.Identity.Api;
 using OurSpace.Identity.Infrastructure;
@@ -27,8 +30,17 @@ builder.Services.AddOptions<IdentityProtocolSettings>().BindConfiguration("Ident
     .Validate(settings => Uri.TryCreate(settings.Issuer, UriKind.Absolute, out var issuer) && issuer.Scheme == "https" && issuer.Query.Length == 0 && issuer.Fragment.Length == 0 && issuer.UserInfo.Length == 0, "Identity:Issuer must be an HTTPS URL.")
     .Validate(settings => Uri.TryCreate(settings.BffOrigin, UriKind.Absolute, out var origin) && origin.Scheme == "https" && origin.Origin() == settings.BffOrigin && origin.UserInfo.Length == 0, "Identity:BffOrigin must be an exact HTTPS origin.")
     .Validate(settings => settings.ClientSecret.Length >= 32, "A confidential client secret of at least 32 characters is required.")
-    .Validate(settings => settings.WorkerClientSecret.Length >= 32 && settings.WorkerClientSecret != settings.ClientSecret,
-        "A distinct build-worker client secret of at least 32 characters is required.")
+    .Validate(settings => new[]
+        {
+            settings.ClientSecret, settings.WorkerClientSecret,
+            settings.ProfilesServiceClientSecret, settings.BffServiceClientSecret,
+        }.All(secret => secret.Length >= 32) &&
+        new[]
+        {
+            settings.ClientSecret, settings.WorkerClientSecret,
+            settings.ProfilesServiceClientSecret, settings.BffServiceClientSecret,
+        }.Distinct(StringComparer.Ordinal).Count() == 4,
+        "Distinct browser, worker, Profiles service and BFF service client secrets of at least 32 characters are required.")
     .ValidateOnStart();
 builder.Services.AddIdentityFoundation((services, options) =>
 {
@@ -48,7 +60,18 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.SlidingExpiration = false;
 });
 builder.Services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.Zero);
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options => options.AddPolicy(InternalAccountEligibilityController.Policy, policy =>
+    policy.AddAuthenticationSchemes(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme)
+        .RequireAuthenticatedUser()
+        .RequireAssertion(context =>
+        {
+            var clientId = context.User.FindFirst("client_id")?.Value;
+            var scopes = context.User.FindAll("scope")
+                .SelectMany(claim => claim.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+            return clientId is ServiceAuthentication.ProfilesClientId or ServiceAuthentication.BffClientId &&
+                context.User.FindFirst("sub")?.Value == clientId &&
+                scopes.Contains(ServiceAuthentication.EligibilityScope, StringComparer.Ordinal);
+        })));
 if (!builder.Configuration.GetValue("Email:CheckCertificateRevocation", true) && !builder.Environment.IsEnvironment("LocalDocker"))
     throw new InvalidOperationException("Disabling SMTP revocation checks is permitted only in LocalDocker.");
 builder.Services.AddScoped<IAccountEmailSender, SmtpAccountEmailSender>();
@@ -68,7 +91,8 @@ builder.Services.AddOpenIddict()
         options.SetEndSessionEndpointUris("/connect/logout");
         options.AllowAuthorizationCodeFlow().AllowRefreshTokenFlow().AllowClientCredentialsFlow();
         options.RequireProofKeyForCodeExchange();
-        options.RegisterScopes("openid", "profile", "offline_access", IdentityProtocolSettings.ProfilesScope, IdentityProtocolSettings.WorkerScope);
+        options.RegisterScopes("openid", "profile", "offline_access", IdentityProtocolSettings.ProfilesScope,
+            IdentityProtocolSettings.WorkerScope, ServiceAuthentication.EligibilityScope);
         options.DisableAccessTokenEncryption();
         options.SetAccessTokenLifetime(TimeSpan.FromMinutes(5));
         options.SetIdentityTokenLifetime(TimeSpan.FromMinutes(5));
@@ -76,6 +100,12 @@ builder.Services.AddOpenIddict()
         options.DisableSlidingRefreshTokenExpiration();
         options.UseAspNetCore().EnableAuthorizationEndpointPassthrough().EnableTokenEndpointPassthrough().EnableEndSessionEndpointPassthrough();
         if (builder.Environment.IsDevelopment() && builder.Configuration["Identity:SigningCertificate"] is null) options.AddDevelopmentSigningCertificate().AddDevelopmentEncryptionCertificate();
+    })
+    .AddValidation(options =>
+    {
+        options.UseLocalServer();
+        options.UseAspNetCore();
+        options.AddAudiences(ServiceAuthentication.EligibilityAudience);
     });
 builder.Services.AddOptions<OpenIddictServerOptions>().Configure<IConfiguration>((options, configuration) =>
 {

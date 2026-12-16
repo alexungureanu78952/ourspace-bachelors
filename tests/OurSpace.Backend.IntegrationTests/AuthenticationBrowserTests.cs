@@ -20,6 +20,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using OurSpace.Bff.Infrastructure;
+using OurSpace.Hosting;
 using OurSpace.Profiles.Application;
 using Xunit;
 
@@ -62,6 +63,8 @@ public sealed class AuthenticationBrowserTests(PostgresFixture postgres) : IClas
                 ["Identity:BffOrigin"] = bffBridge.Origin,
                 ["Identity:ClientSecret"] = secret,
                 ["Identity:WorkerClientSecret"] = "test-only-worker-client-secret-not-for-deployment",
+                ["Identity:ProfilesServiceClientSecret"] = "test-only-profiles-service-secret-not-for-deployment",
+                ["Identity:BffServiceClientSecret"] = "test-only-bff-service-client-secret-not-for-deployment",
             }));
             builder.ConfigureTestServices(services =>
             {
@@ -109,10 +112,14 @@ public sealed class AuthenticationBrowserTests(PostgresFixture postgres) : IClas
                 ["Bff:ClientSecret"] = secret,
                 ["Bff:ProfilesOrigin"] = profilesBridge.Origin,
                 ["Bff:ContentOrigin"] = "https://content.example.test",
+                ["Eligibility:Authority"] = identityBridge.Origin,
+                ["Eligibility:ClientId"] = ServiceAuthentication.BffClientId,
+                ["Eligibility:ClientSecret"] = "test-only-bff-service-client-secret-not-for-deployment",
             }));
             builder.ConfigureTestServices(services =>
             {
                 services.AddDataProtection().UseEphemeralDataProtectionProvider();
+                services.AddScoped<BffApi::OurSpace.Bff.Api.IAccountEligibilityService, TestBffAccountEligibilityService>();
                 services.Configure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme,
                     options =>
                     {

@@ -43,6 +43,8 @@ Identity configuration:
 - Identity__BffOrigin=https://localhost:7102
 - Identity__ClientSecret: a generated secret of at least 32 characters, also supplied to the BFF
 - Identity__WorkerClientSecret: a distinct generated secret of at least 32 characters for the build worker's client-credentials client (ourspace-worker, scope ourspace.worker)
+- Identity__ProfilesServiceClientSecret: a distinct generated secret of at least 32 characters for the Profiles service client (ourspace-profiles-service, scope ourspace.account-eligibility)
+- Identity__BffServiceClientSecret: a distinct generated secret of at least 32 characters for the BFF's own service client (ourspace-bff-service, scope ourspace.account-eligibility)
 - Email__Host, Email__Port, Email__From
 - Email__UseTls=true by default: SMTP STARTTLS is required. Optional Email__Username and Email__Password configure SMTP authentication.
 - For a local email catcher only: Email__Host=localhost, Email__Port set to its SMTP port, Email__UseTls=false. Plain SMTP is restricted to Development. Confirmation remains mandatory.
@@ -54,6 +56,7 @@ BFF configuration:
 - Bff__ClientSecret: the same confidential client secret
 - Bff__ProfilesOrigin=https://localhost:7103
 - Bff__ContentOrigin: the preview content origin, the only allowed frame-src
+- Eligibility__Authority=https://localhost:7101, Eligibility__ClientId=ourspace-bff-service, Eligibility__ClientSecret: the matching BFF service secret
 
 Profiles configuration:
 
@@ -62,6 +65,7 @@ Profiles configuration:
 - Authentication__Audience=ourspace.profiles
 - Preview__ContentOrigin: exact HTTPS origin serving /preview/{token}, without application cookies
 - Authentication__WorkerClientId (optional, default ourspace-worker)
+- Eligibility__Authority=https://localhost:7101, Eligibility__ClientId=ourspace-profiles-service, Eligibility__ClientSecret: the matching Profiles service secret
 
 Start each service in its configured terminal using dotnet run --project services/identity/src/OurSpace.Identity.Api --urls https://localhost:7101, and the corresponding BFF/profiles projects and ports. Open Identity /account/register, confirm through the local mailbox, then open BFF /bff/login. The BFF root page includes sign-in/sign-out actions; JSON profile routes are /bff/profiles and /bff/profiles/{id}.
 

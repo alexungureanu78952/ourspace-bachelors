@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
+using OurSpace.Hosting;
 using OurSpace.Identity.Infrastructure;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
@@ -74,14 +75,29 @@ public sealed class ProtocolController(
         if (request.IsClientCredentialsGrantType())
         {
             // OpenIddict has authenticated the client and checked its grant and scope permissions. The token names
-            // the client, never a user, and is audience-restricted to the Profiles API.
-            if (request.ClientId != IdentityProtocolSettings.WorkerClientId) return Deny(Errors.UnauthorizedClient);
+            // the client, never a user, and is audience-restricted to the single API its client may call.
+            string[] allowedScopes;
+            string audience;
+            if (request.ClientId == IdentityProtocolSettings.WorkerClientId)
+            {
+                allowedScopes = [IdentityProtocolSettings.WorkerScope];
+                audience = IdentityProtocolSettings.ProfilesScope;
+            }
+            else if (request.ClientId is ServiceAuthentication.ProfilesClientId or ServiceAuthentication.BffClientId)
+            {
+                allowedScopes = [ServiceAuthentication.EligibilityScope];
+                audience = ServiceAuthentication.EligibilityAudience;
+            }
+            else return Deny(Errors.UnauthorizedClient);
+
+            var scopes = request.GetScopes().Intersect(allowedScopes, StringComparer.Ordinal).ToArray();
+            if (scopes.Length == 0) return Deny(Errors.InvalidScope);
             var service = new ClaimsIdentity(TokenValidationParameters.DefaultAuthenticationType, Claims.Name, Claims.Role);
             service.SetClaim(Claims.Subject, request.ClientId);
             service.SetClaim(Claims.ClientId, request.ClientId);
             var client = new ClaimsPrincipal(service);
-            client.SetScopes(request.GetScopes().Intersect([IdentityProtocolSettings.WorkerScope], StringComparer.Ordinal));
-            client.SetResources(IdentityProtocolSettings.ProfilesScope);
+            client.SetScopes(scopes);
+            client.SetResources(audience);
             foreach (var claim in client.Claims) claim.SetDestinations(Destinations.AccessToken);
             return SignIn(client, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         }

@@ -89,6 +89,20 @@ builder.Services.AddOptions<AuthenticationSettings>()
         "Authentication:Authority must be an HTTPS issuer URL.")
     .Validate(settings => !string.IsNullOrWhiteSpace(settings.Audience), "Authentication:Audience is required.")
     .ValidateOnStart();
+builder.Services.AddOptions<AccountEligibilitySettings>()
+    .BindConfiguration("Eligibility")
+    .Validate(settings => Uri.TryCreate(settings.Authority, UriKind.Absolute, out var authority) &&
+        authority.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(authority.UserInfo),
+        "Eligibility:Authority must be an HTTPS issuer URL.")
+    .Validate(settings => settings.ClientId == ServiceAuthentication.ProfilesClientId,
+        "Eligibility:ClientId must identify the Profiles service client.")
+    .Validate(settings => settings.ClientSecret.Length >= 32,
+        "Eligibility:ClientSecret must contain at least 32 characters.")
+    .ValidateOnStart();
+builder.Services.AddHttpClient("eligibility", client => client.Timeout = TimeSpan.FromSeconds(5))
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<IAccountEligibilityTransport, AccountEligibilityTransport>();
+builder.Services.AddScoped<IAccountEligibilityService, IdentityAccountEligibilityService>();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
 builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
     .Configure<IOptions<AuthenticationSettings>>((options, settings) =>

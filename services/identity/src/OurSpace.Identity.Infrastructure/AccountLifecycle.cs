@@ -54,13 +54,18 @@ public static class AccountLifecycle
     }
 
     /// <summary>
+    /// Authoritative eligibility rule: the account must have a confirmed email, be Active and match the
+    /// caller's captured account version.
+    /// </summary>
+    public static bool IsEligible(AccountStatus status, bool emailConfirmed, long version, long capturedVersion) =>
+        emailConfirmed && status == AccountStatus.Active && version == capturedVersion;
+
+    /// <summary>
     /// Authoritative eligibility rule shared by Identity endpoints and service callers: the account must exist,
     /// have a confirmed email, be Active and match the caller's captured account version.
     /// </summary>
     public static bool IsEligible(IdentityUserAccount? account, long? capturedVersion) =>
         account is not null &&
-        account.EmailConfirmed &&
-        account.Status == AccountStatus.Active &&
         capturedVersion is { } version &&
-        version == account.AccountVersion;
+        IsEligible(account.Status, account.EmailConfirmed, account.AccountVersion, version);
 }

@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using OurSpace.Bff.Infrastructure;
+using OurSpace.Hosting;
 using OurSpace.Identity.Infrastructure;
 using OurSpace.Profiles.Infrastructure;
 
@@ -139,9 +140,10 @@ static string Secret() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32)
 static void Upgrade(string directory)
 {
     const string contentOrigin = "https://content.localhost:7443";
-    var workerSecretPath = Path.Combine(directory, "worker-client-secret");
-    if (!File.Exists(workerSecretPath)) File.WriteAllText(workerSecretPath, Secret());
-    var workerSecret = File.ReadAllText(workerSecretPath).Trim();
+    const string identityOrigin = "https://identity.localhost:7443";
+    var workerSecret = GetOrCreateSecret(directory, "worker-client-secret");
+    var profilesServiceSecret = GetOrCreateSecret(directory, "profiles-service-client-secret");
+    var bffServiceSecret = GetOrCreateSecret(directory, "bff-service-client-secret");
 
     // AI generation is disabled until the operator adds a provider key and selects a provider in llm.env.
     var llmKeyPath = Path.Combine(directory, "llm-api-key");
@@ -183,6 +185,8 @@ static void Upgrade(string directory)
     var identityPath = Path.Combine(directory, "identity.json");
     var identity = JsonNode.Parse(File.ReadAllText(identityPath))!.AsObject();
     identity["Identity"]!["WorkerClientSecret"] = workerSecret;
+    identity["Identity"]!["ProfilesServiceClientSecret"] = profilesServiceSecret;
+    identity["Identity"]!["BffServiceClientSecret"] = bffServiceSecret;
     if (identity["Admin"] is null)
     {
         // Accounts that may decide appealed moderation reviews. Empty by default.
@@ -196,12 +200,24 @@ static void Upgrade(string directory)
     profiles["AllowedHosts"] = "profiles.localhost;content.localhost;localhost";
     profiles["Proxy"]!["AllowedHosts"] = new JsonArray("profiles.localhost", "content.localhost");
     profiles["Authentication"]!["WorkerClientId"] = "ourspace-worker";
+    profiles["Eligibility"] = new JsonObject
+    {
+        ["Authority"] = identityOrigin,
+        ["ClientId"] = ServiceAuthentication.ProfilesClientId,
+        ["ClientSecret"] = profilesServiceSecret,
+    };
     profiles["Preview"] = new JsonObject { ["ContentOrigin"] = contentOrigin };
     WriteNode(profilesPath, profiles);
 
     var bffPath = Path.Combine(directory, "bff.json");
     var bff = JsonNode.Parse(File.ReadAllText(bffPath))!.AsObject();
     bff["Bff"]!["ContentOrigin"] = contentOrigin;
+    bff["Eligibility"] = new JsonObject
+    {
+        ["Authority"] = identityOrigin,
+        ["ClientId"] = ServiceAuthentication.BffClientId,
+        ["ClientSecret"] = bffServiceSecret,
+    };
     WriteNode(bffPath, bff);
 
     var tlsPath = Path.Combine(directory, "tls.crt");
@@ -213,6 +229,13 @@ static void Upgrade(string directory)
         IssueTls(directory, ca);
         Console.WriteLine("TLS certificate reissued by the existing local CA to add content.localhost.");
     }
+}
+
+static string GetOrCreateSecret(string directory, string name)
+{
+    var path = Path.Combine(directory, name);
+    if (!File.Exists(path)) File.WriteAllText(path, Secret());
+    return File.ReadAllText(path).Trim();
 }
 
 static void IssueTls(string directory, X509Certificate2 ca)

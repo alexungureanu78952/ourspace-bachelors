@@ -231,6 +231,9 @@
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.3, )"
         }
       },
+      "ourspace.hosting": {
+        "type": "Project"
+      },
       "ourspace.identity.infrastructure": {
         "type": "Project",
         "dependencies": {

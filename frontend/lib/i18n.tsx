@@ -237,6 +237,9 @@ export type Translations = {
     selectComponent: string;
     editComponent: string;
     layoutHint: string;
+    socialWidgets: string;
+    socialWidgetsHint: string;
+    socialSlotNames: { 'top-friends': string; 'recent-posts': string; guestbook: string };
     fallbackError: string;
     stylePreviewNote: string;
     openBuiltPage: string;
@@ -647,6 +650,14 @@ const translations: Record<Locale, Translations> = {
       editComponent: 'Edit component',
       layoutHint:
         'Drag cards or use the arrows. Select a card to edit its properties; the preview follows every change.',
+      socialWidgets: 'Social widgets',
+      socialWidgetsHint:
+        'Top friends, recent posts and the guestbook will appear here once the social services are connected. The page ignores these slots for now.',
+      socialSlotNames: {
+        'top-friends': 'Top friends',
+        'recent-posts': 'Recent posts',
+        guestbook: 'Guestbook',
+      },
       fallbackError: 'Something went wrong.',
       stylePreviewNote:
         'This is how the selected style looks with your content. Apply it to keep editing.',
@@ -1070,6 +1081,14 @@ const translations: Record<Locale, Translations> = {
       editComponent: 'Editează componenta',
       layoutHint:
         'Trage cardurile sau folosește săgețile. Selectează un card pentru a-i edita proprietățile; previzualizarea urmează fiecare modificare.',
+      socialWidgets: 'Widgeturi sociale',
+      socialWidgetsHint:
+        'Prietenii de top, postările recente și cartea de oaspeți vor apărea aici după conectarea serviciilor sociale. Deocamdată pagina ignoră aceste sloturi.',
+      socialSlotNames: {
+        'top-friends': 'Prieteni de top',
+        'recent-posts': 'Postări recente',
+        guestbook: 'Carte de oaspeți',
+      },
       fallbackError: 'Ceva nu a mers greșit.',
       stylePreviewNote:
         'Așa arată stilul selectat cu conținutul tău. Aplică-l pentru a continua editarea.',

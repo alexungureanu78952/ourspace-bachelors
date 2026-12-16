@@ -40,6 +40,7 @@ import {
   FONT_CATALOG,
   FONT_IDS,
   PATTERN_SCALES,
+  SOCIAL_SLOTS,
   type BackgroundPattern,
   type FontId,
   type PatternScale,
@@ -1328,6 +1329,23 @@ function LayoutPanel({
           showAside
         />
       )}
+      <div
+        style={{
+          marginTop: 18,
+          paddingTop: 14,
+          borderTop: '1px solid var(--border)',
+        }}
+      >
+        <h4 style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>{e.socialWidgets}</h4>
+        <p style={hint}>{e.socialWidgetsHint}</p>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {SOCIAL_SLOTS.map((slot) => (
+            <span key={slot} style={socialSlot}>
+              {e.socialSlotNames[slot]}
+            </span>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -1783,3 +1801,11 @@ const card: CSSProperties = {
   cursor: 'grab',
 };
 const tiny: CSSProperties = { ...ghostBtn, padding: '3px 8px', fontSize: 11 };
+const socialSlot: CSSProperties = {
+  fontSize: 12,
+  padding: '4px 9px',
+  borderRadius: 999,
+  border: '1px dashed var(--border)',
+  color: 'var(--text-muted)',
+  background: 'var(--surface-2)',
+};

@@ -167,6 +167,9 @@ try {
   await page.goto(app + '/editor');
   await page.getByRole('heading', { name: 'Design your page' }).waitFor();
   await page.getByRole('tab', { name: 'Styles' }).waitFor();
+  await page.getByRole('tab', { name: 'Layout' }).click();
+  await page.getByRole('heading', { name: 'Social widgets' }).waitFor();
+  await page.getByRole('tab', { name: 'Styles' }).click();
   await page.getByRole('button', { name: /Scene Queen/ }).click();
   await page.getByRole('button', { name: 'Apply this style' }).click();
   await page.getByText(/Style applied\./).waitFor();

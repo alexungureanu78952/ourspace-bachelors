@@ -128,9 +128,10 @@ public sealed class AccountController(
         locale ??= ExtractUiLocales(input.ReturnUrl);
         var s = AccountLocale.For(locale ?? "en");
         var account = ModelState.IsValid ? await users.FindByEmailAsync(input.Email.Trim()) : null;
-        var result = account is null
-            ? null
-            : await signIn.PasswordSignInAsync(account, input.Password, false, true);
+        var eligible = account is { EmailConfirmed: true, Status: AccountStatus.Active };
+        var result = eligible && account is not null
+            ? await signIn.PasswordSignInAsync(account, input.Password, false, true)
+            : null;
         if (result?.Succeeded == true)
         {
             var path = input.ReturnUrl.Split('?', 2)[0];

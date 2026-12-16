@@ -11,6 +11,11 @@ public sealed class IdentityStoreContext(DbContextOptions<IdentityStoreContext> 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
-        builder.Entity<IdentityUserAccount>().HasIndex(user => user.NormalizedEmail).IsUnique();
+        var account = builder.Entity<IdentityUserAccount>();
+        account.HasIndex(user => user.NormalizedEmail).IsUnique();
+        account.Property(user => user.Status).HasConversion<string>().HasMaxLength(32).HasDefaultValue(AccountStatus.Active);
+        account.Property(user => user.AccountVersion).HasDefaultValue(1L);
+        account.ToTable("AspNetUsers", table =>
+            table.HasCheckConstraint("CK_AspNetUsers_Status", "\"Status\" IN ('Active','Suspended','DeletionRequested')"));
     }
 }

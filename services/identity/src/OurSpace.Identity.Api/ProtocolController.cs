@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Antiforgery;
@@ -21,6 +22,7 @@ public sealed class ProtocolController(
     IAntiforgery antiforgery) : Controller
 {
     private const string Stamp = "ourspace:security_stamp";
+    public const string AccountVersion = "ourspace:account_version";
 
     [HttpGet("/connect/authorize")]
     public async Task<IActionResult> Authorize()
@@ -36,11 +38,14 @@ public sealed class ProtocolController(
         }
 
         var account = await users.GetUserAsync(session.Principal!);
-        if (account is null || !await signIn.CanSignInAsync(account) || await users.IsLockedOutAsync(account)) return Deny(Errors.AccessDenied);
+        if (account is null || !await signIn.CanSignInAsync(account) || await users.IsLockedOutAsync(account) ||
+            account.Status != AccountStatus.Active || !account.EmailConfirmed)
+            return Deny(Errors.AccessDenied);
         var principal = new ClaimsPrincipal(new ClaimsIdentity(TokenValidationParameters.DefaultAuthenticationType, Claims.Name, Claims.Role));
         principal.SetClaim(Claims.Subject, account.Id.ToString());
         principal.SetClaim(Claims.Name, account.UserName);
         principal.SetClaim(Stamp, await users.GetSecurityStampAsync(account));
+        principal.SetClaim(AccountVersion, account.AccountVersion.ToString(CultureInfo.InvariantCulture));
         foreach (var role in await users.GetRolesAsync(account))
         {
             principal.Identities.Single().AddClaim(new Claim(Claims.Role, role));
@@ -50,7 +55,7 @@ public sealed class ProtocolController(
         principal.SetResources(IdentityProtocolSettings.ProfilesScope);
         foreach (var claim in principal.Claims)
         {
-            claim.SetDestinations(claim.Type is Claims.Subject or Claims.Name or Claims.Role
+            claim.SetDestinations(claim.Type is Claims.Subject or Claims.Name or Claims.Role or AccountVersion
                 ? [Destinations.AccessToken, Destinations.IdentityToken]
                 : []);
         }
@@ -85,7 +90,9 @@ public sealed class ProtocolController(
         var principal = result.Principal;
         var account = principal is null ? null : await users.FindByIdAsync(principal.GetClaim(Claims.Subject)!);
         if (principal is null || account is null || !await signIn.CanSignInAsync(account) || await users.IsLockedOutAsync(account) ||
-            principal!.GetClaim(Stamp) != await users.GetSecurityStampAsync(account))
+            principal!.GetClaim(Stamp) != await users.GetSecurityStampAsync(account) ||
+            account.Status != AccountStatus.Active || !account.EmailConfirmed ||
+            principal.GetClaim(AccountVersion) != account.AccountVersion.ToString(CultureInfo.InvariantCulture))
         {
             return Deny(Errors.InvalidGrant);
         }

@@ -9,6 +9,8 @@ namespace OurSpace.Backend.IntegrationTests;
 
 public sealed class PostgresFixture : IAsyncLifetime
 {
+    // Dropping a database forces a checkpoint; parallel test-class cleanup can otherwise time out under that load.
+    private static readonly SemaphoreSlim CleanupGate = new(1, 1);
     private readonly List<string> databases = [];
     private string adminConnection = string.Empty;
     public string BffConnection { get; private set; } = string.Empty;
@@ -38,13 +40,24 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        NpgsqlConnection.ClearAllPools();
-        foreach (var name in databases)
+        await CleanupGate.WaitAsync();
+        try
         {
-            await using var connection = new NpgsqlConnection(adminConnection);
-            await connection.OpenAsync();
-            await using var command = new NpgsqlCommand($"DROP DATABASE \"{name}\" WITH (FORCE)", connection);
-            await command.ExecuteNonQueryAsync();
+            NpgsqlConnection.ClearAllPools();
+            foreach (var name in databases)
+            {
+                await using var connection = new NpgsqlConnection(adminConnection);
+                await connection.OpenAsync();
+                await using var command = new NpgsqlCommand($"DROP DATABASE \"{name}\" WITH (FORCE)", connection)
+                {
+                    CommandTimeout = 120,
+                };
+                await command.ExecuteNonQueryAsync();
+            }
+        }
+        finally
+        {
+            CleanupGate.Release();
         }
     }
 

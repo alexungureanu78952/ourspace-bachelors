@@ -23,12 +23,14 @@ jobs:
           cache: npm
       - name: Start PostgreSQL
         run: |
-          image='postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873'
-          for attempt in 1 2 3; do
-            if docker pull "$image"; then break; fi
-            if [ "$attempt" = 3 ]; then exit 1; fi
-            sleep $((attempt * 5))
+          image=''
+          for candidate in 'mirror.gcr.io/library/postgres:18-alpine' 'postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873'; do
+            for attempt in 1 2 3; do
+              if docker pull "$candidate"; then image="$candidate"; break 2; fi
+              if [ "$attempt" != 3 ]; then sleep $((attempt * 5)); fi
+            done
           done
+          if [ -z "$image" ]; then echo 'Unable to pull PostgreSQL image'; exit 1; fi
           docker run -d --name ourspace-postgres \
             -e POSTGRES_USER=ourspace_test \
             -e POSTGRES_PASSWORD=ci-test-only-password \

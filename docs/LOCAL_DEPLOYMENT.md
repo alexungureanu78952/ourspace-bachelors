@@ -14,6 +14,14 @@ npm run local:status
 
 Startup generates random passwords, client credentials, a local CA and separate protocol/Data Protection certificates under ignored .local/deployment/. Initialization is idempotent; existing credentials are retained. The app images are built from source. A one-shot migration container applies each service's migrations before application startup and grants limited runtime roles.
 
+The BFF image embeds the statically exported frontend (frontend/out), so rebuilding after only frontend changes still requires rebuilding that image:
+
+```powershell
+npm run local:rebuild bff
+```
+
+Without it, https://app.localhost:7443 keeps serving the frontend from the previous image.
+
 - Application/BFF: https://app.localhost:7443
 - Accounts/registration: https://identity.localhost:7443/account/register
 - Local mailbox: http://localhost:8025

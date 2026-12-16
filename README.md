@@ -59,4 +59,4 @@ Tool references: [TypeScript compiler API](https://github.com/microsoft/TypeScri
 
 ## Local Docker deployment
 
-Run npm run local:up to generate ignored local credentials and start PostgreSQL, identity, profiles, the BFF, Caddy HTTPS and Mailpit. See [LOCAL_DEPLOYMENT.md](docs/LOCAL_DEPLOYMENT.md) for URLs, certificate trust, deployment checks and backup/restore commands. npm run local:stop retains data and keys.
+Run npm run local:up to generate ignored local credentials and start PostgreSQL, identity, profiles, the BFF, Caddy HTTPS and Mailpit. Because the BFF image embeds the exported frontend, run npm run local:rebuild bff after frontend-only changes. See [LOCAL_DEPLOYMENT.md](docs/LOCAL_DEPLOYMENT.md) for URLs, certificate trust, deployment checks and backup/restore commands. npm run local:stop retains data and keys.

@@ -183,7 +183,7 @@ function contrastDiagnostics(document: ProfileDocument): DocumentDiagnostic[] {
   check(palette.text, palette.surface, '/theme/palette/text', 'Text on surface');
   check(palette.mutedText, palette.surface, '/theme/palette/mutedText', 'Muted text on surface');
   check(palette.accentText, palette.accent, '/theme/palette/accentText', 'Accent text on accent');
-  if (background.kind === 'solid') {
+  if (background.kind === 'solid' || background.kind === 'pattern') {
     check(palette.text, palette.background, '/theme/palette/text', 'Text on background');
   } else {
     for (const [index, stop] of background.stops.entries())

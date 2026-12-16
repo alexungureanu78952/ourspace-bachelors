@@ -188,6 +188,20 @@ export type Translations = {
     theme: string;
     palette: string;
     backgroundKind: string;
+    backgroundKinds: { solid: string; linear: string; radial: string; pattern: string };
+    pattern: string;
+    patternInk: string;
+    patternScale: string;
+    patterns: {
+      checker: string;
+      stars: string;
+      pinstripe: string;
+      grid: string;
+      dots: string;
+      gingham: string;
+      diagonal: string;
+    };
+    patternScales: { small: string; medium: string; large: string };
     angle: string;
     stops: string;
     headingFont: string;
@@ -525,6 +539,25 @@ const translations: Record<Locale, Translations> = {
       theme: 'Theme',
       palette: 'Palette',
       backgroundKind: 'Background',
+      backgroundKinds: {
+        solid: 'Solid',
+        linear: 'Gradient',
+        radial: 'Glow',
+        pattern: 'Pattern',
+      },
+      pattern: 'Pattern',
+      patternInk: 'Pattern colour',
+      patternScale: 'Pattern size',
+      patterns: {
+        checker: 'Checkerboard',
+        stars: 'Stars',
+        pinstripe: 'Pinstripes',
+        grid: 'Grid',
+        dots: 'Polka dots',
+        gingham: 'Gingham',
+        diagonal: 'Diagonal stripes',
+      },
+      patternScales: { small: 'Small', medium: 'Medium', large: 'Large' },
       angle: 'Angle',
       stops: 'Stops',
       headingFont: 'Heading font',
@@ -872,6 +905,25 @@ const translations: Record<Locale, Translations> = {
       theme: 'Temă',
       palette: 'Paletă',
       backgroundKind: 'Fundal',
+      backgroundKinds: {
+        solid: 'Solid',
+        linear: 'Gradient',
+        radial: 'Radial',
+        pattern: 'Model',
+      },
+      pattern: 'Model',
+      patternInk: 'Culoarea modelului',
+      patternScale: 'Mărimea modelului',
+      patterns: {
+        checker: 'Tabla de șah',
+        stars: 'Stele',
+        pinstripe: 'Linii fine',
+        grid: 'Grilă',
+        dots: 'Puncte',
+        gingham: 'Gingham',
+        diagonal: 'Dungi diagonale',
+      },
+      patternScales: { small: 'Mică', medium: 'Medie', large: 'Mare' },
       angle: 'Unghi',
       stops: 'Opriri',
       headingFont: 'Font titluri',

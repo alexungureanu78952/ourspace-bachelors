@@ -17,7 +17,14 @@ import {
 import { dataFixture, sourceFixture } from '../../profile-v1/fixture.js';
 import { parseJsxV2 } from '../../authoring/src/jsx.js';
 import { compileDocument } from '../src/compile.js';
-import { DIVIDER_STYLES, FONT_IDS, LAYOUT_KINDS, SURFACES } from '../src/catalog.js';
+import {
+  BACKGROUND_PATTERNS,
+  DIVIDER_STYLES,
+  FONT_IDS,
+  LAYOUT_KINDS,
+  PATTERN_SCALES,
+  SURFACES,
+} from '../src/catalog.js';
 import { printJsx, printSource } from '../src/print.js';
 import { validateDocument } from '../src/validate.js';
 import {
@@ -143,6 +150,35 @@ void test('the document compiler is deterministic and produces a validated tree 
   assert.equal(validation.ok, true);
   if (!validation.ok) return;
   assert.deepEqual(validation.diagnostics, []);
+});
+
+void test('pattern backgrounds compile to lightweight CSS gradients within the policy limits', () => {
+  for (const pattern of BACKGROUND_PATTERNS) {
+    for (const scale of PATTERN_SCALES) {
+      const candidate: ProfileDocument = {
+        ...document,
+        theme: {
+          ...document.theme,
+          background: { kind: 'pattern', pattern, ink: '#5ad1a5', scale },
+        },
+      };
+      const compiled = compileDocument(candidate);
+      assert.equal(validateCssV2(compiled.css), compiled.css, `${pattern}/${scale}`);
+      assert.match(
+        compiled.css,
+        /html, body \{ margin: 0; min-height: 100vh; background: .*gradient\(/,
+        `${pattern}/${scale}`,
+      );
+      const validation = validateDocument(candidate, data);
+      assert.equal(validation.ok, true, `${pattern}/${scale}`);
+      if (validation.ok)
+        assert.deepEqual(
+          validation.diagnostics.filter((item) => item.code === 'CONTRAST_LOW'),
+          [],
+          `${pattern}/${scale}`,
+        );
+    }
+  }
 });
 
 void test('every catalog component validates, compiles and renders content as text', () => {

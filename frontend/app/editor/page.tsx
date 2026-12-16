@@ -34,7 +34,16 @@ import { GenerationModePicker, TemplatePicker } from '../../components/generatio
 import { StyleGallery } from '../../components/style-gallery';
 import { IdeaComparison } from '../../components/idea-comparison';
 import { useTranslation } from '../../lib/i18n';
-import { FONT_CATALOG, FONT_IDS, type FontId } from '../../../runtime/document/src/catalog.js';
+import {
+  BACKGROUND_KINDS,
+  BACKGROUND_PATTERNS,
+  FONT_CATALOG,
+  FONT_IDS,
+  PATTERN_SCALES,
+  type BackgroundPattern,
+  type FontId,
+  type PatternScale,
+} from '../../../runtime/document/src/catalog.js';
 import { compileDocument } from '../../../runtime/document/src/compile.js';
 import { contrastRatio } from '../../../runtime/document/src/contrast.js';
 import { documentSchema } from '../../../runtime/document/src/schema.js';
@@ -508,6 +517,9 @@ function Editor({
     if (selected?.region === region && selected.index === index) setSelected(null);
   }
 
+  const patternBackground =
+    document.theme.background.kind === 'pattern' ? document.theme.background : null;
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
@@ -745,90 +757,158 @@ function Editor({
                                 { color: document.theme.palette.surface, at: 100 },
                               ],
                             }
-                          : {
-                              kind: 'radial',
-                              stops: [
-                                { color: document.theme.palette.background, at: 0 },
-                                { color: document.theme.palette.surface, at: 100 },
-                              ],
-                            },
+                          : kind === 'radial'
+                            ? {
+                                kind: 'radial',
+                                stops: [
+                                  { color: document.theme.palette.background, at: 0 },
+                                  { color: document.theme.palette.surface, at: 100 },
+                                ],
+                              }
+                            : {
+                                kind: 'pattern',
+                                pattern: 'dots',
+                                ink: document.theme.palette.accent,
+                                scale: 'medium',
+                              },
                   });
                 }}
                 style={input}
               >
-                <option value="solid">solid</option>
-                <option value="linear">linear</option>
-                <option value="radial">radial</option>
+                {BACKGROUND_KINDS.map((kind) => (
+                  <option key={kind} value={kind}>
+                    {e.backgroundKinds[kind]}
+                  </option>
+                ))}
               </select>
-              {document.theme.background.kind !== 'solid' && (
+              {patternBackground && (
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
-                  {document.theme.background.kind === 'linear' && (
-                    <>
-                      <span style={{ fontSize: 12 }}>{e.angle}</span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={359}
-                        value={document.theme.background.angle}
-                        onChange={(event) =>
-                          changeTheme({
-                            background: {
-                              kind: 'linear',
-                              angle: Number(event.target.value),
-                              stops:
-                                document.theme.background.kind === 'linear'
-                                  ? document.theme.background.stops
-                                  : [],
-                            },
-                          })
-                        }
-                        style={{ ...input, width: 80 }}
-                      />
-                    </>
-                  )}
-                  {document.theme.background.stops.map((stop, index) => (
-                    <div key={index} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <input
-                        aria-label={`${e.stops} ${index + 1}`}
-                        type="color"
-                        value={stop.color}
-                        onChange={(event) => {
-                          const background = document.theme.background;
-                          if (background.kind === 'solid') return;
-                          changeTheme({
-                            background: {
-                              ...background,
-                              stops: background.stops.map((item, at) =>
-                                at === index ? { ...item, color: event.target.value } : item,
-                              ),
-                            },
-                          });
-                        }}
-                        style={{ width: 30, height: 26, border: 0, background: 'none' }}
-                      />
-                      <input
-                        type="number"
-                        min={0}
-                        max={100}
-                        value={stop.at}
-                        onChange={(event) => {
-                          const background = document.theme.background;
-                          if (background.kind === 'solid') return;
-                          changeTheme({
-                            background: {
-                              ...background,
-                              stops: background.stops.map((item, at) =>
-                                at === index ? { ...item, at: Number(event.target.value) } : item,
-                              ),
-                            },
-                          });
-                        }}
-                        style={{ ...input, width: 64 }}
-                      />
-                    </div>
-                  ))}
+                  <select
+                    aria-label={e.pattern}
+                    value={patternBackground.pattern}
+                    onChange={(event) =>
+                      changeTheme({
+                        background: {
+                          ...patternBackground,
+                          pattern: event.target.value as BackgroundPattern,
+                        },
+                      })
+                    }
+                    style={input}
+                  >
+                    {BACKGROUND_PATTERNS.map((pattern) => (
+                      <option key={pattern} value={pattern}>
+                        {e.patterns[pattern]}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    aria-label={e.patternInk}
+                    type="color"
+                    value={patternBackground.ink}
+                    onChange={(event) =>
+                      changeTheme({
+                        background: {
+                          ...patternBackground,
+                          ink: event.target.value,
+                        },
+                      })
+                    }
+                    style={{ width: 34, height: 28, border: 0, background: 'none' }}
+                  />
+                  <select
+                    aria-label={e.patternScale}
+                    value={patternBackground.scale}
+                    onChange={(event) =>
+                      changeTheme({
+                        background: {
+                          ...patternBackground,
+                          scale: event.target.value as PatternScale,
+                        },
+                      })
+                    }
+                    style={input}
+                  >
+                    {PATTERN_SCALES.map((scale) => (
+                      <option key={scale} value={scale}>
+                        {e.patternScales[scale]}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
+              {document.theme.background.kind !== 'solid' &&
+                document.theme.background.kind !== 'pattern' && (
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
+                    {document.theme.background.kind === 'linear' && (
+                      <>
+                        <span style={{ fontSize: 12 }}>{e.angle}</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={359}
+                          value={document.theme.background.angle}
+                          onChange={(event) =>
+                            changeTheme({
+                              background: {
+                                kind: 'linear',
+                                angle: Number(event.target.value),
+                                stops:
+                                  document.theme.background.kind === 'linear'
+                                    ? document.theme.background.stops
+                                    : [],
+                              },
+                            })
+                          }
+                          style={{ ...input, width: 80 }}
+                        />
+                      </>
+                    )}
+                    {document.theme.background.stops.map((stop, index) => (
+                      <div key={index} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <input
+                          aria-label={`${e.stops} ${index + 1}`}
+                          type="color"
+                          value={stop.color}
+                          onChange={(event) => {
+                            const background = document.theme.background;
+                            if (background.kind !== 'linear' && background.kind !== 'radial')
+                              return;
+                            changeTheme({
+                              background: {
+                                ...background,
+                                stops: background.stops.map((item, at) =>
+                                  at === index ? { ...item, color: event.target.value } : item,
+                                ),
+                              },
+                            });
+                          }}
+                          style={{ width: 30, height: 26, border: 0, background: 'none' }}
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          value={stop.at}
+                          onChange={(event) => {
+                            const background = document.theme.background;
+                            if (background.kind !== 'linear' && background.kind !== 'radial')
+                              return;
+                            changeTheme({
+                              background: {
+                                ...background,
+                                stops: background.stops.map((item, at) =>
+                                  at === index ? { ...item, at: Number(event.target.value) } : item,
+                                ),
+                              },
+                            });
+                          }}
+                          style={{ ...input, width: 64 }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
 
               <div style={two}>
                 <Choice
@@ -1562,7 +1642,8 @@ function contrastWarnings(document: ProfileDocument): string[] {
   check(palette.text, palette.surface, 'Text on surface');
   check(palette.mutedText, palette.surface, 'Muted text on surface');
   check(palette.accentText, palette.accent, 'Accent text on accent');
-  if (background.kind === 'solid') check(palette.text, palette.background, 'Text on background');
+  if (background.kind === 'solid' || background.kind === 'pattern')
+    check(palette.text, palette.background, 'Text on background');
   else
     for (const stop of background.stops) check(palette.text, stop.color, 'Text on background stop');
   return warnings;

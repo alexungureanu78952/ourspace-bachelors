@@ -4,6 +4,7 @@ import {
   ALIGNS,
   AVATAR_SHAPES,
   BACKGROUND_KINDS,
+  BACKGROUND_PATTERNS,
   BORDER_STYLES,
   BORDER_WIDTHS,
   DIVIDER_STYLES,
@@ -16,6 +17,7 @@ import {
   LETTER_SPACINGS,
   LINKS_PRESENTATIONS,
   LIST_PRESENTATIONS,
+  PATTERN_SCALES,
   RADII,
   SCALES,
   SECTION_VARIANTS,
@@ -140,6 +142,12 @@ export const backgroundSchema = z.discriminatedUnion('kind', [
     kind: z.literal('radial'),
     stops: z.array(gradientStopSchema).min(2).max(4),
   }),
+  z.strictObject({
+    kind: z.literal('pattern'),
+    pattern: z.enum(BACKGROUND_PATTERNS),
+    ink: hex,
+    scale: z.enum(PATTERN_SCALES),
+  }),
 ]);
 export const typographySchema = z.strictObject({
   headingFont: z.enum(FONT_IDS),
@@ -201,5 +209,7 @@ export const DOCUMENT_VOCABULARY = Object.freeze({
   shadows: SHADOWS,
   hovers: HOVERS,
   backgrounds: BACKGROUND_KINDS,
+  backgroundPatterns: BACKGROUND_PATTERNS,
+  patternScales: PATTERN_SCALES,
   fonts: FONT_IDS,
 });

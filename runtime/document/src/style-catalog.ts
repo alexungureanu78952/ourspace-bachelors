@@ -1,12 +1,14 @@
 import type {
   Align,
   AvatarShape,
+  BackgroundPattern,
   DividerStyle,
   FactsPresentation,
   FontId,
   LayoutKind,
   LinksPresentation,
   ListPresentation,
+  PatternScale,
   SectionVariant,
   Surface,
 } from './catalog.js';
@@ -151,6 +153,17 @@ const radial = (from: string, to: string): Theme['background'] => ({
     { color: from, at: 0 },
     { color: to, at: 100 },
   ],
+});
+
+const pattern = (
+  name: BackgroundPattern,
+  ink: string,
+  scale: PatternScale,
+): Theme['background'] => ({
+  kind: 'pattern',
+  pattern: name,
+  ink,
+  scale,
 });
 
 export const STYLE_CATALOG: readonly StylePreset[] = [
@@ -324,10 +337,10 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
     category: 'retro',
     era: '2003–2008',
     description: {
-      en: 'Early social-profile blue, compact Verdana-type text, boxed panels and a square avatar.',
-      ro: 'Albastru de profil social clasic, text compact tip Verdana, panouri încadrate și avatar pătrat.',
+      en: 'Early social-profile blue with a pale checkerboard backdrop, compact Verdana-type text, boxed panels and a square avatar.',
+      ro: 'Albastru de profil social clasic cu fundal în carouri pal, text compact tip Verdana, panouri încadrate și avatar pătrat.',
     },
-    tags: ['myspace', '2000s', 'blue', 'verdana', 'boxed'],
+    tags: ['myspace', '2000s', 'blue', 'verdana', 'checkerboard', 'boxed'],
     trending: true,
     defaultTheme: theme({
       palette: {
@@ -339,6 +352,7 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
         accentText: '#ffffff',
         border: '#6699cc',
       },
+      background: pattern('checker', '#c9d4e8', 'medium'),
       headingFont: 'legacy-sans',
       bodyFont: 'legacy-sans',
       scale: 'compact',
@@ -361,10 +375,10 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
     category: 'retro',
     era: '2004–2009',
     description: {
-      en: 'A sunny early-social look with warm panels, orange accents and friendly compact type.',
-      ro: 'Un aspect solar de rețea socială veche, cu panouri calde, accente portocalii și text compact.',
+      en: 'A sunny early-social look with gingham, warm panels, orange accents and friendly compact type.',
+      ro: 'Un aspect solar de rețea socială veche, cu gingham, panouri calde, accente portocalii și text compact.',
     },
-    tags: ['hi5', '2000s', 'orange', 'yellow', 'verdana'],
+    tags: ['hi5', '2000s', 'orange', 'yellow', 'gingham', 'verdana'],
     defaultTheme: theme({
       palette: {
         background: '#ececec',
@@ -375,7 +389,7 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
         accentText: '#ffffff',
         border: '#bbbbbb',
       },
-      background: linear(160, '#ececec', '#f8f6e5'),
+      background: pattern('gingham', '#e08a3c', 'medium'),
       headingFont: 'legacy-sans',
       bodyFont: 'legacy-sans',
       scale: 'compact',
@@ -398,10 +412,10 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
     category: 'retro',
     era: '2006–2011',
     description: {
-      en: 'Black, hot pink and cyan with loud display type, dotted borders and unapologetic energy.',
-      ro: 'Negru, roz aprins și cyan, cu litere expresive, borduri punctate și energie maximă.',
+      en: 'Black and plum checkerboard, hot pink and cyan accents with loud display type, dotted borders and unapologetic energy.',
+      ro: 'Checkerboard negru și mov, roz aprins și cyan, cu litere expresive, borduri punctate și energie maximă.',
     },
-    tags: ['scene', 'emo', 'neon', 'pink', '2000s'],
+    tags: ['scene', 'emo', 'neon', 'pink', 'checkerboard', '2000s'],
     trending: true,
     defaultTheme: theme({
       palette: {
@@ -413,7 +427,7 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
         accentText: '#140014',
         border: '#00c2d1',
       },
-      background: radial('#33052d', '#100010'),
+      background: pattern('checker', '#3a0a34', 'large'),
       headingFont: 'display-impact',
       bodyFont: 'legacy-sans',
       headingWeight: 800,
@@ -441,10 +455,10 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
     category: 'retro',
     era: '2005–2012',
     description: {
-      en: 'A moody charcoal-and-burgundy diary with handwritten headings and dashed notebook rules.',
-      ro: 'Un jurnal melancholic în gri-cărbune și burgundy, cu titluri handwritten și linii întrerupte.',
+      en: 'A moody charcoal-and-burgundy diary on a graph-paper grid with handwritten headings and dashed notebook rules.',
+      ro: 'Un jurnal melancholic în gri-cărbune și burgundy, cu fundal de caiet grilat, titluri handwritten și linii întrerupte.',
     },
-    tags: ['emo', 'diary', 'handwritten', 'dark', '2000s'],
+    tags: ['emo', 'diary', 'handwritten', 'dark', 'grid', '2000s'],
     defaultTheme: theme({
       palette: {
         background: '#17141c',
@@ -455,6 +469,7 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
         accentText: '#ffffff',
         border: '#77657e',
       },
+      background: pattern('grid', '#3c3247', 'small'),
       headingFont: 'handwritten',
       bodyFont: 'serif-classic',
       headingWeight: 600,
@@ -476,10 +491,10 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
     category: 'retro',
     era: '1999–2004',
     description: {
-      en: 'Silvery lavender gradients, cool blue accents and optimistic turn-of-the-millennium geometry.',
-      ro: 'Gradienți argintii și lavandă, accente albastre și geometrie optimistă de la începutul anilor 2000.',
+      en: 'Silvery lavender grid, cool blue accents and optimistic turn-of-the-millennium geometry.',
+      ro: 'Grilă argintie și lavandă, accente albastre și geometrie optimistă de la începutul anilor 2000.',
     },
-    tags: ['y2k', 'chrome', 'silver', 'lavender', 'futuristic'],
+    tags: ['y2k', 'chrome', 'silver', 'lavender', 'grid', 'futuristic'],
     trending: true,
     defaultTheme: theme({
       palette: {
@@ -491,7 +506,7 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
         accentText: '#ffffff',
         border: '#7f86a8',
       },
-      background: linear(135, '#f2f3fa', '#b9c9e5'),
+      background: pattern('grid', '#aeb8dc', 'medium'),
       headingFont: 'geometric-sans',
       bodyFont: 'legacy-sans',
       scale: 'large',
@@ -515,10 +530,10 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
     category: 'retro',
     era: '2000s · retro gaming',
     description: {
-      en: 'A dark arcade profile with terminal-like type, phosphor green and crisp square panels.',
-      ro: 'Un profil de arcade întunecat, cu litere de terminal, verde fosforescent și panouri pătrate.',
+      en: 'A dark arcade profile with terminal-like type, a phosphor green grid and crisp square panels.',
+      ro: 'Un profil de arcade întunecat, cu litere de terminal, grilă verde fosforescent și panouri pătrate.',
     },
-    tags: ['pixel', 'gaming', 'terminal', 'monospace', 'green'],
+    tags: ['pixel', 'gaming', 'terminal', 'monospace', 'grid', 'green'],
     defaultTheme: theme({
       palette: {
         background: '#07120f',
@@ -529,6 +544,7 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
         accentText: '#07120f',
         border: '#2f855a',
       },
+      background: pattern('grid', '#173a2a', 'medium'),
       headingFont: 'pixel-mono',
       bodyFont: 'pixel-mono',
       scale: 'compact',
@@ -552,10 +568,10 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
     category: 'retro',
     era: '2008–2014',
     description: {
-      en: 'Flash-photography contrast, off-white newsprint, condensed headlines and a rebellious red accent.',
-      ro: 'Contrast de fotografie cu bliț, hârtie alb murdar, titluri condensate și un accent roșu rebel.',
+      en: 'Flash-photography contrast, off-white diagonal-striped paper, condensed headlines and a rebellious red accent.',
+      ro: 'Contrast de fotografie cu bliț, hârtie alb murdar cu dungi diagonale, titluri condensate și un accent roșu rebel.',
     },
-    tags: ['indie', '2010s', 'grunge', 'editorial', 'red'],
+    tags: ['indie', '2010s', 'grunge', 'editorial', 'stripes', 'red'],
     defaultTheme: theme({
       palette: {
         background: '#ece7df',
@@ -566,6 +582,7 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
         accentText: '#ffffff',
         border: '#292524',
       },
+      background: pattern('diagonal', '#d6c9b8', 'medium'),
       headingFont: 'display-impact',
       bodyFont: 'mono',
       headingCase: 'uppercase',
@@ -590,10 +607,10 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
     category: 'retro',
     era: '2010s · 80s/90s nostalgia',
     description: {
-      en: 'Purple-to-teal atmosphere, cyan accents and pink details inspired by nostalgic net art.',
-      ro: 'Atmosferă mov-turcoaz, accente cyan și detalii roz inspirate de net art nostalgic.',
+      en: 'Purple grid atmosphere, cyan accents and pink details inspired by nostalgic net art.',
+      ro: 'Atmosferă mov cu grilă, accente cyan și detalii roz inspirate de net art nostalgic.',
     },
-    tags: ['vaporwave', 'synthwave', '2010s', 'cyan', 'purple'],
+    tags: ['vaporwave', 'synthwave', '2010s', 'grid', 'cyan', 'purple'],
     trending: true,
     defaultTheme: theme({
       palette: {
@@ -605,7 +622,7 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
         accentText: '#10212a',
         border: '#ff71ce',
       },
-      background: linear(145, '#32145f', '#0e3a53'),
+      background: pattern('grid', '#4a2a72', 'large'),
       headingFont: 'serif-modern',
       bodyFont: 'geometric-sans',
       headingWeight: 600,
@@ -629,10 +646,10 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
     category: 'modern',
     era: '2014–2018',
     description: {
-      en: 'Mobile-era cards with indigo accents, simple chips and lightweight dividers.',
-      ro: 'Carduri din era mobilă, cu accente indigo, chips-uri simple și separatoare discrete.',
+      en: 'Mobile-era cards with a subtle dotted backdrop, indigo accents, simple chips and lightweight dividers.',
+      ro: 'Carduri din era mobilă, cu fundal discret cu puncte, accente indigo, chips-uri simple și separatoare discrete.',
     },
-    tags: ['material', 'mobile', 'cards', 'indigo', '2010s'],
+    tags: ['material', 'mobile', 'cards', 'dots', 'indigo', '2010s'],
     defaultTheme: theme({
       palette: {
         background: '#fafafa',
@@ -643,6 +660,7 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
         accentText: '#ffffff',
         border: '#e0e0e0',
       },
+      background: pattern('dots', '#e8eaf6', 'large'),
       headingFont: 'humanist-sans',
       bodyFont: 'humanist-sans',
       headingWeight: 600,
@@ -698,10 +716,10 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
     category: 'modern',
     era: '2020s',
     description: {
-      en: 'Playful yellow and pink blocks, thick black outlines, square corners and bold uppercase type.',
-      ro: 'Blocuri vesele galbene și roz, contururi negre groase, colțuri drepte și titluri majuscule.',
+      en: 'Playful yellow graph-paper grid, pink blocks, thick black outlines, square corners and bold uppercase type.',
+      ro: 'Grilă veselă galbenă, blocuri roz, contururi negre groase, colțuri drepte și titluri majuscule.',
     },
-    tags: ['brutalist', 'bold', 'yellow', 'pink', 'modern'],
+    tags: ['brutalist', 'bold', 'yellow', 'pink', 'grid', 'modern'],
     trending: true,
     defaultTheme: theme({
       palette: {
@@ -713,6 +731,7 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
         accentText: '#171717',
         border: '#171717',
       },
+      background: pattern('grid', '#efd489', 'medium'),
       headingFont: 'display-impact',
       bodyFont: 'humanist-sans',
       headingWeight: 800,
@@ -737,10 +756,10 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
     category: 'modern',
     era: '2020s',
     description: {
-      en: 'A gentle blush-and-mint gradient with rounded cards, friendly type and calm decoration.',
-      ro: 'Un gradient delicat roz și mentă, cu carduri rotunjite, font prietenos și decorațiuni calme.',
+      en: 'A gentle blush polka-dot backdrop with rounded cards, friendly type and calm decoration.',
+      ro: 'Un fundal delicat roz cu puncte, carduri rotunjite, font prietenos și decorațiuni calme.',
     },
-    tags: ['pastel', 'soft', 'rounded', 'cozy', 'modern'],
+    tags: ['pastel', 'soft', 'rounded', 'dots', 'cozy', 'modern'],
     trending: true,
     defaultTheme: theme({
       palette: {
@@ -752,7 +771,7 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
         accentText: '#ffffff',
         border: '#d8b9cc',
       },
-      background: linear(145, '#f8e8f1', '#dcefe7'),
+      background: pattern('dots', '#e3c8d8', 'large'),
       headingFont: 'rounded',
       bodyFont: 'rounded',
       headingWeight: 600,
@@ -774,10 +793,10 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
     category: 'modern',
     era: '2020s',
     description: {
-      en: 'Near-black surfaces, warm metallic accents and elegant editorial typography.',
-      ro: 'Suprafețe aproape negre, accente metalice calde și tipografie editorială elegantă.',
+      en: 'Near-black starry backdrop, warm metallic accents and elegant editorial typography.',
+      ro: 'Fundal aproape negru cu stele, accente metalice calde și tipografie editorială elegantă.',
     },
-    tags: ['luxury', 'dark', 'gold', 'serif', 'elegant'],
+    tags: ['luxury', 'dark', 'stars', 'gold', 'serif', 'elegant'],
     defaultTheme: theme({
       palette: {
         background: '#0c0c0d',
@@ -788,7 +807,7 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
         accentText: '#1b1607',
         border: '#6b5a2e',
       },
-      background: radial('#242016', '#0c0c0d'),
+      background: pattern('stars', '#6b5a2e', 'large'),
       headingFont: 'serif-modern',
       bodyFont: 'humanist-sans',
       headingWeight: 400,
@@ -810,10 +829,10 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
     category: 'modern',
     era: '2020s',
     description: {
-      en: 'A restrained terminal aesthetic with lime accents, crisp outlines and readable monospace details.',
-      ro: 'O estetică de terminal reținută, cu accente lime, contururi clare și detalii monospace lizibile.',
+      en: 'A restrained terminal aesthetic with a faint grid, lime accents, crisp outlines and readable monospace details.',
+      ro: 'O estetică de terminal reținută, cu grilă discretă, accente lime, contururi clare și detalii monospace lizibile.',
     },
-    tags: ['cyber', 'terminal', 'dark', 'lime', 'monospace'],
+    tags: ['cyber', 'terminal', 'dark', 'grid', 'lime', 'monospace'],
     defaultTheme: theme({
       palette: {
         background: '#050705',
@@ -824,6 +843,7 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
         accentText: '#0a1305',
         border: '#315b38',
       },
+      background: pattern('grid', '#16351c', 'small'),
       headingFont: 'mono',
       bodyFont: 'system-sans',
       headingWeight: 600,
@@ -847,22 +867,22 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
     category: 'seasonal',
     era: 'Winter holidays',
     description: {
-      en: 'Evergreen, cranberry and warm cream with traditional serif headings and festive dotted breaks.',
-      ro: 'Verde brad, cranberry și crem cald, cu titluri serif tradiționale și separatoare punctate festive.',
+      en: 'Cranberry red with gold stars, warm cream text and traditional serif headings.',
+      ro: 'Roșu de cranberry cu stele aurii, text crem cald și titluri serif tradiționale.',
     },
-    tags: ['christmas', 'festive', 'evergreen', 'cranberry', 'holiday'],
+    tags: ['christmas', 'festive', 'stars', 'cranberry', 'holiday'],
     trending: true,
     defaultTheme: theme({
       palette: {
-        background: '#f3f6ec',
-        surface: '#fffdf6',
-        text: '#17351f',
-        mutedText: '#4e6250',
-        accent: '#9d2235',
-        accentText: '#ffffff',
-        border: '#b4464f',
+        background: '#7d1423',
+        surface: '#9c2233',
+        text: '#fff8ec',
+        mutedText: '#f2d7cf',
+        accent: '#f2c14e',
+        accentText: '#3b1206',
+        border: '#d99a5b',
       },
-      background: linear(155, '#f7f8ef', '#dfe9d4'),
+      background: pattern('stars', '#f2c14e', 'large'),
       headingFont: 'serif-classic',
       bodyFont: 'humanist-sans',
       headingWeight: 700,
@@ -885,10 +905,10 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
     category: 'seasonal',
     era: 'Winter holidays',
     description: {
-      en: 'Icy blue gradients, snow-white cards and silver-blue details without distracting animation.',
-      ro: 'Gradienți albastru înghețat, carduri alb de zăpadă și detalii argintii fără animații deranjante.',
+      en: 'Icy blue starry backdrop, snow-white cards and silver-blue details without distracting animation.',
+      ro: 'Fundal albastru înghețat cu stele, carduri alb de zăpadă și detalii argintii fără animații deranjante.',
     },
-    tags: ['winter', 'snow', 'ice', 'blue', 'holiday'],
+    tags: ['winter', 'snow', 'ice', 'stars', 'blue', 'holiday'],
     trending: true,
     defaultTheme: theme({
       palette: {
@@ -900,7 +920,7 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
         accentText: '#ffffff',
         border: '#89a9c2',
       },
-      background: linear(160, '#f2f9fd', '#bdd4e6'),
+      background: pattern('stars', '#b9d4e8', 'large'),
       headingFont: 'serif-modern',
       bodyFont: 'system-sans',
       headingWeight: 600,
@@ -922,10 +942,10 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
     category: 'seasonal',
     era: 'Winter holidays',
     description: {
-      en: 'Warm cocoa, cream and terracotta with sturdy serif type for a fireside holiday mood.',
-      ro: 'Cacao caldă, crem și teracotă, cu font serif solid pentru o atmosferă de sărbători la cămin.',
+      en: 'Warm cocoa, cream and terracotta gingham with sturdy serif type for a fireside holiday mood.',
+      ro: 'Cacao caldă, crem și teracotă în carouri fine, cu font serif solid pentru o atmosferă de sărbători la cămin.',
     },
-    tags: ['cozy', 'cabin', 'christmas', 'terracotta', 'warm'],
+    tags: ['cozy', 'cabin', 'christmas', 'gingham', 'terracotta', 'warm'],
     trending: true,
     defaultTheme: theme({
       palette: {
@@ -937,7 +957,7 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
         accentText: '#ffffff',
         border: '#b88763',
       },
-      background: linear(150, '#f8eddd', '#dfc39e'),
+      background: pattern('gingham', '#b88763', 'medium'),
       headingFont: 'slab',
       bodyFont: 'serif-classic',
       headingWeight: 700,
@@ -960,10 +980,10 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
     category: 'seasonal',
     era: 'New Year',
     description: {
-      en: 'Midnight navy and celebratory gold with elegant type and static confetti-like dot dividers.',
-      ro: 'Bleumarin de miezul nopții și auriu festiv, cu tipografie elegantă și separatoare punctate statice.',
+      en: 'Midnight navy with gold stars, celebratory gold type and static confetti-like dot dividers.',
+      ro: 'Bleumarin de miezul nopții cu stele aurii, tipografie festivă elegantă și separatoare punctate statice.',
     },
-    tags: ['new year', 'party', 'midnight', 'gold', 'celebration'],
+    tags: ['new year', 'party', 'midnight', 'stars', 'gold', 'celebration'],
     trending: true,
     defaultTheme: theme({
       palette: {
@@ -975,7 +995,7 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
         accentText: '#221a05',
         border: '#8f7a3e',
       },
-      background: radial('#222849', '#090b18'),
+      background: pattern('stars', '#f2c14e', 'large'),
       headingFont: 'serif-modern',
       bodyFont: 'geometric-sans',
       scale: 'large',

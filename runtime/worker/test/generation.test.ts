@@ -161,7 +161,7 @@ void test('document and guided prompts expose every exact style recipe and compo
   assert.match(documentPrompt, /Divider type is independent of surface/);
   assert.match(documentPrompt, /plain means flat\/transparent/);
   assert.match(documentPrompt, /legacy-sans/);
-  assert.match(documentPrompt, /Preset theme: .*9d2235/);
+  assert.match(documentPrompt, /Preset theme: .*7d1423/);
   assert.match(guidedPrompt, /Omit "theme" to reproduce the selected preset exactly/);
   assert.match(themeSystemPrompt('myspace-classic'), /FIXED COMPONENT RECIPE/);
   assert.match(themeSystemPrompt('myspace-classic'), /STARTING PRESET/);

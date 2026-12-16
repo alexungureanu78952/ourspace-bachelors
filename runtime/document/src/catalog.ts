@@ -123,7 +123,20 @@ export const BORDER_STYLES = ['solid', 'dashed', 'dotted', 'double'] as const;
 export const SPACINGS = ['compact', 'normal', 'relaxed'] as const;
 export const SHADOWS = ['none', 'soft', 'strong'] as const;
 export const HOVERS = ['none', 'lift', 'accent'] as const;
-export const BACKGROUND_KINDS = ['solid', 'linear', 'radial'] as const;
+export const BACKGROUND_KINDS = ['solid', 'linear', 'radial', 'pattern'] as const;
+/** Expressive, dependency-free backgrounds drawn with layered CSS gradients (no images or data URIs). */
+export const BACKGROUND_PATTERNS = [
+  'checker',
+  'stars',
+  'pinstripe',
+  'grid',
+  'dots',
+  'gingham',
+  'diagonal',
+] as const;
+export type BackgroundPattern = (typeof BACKGROUND_PATTERNS)[number];
+export const PATTERN_SCALES = ['small', 'medium', 'large'] as const;
+export type PatternScale = (typeof PATTERN_SCALES)[number];
 
 export const COMPONENT_TYPES = [
   'header',

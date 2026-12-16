@@ -142,7 +142,38 @@ function renderComponent(component: ProfileComponent): ProfileNodeV2 {
   }
 }
 
-const gradient = (background: Theme['background'], fallback: string): string => {
+const transparent = '#00000000';
+
+/** Tiled background sizes in pixels; every pattern stays a handful of layered gradients. */
+const PATTERN_TILES = {
+  checker: { small: 20, medium: 32, large: 48 },
+  stars: { small: 28, medium: 44, large: 64 },
+  pinstripe: { small: 10, medium: 18, large: 28 },
+  grid: { small: 16, medium: 26, large: 40 },
+  dots: { small: 14, medium: 22, large: 32 },
+  gingham: { small: 18, medium: 30, large: 44 },
+  diagonal: { small: 14, medium: 24, large: 36 },
+} as const;
+
+function rgbaOf(hex: string, alpha: string): string {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return (
+    'rgba(' +
+    String(value >> 16) +
+    ',' +
+    String((value >> 8) & 255) +
+    ',' +
+    String(value & 255) +
+    ',' +
+    alpha +
+    ')'
+  );
+}
+
+const tileLayer = (gradient: string, x: number, y: number, tile: number): string =>
+  `${gradient} ${String(x)}px ${String(y)}px/${String(tile)}px ${String(tile)}px`;
+
+export const backgroundValue = (background: Theme['background'], fallback: string): string => {
   switch (background.kind) {
     case 'solid':
       return fallback;
@@ -160,6 +191,49 @@ const gradient = (background: Theme['background'], fallback: string): string => 
         background.stops.map((stop) => stop.color + ' ' + String(stop.at) + '%').join(', ') +
         ')'
       );
+    case 'pattern': {
+      const tile = PATTERN_TILES[background.pattern][background.scale];
+      const ink = background.ink;
+      const tiles = (...layers: string[]): string => [...layers, fallback].join(',');
+      switch (background.pattern) {
+        case 'checker': {
+          const square = `linear-gradient(45deg,${ink} 25%,${transparent} 25% 75%,${ink} 75%)`;
+          return tiles(tileLayer(square, 0, 0, tile), tileLayer(square, tile / 2, tile / 2, tile));
+        }
+        case 'stars': {
+          const vertical = `radial-gradient(ellipse 1.6px 5.5px at 50% 50%,${ink} 0 60%,${transparent} 62%)`;
+          const horizontal = `radial-gradient(ellipse 5.5px 1.6px at 50% 50%,${ink} 0 60%,${transparent} 62%)`;
+          return tiles(tileLayer(vertical, 0, 0, tile), tileLayer(horizontal, 0, 0, tile));
+        }
+        case 'pinstripe':
+          return tiles(
+            tileLayer(`linear-gradient(90deg,${ink} 0 2px,${transparent} 2px)`, 0, 0, tile),
+          );
+        case 'grid':
+          return tiles(
+            tileLayer(`linear-gradient(90deg,${ink} 0 1px,${transparent} 1px)`, 0, 0, tile),
+            tileLayer(`linear-gradient(${ink} 0 1px,${transparent} 1px)`, 0, 0, tile),
+          );
+        case 'dots':
+          return tiles(
+            tileLayer(`radial-gradient(circle,${ink} 0 18%,${transparent} 18%)`, 0, 0, tile),
+          );
+        case 'gingham': {
+          const stripe = `linear-gradient(90deg,${rgbaOf(ink, '0.45')} 0 50%,${transparent} 50%)`;
+          const across = `linear-gradient(${rgbaOf(ink, '0.45')} 0 50%,${transparent} 50%)`;
+          return tiles(tileLayer(stripe, 0, 0, tile), tileLayer(across, 0, 0, tile));
+        }
+        case 'diagonal':
+          return tiles(
+            tileLayer(
+              `linear-gradient(45deg,${ink} 25%,${transparent} 25% 50%,${ink} 50% 75%,${transparent} 75%)`,
+              0,
+              0,
+              tile,
+            ),
+          );
+      }
+    }
   }
 };
 
@@ -189,12 +263,12 @@ function themeCss(theme: Theme): string {
           '; }';
   return [
     'html, body { margin: 0; min-height: 100vh; background: ' +
-      gradient(theme.background, palette.background) +
+      backgroundValue(theme.background, palette.background) +
       '; }',
     '.os-profile { margin: 0 auto; max-width: 56rem; padding: ' +
       space.padding +
       '; background: ' +
-      gradient(theme.background, palette.background) +
+      backgroundValue(theme.background, palette.background) +
       '; color: ' +
       palette.text +
       '; font-family: ' +

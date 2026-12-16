@@ -2,6 +2,7 @@
 
 import { useId, useMemo, useState, type CSSProperties } from 'react';
 import { FONT_CATALOG, FONT_STACKS } from '../../runtime/document/src/catalog.js';
+import { backgroundValue as compiledBackground } from '../../runtime/document/src/compile.js';
 import type { Theme } from '../../runtime/document/src/schema.js';
 import type { DividerRecipe } from '../../runtime/document/src/style-catalog.js';
 import type { TemplateCategory } from '../../runtime/document/src/templates.js';
@@ -361,11 +362,7 @@ function DividerPreview({ divider, theme }: { divider: DividerRecipe | null; the
 }
 
 function backgroundValue(theme: Theme): string {
-  if (theme.background.kind === 'solid') return theme.palette.background;
-  const stops = theme.background.stops.map((stop) => `${stop.color} ${stop.at}%`).join(', ');
-  return theme.background.kind === 'linear'
-    ? `linear-gradient(${theme.background.angle}deg, ${stops})`
-    : `radial-gradient(circle at 50% 0%, ${stops})`;
+  return compiledBackground(theme.background, theme.palette.background);
 }
 
 const catalogControls: CSSProperties = {

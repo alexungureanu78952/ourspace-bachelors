@@ -7,6 +7,7 @@ import {
   ALIGNS,
   AVATAR_SHAPES,
   BACKGROUND_KINDS,
+  BACKGROUND_PATTERNS,
   BORDER_STYLES,
   BORDER_WIDTHS,
   DIVIDER_STYLES,
@@ -20,6 +21,7 @@ import {
   LETTER_SPACINGS,
   LINKS_PRESENTATIONS,
   LIST_PRESENTATIONS,
+  PATTERN_SCALES,
   RADII,
   SCALES,
   SHADOWS,
@@ -217,7 +219,7 @@ CONTENT REFERENCES
 
 THEME
 - palette: #rrggbb colors for background, surface, text, mutedText, accent, accentText, border.
-- background: {"kind":"solid"} or {"kind":"linear","angle":0-359,"stops":[{color,at}]} or {"kind":"radial","stops":[...]}; 2-4 stops, at 0-100.
+- background: {"kind":"solid"} or {"kind":"linear","angle":0-359,"stops":[{color,at}]} or {"kind":"radial","stops":[...]} (2-4 stops, at 0-100) or {"kind":"pattern","pattern":"${list(BACKGROUND_PATTERNS)}","ink":"#rrggbb","scale":"${list(PATTERN_SCALES)}"} for lightweight CSS-only tiles.
 - typography: headingFont/bodyFont from ${fontList()}; scale ${list(SCALES)}; headingWeight ${HEADING_WEIGHTS.join('/')}; headingCase ${list(HEADING_CASES)}; letterSpacing ${list(LETTER_SPACINGS)}.
 - shape: radius ${RADII.join('/')} (px); borderWidth ${BORDER_WIDTHS.join('/')} (px); borderStyle ${list(BORDER_STYLES)}.
 - spacing ${list(SPACINGS)}; shadow ${list(SHADOWS)}; hover ${list(HOVERS)}.
@@ -296,7 +298,7 @@ export const RANKED_OUTPUT_SCHEMA: ObjectSchema = {
 
 const themeRules = (): string => `THEME
 - palette: #rrggbb colors for background, surface, text, mutedText, accent, accentText, border.
-- background: {"kind":"solid"} or {"kind":"linear","angle":0-359,"stops":[{color,at}]} or {"kind":"radial","stops":[...]}; 2-4 stops, at 0-100.
+- background: {"kind":"solid"} or {"kind":"linear","angle":0-359,"stops":[{color,at}]} or {"kind":"radial","stops":[...]} (2-4 stops, at 0-100) or {"kind":"pattern","pattern":"${list(BACKGROUND_PATTERNS)}","ink":"#rrggbb","scale":"${list(PATTERN_SCALES)}"}.
 - typography: headingFont/bodyFont from ${fontList()}; scale ${SCALES.join('/')}; headingWeight ${HEADING_WEIGHTS.join('/')}; headingCase ${HEADING_CASES.join('/')}; letterSpacing ${LETTER_SPACINGS.join('/')}.
 - shape: radius ${RADII.join('/')} (px); borderWidth ${BORDER_WIDTHS.join('/')} (px); borderStyle ${BORDER_STYLES.join('/')}.
 - spacing ${SPACINGS.join('/')}; shadow ${SHADOWS.join('/')}; hover ${HOVERS.join('/')}.

@@ -21,16 +21,30 @@ A guided plan can omit `theme`, `layout` and `density` to reproduce the selected
 
 - **Minimal**, **Editorial**, **Sidebar**, **Bold**, **Compact** — the original general-purpose starting points, preserved with stable IDs.
 
+### Pattern backgrounds
+
+Backgrounds can be `solid`, `linear`, `radial` or `pattern`. Patterns are pure CSS tiles — a handful of layered gradients, no images, SVGs, data URIs or extra requests — and come in three scales. They are chosen in the editor alongside solid/gradient/glow and applied to the presets below where the era calls for one:
+
+| Pattern     | Look                     | Example preset                        |
+| ----------- | ------------------------ | ------------------------------------- |
+| `checker`   | Two-tone checkerboard    | MySpace Classic, Scene Queen          |
+| `stars`     | Four-point star sparkles | Christmas Classic, New Year Spark     |
+| `gingham`   | Woven plaid              | hi5 Sunshine, Cozy Cabin              |
+| `grid`      | Fine lines / graph paper | Emo Notebook, Pixel Arcade, Vaporwave |
+| `dots`      | Polka dots               | Soft Pastel, Material Cards           |
+| `pinstripe` | Thin vertical rules      | Available in the editor               |
+| `diagonal`  | Slanted stripes          | Indie Sleaze                          |
+
 ### Retro and revival
 
-- **MySpace Classic** (2003–2008) — archived-profile blue, white boxed modules, compact Verdana-first type and square avatar treatment.
-- **hi5 Sunshine** (2004–2009) — light panels and warm orange accents inspired by archived hi5 interfaces, with a readable darkened text/action accent.
-- **Scene Queen** (2006–2011) — custom-profile maximalism: near-black modules, hot pink/cyan, dotted borders and Impact-style display headings.
-- **Emo Notebook** (2005–2012) — diary-like serif body copy, handwritten display type and dashed rules.
-- **Y2K Chrome** (1999–2004) — silvery/lavender gradients and geometric type.
-- **Pixel Arcade** — fixed-width arcade/terminal typography, phosphor green and square panels.
-- **Indie Sleaze** (2008–2014) — off-white editorial texture translated into borders, condensed display type and a red accent.
-- **Vaporwave** (2010s nostalgia) — purple/teal atmosphere, cyan and pink details.
+- **MySpace Classic** (2003–2008) — archived-profile blue, white boxed modules, compact Verdana-first type, square avatar treatment and a pale blue checkerboard page.
+- **hi5 Sunshine** (2004–2009) — light panels, warm orange accents and gingham inspired by archived hi5 interfaces, with a readable darkened text/action accent.
+- **Scene Queen** (2006–2011) — custom-profile maximalism: black/plum checkerboard, hot pink/cyan, dotted borders and Impact-style display headings.
+- **Emo Notebook** (2005–2012) — diary-like graph-paper grid, serif body copy, handwritten display type and dashed rules.
+- **Y2K Chrome** (1999–2004) — silvery/lavender grid and geometric type.
+- **Pixel Arcade** — fixed-width arcade/terminal typography, phosphor grid, green panels and square panels.
+- **Indie Sleaze** (2008–2014) — off-white diagonal-striped texture, condensed display type and a red accent.
+- **Vaporwave** (2010s nostalgia) — purple grid atmosphere, cyan and pink details.
 
 These are accessible interpretations of eras and communities, not claims that all users of a platform shared one look or that a preset is a pixel-perfect archive recreation. Animated glitter, cursor trails, autoplay music, marquee text and external background images are deliberately not reproduced.
 
@@ -41,10 +55,10 @@ These are accessible interpretations of eras and communities, not claims that al
 
 ### Seasonal and trending
 
-- **Christmas Classic** — evergreen, cranberry, warm cream and traditional serif type.
-- **Winter Wonderland** — icy gradients, snow-white cards and silver-blue detail.
-- **Cozy Cabin** — cocoa, cream, terracotta and sturdy serif type.
-- **New Year Spark** — midnight navy, gold and static confetti-like dots.
+- **Christmas Classic** — cranberry red with gold stars, warm cream text and traditional serif type.
+- **Winter Wonderland** — icy blue starry background, snow-white cards and silver-blue detail.
+- **Cozy Cabin** — cocoa, cream, terracotta gingham and sturdy serif type.
+- **New Year Spark** — midnight navy, gold stars and static confetti-like dots.
 
 The gallery opens on **Trending**, puts seasonal choices first within that view, and also provides **All**, **Essentials**, **Retro**, **Modern** and **Seasonal** filters. Search covers names, IDs, eras, localized descriptions, tags and font names. Seasonal entries are editorial presets inspired by broad trend signals, not officially named trends from a platform or research source.
 

@@ -8,20 +8,6 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_USER: ourspace_test
-          POSTGRES_PASSWORD: ci-test-only-password
-          POSTGRES_DB: ourspace_test_admin
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U ourspace_test -d ourspace_test_admin"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       OURSPACE_TEST_POSTGRES: Host=127.0.0.1;Port=5432;Database=ourspace_test_admin;Username=ourspace_test;Password=ci-test-only-password
     steps:
@@ -35,6 +21,29 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+      - name: Start PostgreSQL
+        run: |
+          image='postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873'
+          for attempt in 1 2 3; do
+            if docker pull "$image"; then break; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep $((attempt * 5))
+          done
+          docker run -d --name ourspace-postgres \
+            -e POSTGRES_USER=ourspace_test \
+            -e POSTGRES_PASSWORD=ci-test-only-password \
+            -e POSTGRES_DB=ourspace_test_admin \
+            -p 5432:5432 "$image"
+          for attempt in $(seq 1 30); do
+            if docker exec ourspace-postgres pg_isready -U ourspace_test -d ourspace_test_admin >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs ourspace-postgres
+          exit 1
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
       - run: node scripts/check-backend.mjs
+      - if: always()
+        run: docker rm -f ourspace-postgres || true

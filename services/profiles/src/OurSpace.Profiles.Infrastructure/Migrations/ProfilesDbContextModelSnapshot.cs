@@ -212,6 +212,9 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                     b.Property<Guid>("ProfileId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("ReplayArtifactId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("RevisionId")
                         .HasColumnType("uuid");
 
@@ -234,6 +237,8 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OwnerId");
+
+                    b.HasIndex("ReplayArtifactId");
 
                     b.HasIndex("RevisionId");
 

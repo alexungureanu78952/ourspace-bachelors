@@ -24,6 +24,8 @@ public interface IBuildStore
     Task SaveAsync(BuildJob job, ProfileArtifact? artifact, CancellationToken cancellationToken);
 
     Task<ProfileArtifact?> FindArtifactAsync(Guid artifactId, CancellationToken cancellationToken);
+    /// <summary>An active replay job for this artifact, if one is already being rendered.</summary>
+    Task<BuildJob?> FindActiveReplayAsync(Guid artifactId, CancellationToken cancellationToken);
     /// <summary>The most recently built artifact for a profile, or null before the first successful build.</summary>
     Task<ProfileArtifact?> FindLatestArtifactAsync(Guid profileId, CancellationToken cancellationToken);
     Task AddPreviewSessionAsync(PreviewSession session, CancellationToken cancellationToken);

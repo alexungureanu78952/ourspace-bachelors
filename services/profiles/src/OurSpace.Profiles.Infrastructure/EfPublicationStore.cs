@@ -39,4 +39,8 @@ public sealed class EfPublicationStore(ProfilesDbContext database) : IPublicatio
             .ThenByDescending(a => a.PublicationVersion)
             .Take(50)
             .ToListAsync(cancellationToken);
+
+    public Task<bool> WasPublishedAsync(Guid profileId, Guid artifactId, CancellationToken cancellationToken) =>
+        database.PublicationAudits.AsNoTracking()
+            .AnyAsync(a => a.ProfileId == profileId && a.NewArtifactId == artifactId, cancellationToken);
 }

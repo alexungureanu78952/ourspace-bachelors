@@ -80,7 +80,7 @@ public sealed class PublicationApiTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task RetentionPurgesOldPublishedHtmlButKeepsHistoryAndBlocksRestore()
+    public async Task RetentionPurgesOldPublishedHtmlToKeepMinimalCopies()
     {
         var (factory, connection) = await FreshFactoryAsync();
         await using var _ = factory;
@@ -121,17 +121,156 @@ public sealed class PublicationApiTests(PostgresFixture postgres)
             $"/api/v1/profiles/{profileId}/publication/history");
         Assert.True(history!.Single(item => item.NewArtifactId == first).NewArtifactPurged);
 
+        // Previewing a cold copy schedules its re-render instead of failing.
         using (var preview = await owner.PostAsync($"/api/v1/artifacts/{first}/preview-sessions", null))
         {
-            Assert.Equal(HttpStatusCode.NotFound, preview.StatusCode);
+            Assert.Equal(HttpStatusCode.Accepted, preview.StatusCode);
+            var job = await preview.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.NotEqual(Guid.Empty, job.GetProperty("jobId").GetGuid());
         }
 
         var report = await owner.GetFromJsonAsync<PublicationValidationResponse>(
             $"/api/v1/profiles/{profileId}/publication/validation?artifactId={first}");
         Assert.Contains(report!.Errors, item => item.Code == "ARTIFACT_PURGED");
 
+        // The ordinary publish path still refuses a trimmed artifact; restore has its own hydrated path.
         using var republish = await PutAsync(owner, profileId, 3, first);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, republish.StatusCode);
+    }
+
+    [Fact]
+    public async Task RestoringAHotApprovedVersionSkipsValidationAndConsent()
+    {
+        var (factory, connection) = await FreshFactoryAsync();
+        await using var _ = factory;
+        using var owner = User(factory);
+        using var worker = Worker(factory);
+        var (profileId, first) = await BuildArtifactAsync(owner, worker);
+        using (var published = await PutAsync(owner, profileId, 1, first))
+        {
+            Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+        }
+
+        await ApproveWithAiAsync(worker);
+        await UpdateContentAsync(owner, profileId, "A new bio.");
+        var second = await BuildRevisionAsync(owner, worker, profileId);
+        using (var published = await PutAsync(owner, profileId, 2, second))
+        {
+            Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+        }
+
+        await ApproveWithAiAsync(worker);
+
+        // `first` is stale under the old publication rules (content version 1 vs current 2), but it was
+        // already validated, approved and published. Restore must not run validation or ask for consent.
+        using (var restore = await RestoreAsync(owner, profileId, 3, first))
+        {
+            Assert.Equal(HttpStatusCode.OK, restore.StatusCode);
+            var restored = await restore.Content.ReadFromJsonAsync<PublicationResponse>();
+            Assert.Equal(first, restored!.ArtifactId);
+            Assert.Equal(4, restored.Version);
+            Assert.Equal("approved", restored.ModerationStatus);
+        }
+
+        var profile = await owner.GetFromJsonAsync<ProfileResponse>($"/api/v1/profiles/{profileId}");
+        using var anonymous = factory.CreateClient();
+        using var publicPage = await anonymous.GetAsync($"/api/v1/public/profiles/{profile!.Handle}");
+        Assert.Equal(HttpStatusCode.OK, publicPage.StatusCode);
+        using var served = await anonymous.GetAsync($"/public/profiles/{profileId}");
+        Assert.Equal(HttpStatusCode.OK, served.StatusCode);
+
+        // A never-published build cannot use the restore shortcut.
+        var unpublished = await BuildRevisionAsync(owner, worker, profileId);
+        using var rejected = await RestoreAsync(owner, profileId, 4, unpublished);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, rejected.StatusCode);
+    }
+
+    [Fact]
+    public async Task ColdHistoricalVersionIsRenderedOnDemandThenRestoredWithoutValidation()
+    {
+        var (factory, connection) = await FreshFactoryAsync();
+        await using var _ = factory;
+        using var owner = User(factory);
+        using var worker = Worker(factory);
+        var (profileId, first) = await BuildArtifactAsync(owner, worker);
+        using (var published = await PutAsync(owner, profileId, 1, first))
+        {
+            Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+        }
+
+        await ApproveWithAiAsync(worker);
+        var second = await BuildRevisionAsync(owner, worker, profileId);
+        using (var published = await PutAsync(owner, profileId, 2, second))
+        {
+            Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+        }
+
+        await ApproveWithAiAsync(worker);
+
+        await SetArtifactCreatedAtAsync(connection, first, DateTimeOffset.UtcNow.AddDays(-30));
+        var policy = new ArtifactRetentionPolicy(1, 1, 14, 730, 500);
+        var retained = await RunRetentionAsync(factory, policy);
+        Assert.Equal(1, retained.PurgedArtifacts);
+        var digest = await ArtifactRevisionDigestAsync(connection, first);
+
+        // Previewing a cold version schedules a re-render; the second request gets the capability.
+        using (var previewJob = await owner.PostAsync($"/api/v1/artifacts/{first}/preview-sessions", null))
+        {
+            Assert.Equal(HttpStatusCode.Accepted, previewJob.StatusCode);
+            var started = await previewJob.Content.ReadFromJsonAsync<JsonElement>();
+            await CompleteReplayBuildAsync(worker, started.GetProperty("jobId").GetGuid(), digest);
+        }
+
+        using (var preview = await owner.PostAsync($"/api/v1/artifacts/{first}/preview-sessions", null))
+        {
+            Assert.Equal(HttpStatusCode.Created, preview.StatusCode);
+            var session = await preview.Content.ReadFromJsonAsync<JsonElement>();
+            var url = new Uri(session.GetProperty("url").GetString()!);
+            using var anonymous = factory.CreateClient();
+            using var rendered = await anonymous.GetAsync(url.AbsolutePath);
+            Assert.Equal(HttpStatusCode.OK, rendered.StatusCode);
+            Assert.Equal(BuildApiTests.ArtifactHtml, await rendered.Content.ReadAsStringAsync());
+        }
+
+        // The rendered copy went cold again under the same policy.
+        var retainedAgain = await RunRetentionAsync(factory, policy);
+        Assert.Equal(1, retainedAgain.PurgedArtifacts);
+
+        // Restoring a cold version first asks for its re-render and keeps the pointer unchanged.
+        Guid renderJobId;
+        using (var pending = await RestoreAsync(owner, profileId, 3, first))
+        {
+            Assert.Equal(HttpStatusCode.Accepted, pending.StatusCode);
+            renderJobId = (await pending.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("jobId").GetGuid();
+        }
+
+        var unchanged = await owner.GetFromJsonAsync<PublicationResponse>($"/api/v1/profiles/{profileId}/publication");
+        Assert.Equal(second, unchanged!.ArtifactId);
+        Assert.Equal(3, unchanged.Version);
+
+        await CompleteReplayBuildAsync(worker, renderJobId, digest);
+
+        using (var restore = await RestoreAsync(owner, profileId, 3, first))
+        {
+            Assert.Equal(HttpStatusCode.OK, restore.StatusCode);
+            var restored = await restore.Content.ReadFromJsonAsync<PublicationResponse>();
+            Assert.Equal(first, restored!.ArtifactId);
+            Assert.Equal(4, restored.Version);
+            Assert.Equal("approved", restored.ModerationStatus);
+        }
+
+        var profile = await owner.GetFromJsonAsync<ProfileResponse>($"/api/v1/profiles/{profileId}");
+        using var visitor = factory.CreateClient();
+        using var publicPage = await visitor.GetAsync($"/api/v1/public/profiles/{profile!.Handle}");
+        Assert.Equal(HttpStatusCode.OK, publicPage.StatusCode);
+        using var served = await visitor.GetAsync($"/public/profiles/{profileId}");
+        Assert.Equal(HttpStatusCode.OK, served.StatusCode);
+
+        await using var database = Database(connection);
+        var artifact = await database.Artifacts.AsNoTracking().SingleAsync(item => item.Id == first);
+        Assert.False(artifact.IsPurged);
+        Assert.Equal(BuildApiTests.ArtifactHtml, artifact.Html);
+        Assert.Equal(digest, artifact.SourceDigest);
     }
 
     [Fact]
@@ -568,6 +707,56 @@ public sealed class PublicationApiTests(PostgresFixture postgres)
             await database.Database.ExecuteSqlRawAsync(
                 "ALTER TABLE \"ProfileArtifacts\" ENABLE TRIGGER \"TR_ProfileArtifacts_Immutable\"");
         }
+    }
+
+    private static async Task UpdateContentAsync(HttpClient owner, Guid profileId, string bio)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/profiles/{profileId}/content")
+        {
+            Content = JsonContent.Create(new ProfileContent("profile-data-v2", "Publisher", "", "", bio, [], [], [])),
+        };
+        request.Headers.TryAddWithoutValidation("If-Match", "\"1\"");
+        using var response = await owner.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private static Task<HttpResponseMessage> RestoreAsync(
+        HttpClient client, Guid profileId, int version, Guid artifactId)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/profiles/{profileId}/publication/restore")
+        {
+            Content = JsonContent.Create(new { artifactId }),
+        };
+        request.Headers.TryAddWithoutValidation("If-Match", "\"" + version + "\"");
+        return client.SendAsync(request);
+    }
+
+    private static async Task<string> ArtifactRevisionDigestAsync(string connection, Guid artifactId)
+    {
+        await using var database = Database(connection);
+        var artifact = await database.Artifacts.AsNoTracking().SingleAsync(item => item.Id == artifactId);
+        return (await database.Revisions.AsNoTracking().SingleAsync(item => item.Id == artifact.RevisionId)).SourceDigest;
+    }
+
+    private static async Task CompleteReplayBuildAsync(
+        HttpClient worker, Guid expectedJobId, string sourceDigest)
+    {
+        using var claimResponse = await worker.PostAsJsonAsync(
+            "/internal/v1/build-jobs/claim", new { workerId = "replay" });
+        Assert.Equal(HttpStatusCode.OK, claimResponse.StatusCode);
+        var claim = await claimResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(expectedJobId, claim.GetProperty("jobId").GetGuid());
+        using var completed = await worker.PostAsJsonAsync(
+            $"/internal/v1/build-jobs/{expectedJobId}/completion",
+            new
+            {
+                fencingToken = claim.GetProperty("fencingToken").GetInt64(),
+                outcome = "succeeded",
+                transient = false,
+                diagnostics = Array.Empty<object>(),
+                artifact = BuildApiTests.Artifact(sourceDigest),
+            });
+        Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
     }
 
     private static Task<HttpResponseMessage> PutAsync(

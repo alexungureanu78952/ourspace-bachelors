@@ -19,6 +19,7 @@ import {
   getPublicationValidation,
   publishArtifact,
   rebuildLatest,
+  restorePublication,
   startBuild,
   startGeneration,
   updateHandle,
@@ -67,6 +68,8 @@ export default function ProfilePage() {
     url: string;
   } | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [pendingRestore, setPendingRestore] = useState<PublicationAudit | null>(null);
+  const [restoring, setRestoring] = useState(false);
   const [validation, setValidation] = useState<PublicationValidation | null>(null);
   const [reviewArtifactId, setReviewArtifactId] = useState<string | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -397,12 +400,36 @@ export default function ProfilePage() {
   function restore(item: PublicationAudit): void {
     if (!item.newArtifactId) return;
     setConfirmingUnpublish(false);
+    setReviewOpen(false);
+    setReviewArtifactId(null);
+    setPendingRestore(item);
     void showArtifactPreview(
       item.newArtifactId,
       item.publicationVersion,
       item.newArtifactCreatedAt ?? null,
     );
-    void openReview(item.newArtifactId);
+  }
+
+  async function confirmRestore(): Promise<void> {
+    if (!pendingRestore?.newArtifactId || !publication) return;
+    const artifactId = pendingRestore.newArtifactId;
+    const version = pendingRestore.publicationVersion;
+    const builtAt = pendingRestore.newArtifactCreatedAt ?? null;
+    setRestoring(true);
+    setError('');
+    setNotice('');
+    try {
+      await restorePublication(profile!.id, publication.version, artifactId);
+      setPendingRestore(null);
+      await loadPage(profile!.id);
+      const session = await createPreview(artifactId);
+      setPreviewTarget({ artifactId, version, builtAt, url: session.url });
+      setNotice(p.restoredNotice);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : p.loadError);
+    } finally {
+      setRestoring(false);
+    }
   }
 
   function reviewCurrent(): void {
@@ -828,6 +855,41 @@ export default function ProfilePage() {
                   </div>
                 </div>
               )}
+              {pendingRestore && (
+                <div
+                  style={{
+                    marginTop: 10,
+                    padding: '10px 12px',
+                    border: '1px solid var(--border)',
+                    borderRadius: 8,
+                    display: 'grid',
+                    gap: 8,
+                  }}
+                >
+                  <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                    {p.restorePrompt} (v{pendingRestore.publicationVersion})
+                  </p>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      onClick={() => void confirmRestore()}
+                      disabled={restoring}
+                      style={ghostBtn}
+                    >
+                      {restoring ? p.restoring : p.restore}
+                    </button>
+                    <button
+                      onClick={() => {
+                        setPendingRestore(null);
+                        setPreviewTarget(null);
+                      }}
+                      disabled={restoring}
+                      style={ghostBtn}
+                    >
+                      {p.cancel}
+                    </button>
+                  </div>
+                </div>
+              )}
               {reviewOpen && (
                 <div ref={reviewRef} style={{ marginTop: 14, display: 'grid', gap: 10 }}>
                   {reviewError ? (
@@ -972,7 +1034,8 @@ export default function ProfilePage() {
                                     ? ` · built ${new Date(
                                         item.newArtifactCreatedAt,
                                       ).toLocaleString(dateLocaleMap[locale])}`
-                                    : '')
+                                    : '') +
+                                  (item.newArtifactPurged ? ' · ' + p.cold : '')
                                 : '—'}
                             </span>
                           </div>
@@ -981,18 +1044,13 @@ export default function ProfilePage() {
                               {p.currentVersion}
                             </span>
                           ) : item.newArtifactId ? (
-                            item.newArtifactPurged ? (
-                              <span
-                                style={{ color: 'var(--text-muted)', fontSize: 12 }}
-                                title={p.retiredHint}
-                              >
-                                {p.retired}
-                              </span>
-                            ) : (
-                              <button onClick={() => restore(item)} style={ghostBtn}>
-                                {p.restore}
-                              </button>
-                            )
+                            <button
+                              onClick={() => restore(item)}
+                              style={ghostBtn}
+                              title={item.newArtifactPurged ? p.coldHint : undefined}
+                            >
+                              {p.restore}
+                            </button>
                           ) : null}
                         </div>
                       );

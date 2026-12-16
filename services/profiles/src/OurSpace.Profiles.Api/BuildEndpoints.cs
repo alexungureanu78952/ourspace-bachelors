@@ -57,10 +57,15 @@ internal static class BuildEndpoints
         });
         api.MapPost("/artifacts/{artifactId:guid}/preview-sessions", async (Guid artifactId, BuildOperations operations, IOptions<PreviewSettings> settings, CancellationToken cancellationToken) =>
         {
-            var session = await operations.CreatePreviewAsync(artifactId, cancellationToken);
-            return session is null
-                ? Results.NotFound()
-                : Results.Created((string?)null, new { url = settings.Value.ContentOrigin + "/preview/" + session.Token, session.ExpiresAt });
+            var result = await operations.CreatePreviewAsync(artifactId, cancellationToken);
+            if (result is null) return Results.NotFound();
+            if (result.RenderJob is { } job)
+            {
+                return Results.Accepted($"/api/v1/build-jobs/{job.Id}", new { jobId = job.Id, status = "rendering" });
+            }
+
+            var session = result.Session!;
+            return Results.Created((string?)null, new { url = settings.Value.ContentOrigin + "/preview/" + session.Token, session.ExpiresAt });
         });
     }
 

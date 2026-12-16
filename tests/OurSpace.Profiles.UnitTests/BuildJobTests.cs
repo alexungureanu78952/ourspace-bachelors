@@ -161,6 +161,23 @@ public sealed class BuildJobTests
         Assert.Equal(T0, artifact.PurgedAt);
         artifact.Purge(T0.AddHours(1));
         Assert.Equal(T0, artifact.PurgedAt);
+
+        artifact.Hydrate(verified);
+        Assert.False(artifact.IsPurged);
+        Assert.Equal(html, artifact.Html);
+        Assert.Equal(revision.SourceDigest, artifact.SourceDigest);
+    }
+
+    [Fact]
+    public void ReplayJobsTargetTheColdArtifactAndKeepTheRecipe()
+    {
+        var revision = Revision();
+        var target = Guid.NewGuid();
+        var job = BuildJob.ScheduleReplay(Guid.NewGuid(), revision, Guid.NewGuid(), "{\"schemaVersion\":\"profile-data-v2\"}", T0, 7, target);
+        Assert.Equal(target, job.ReplayArtifactId);
+        Assert.Equal(revision.Id, job.RevisionId);
+        Assert.Equal(7, job.ContentVersion);
+        Assert.Null(BuildJob.Schedule(Guid.NewGuid(), revision, Guid.NewGuid(), "{}", T0).ReplayArtifactId);
     }
 
     private static BuildJob NewJob(int maxAttempts = 3) =>

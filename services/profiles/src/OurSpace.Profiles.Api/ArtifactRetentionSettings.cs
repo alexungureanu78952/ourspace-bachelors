@@ -8,9 +8,9 @@ namespace OurSpace.Profiles.Api;
 /// </summary>
 public sealed class ArtifactRetentionSettings
 {
-    public int PublishedVersionsToKeep { get; set; } = 30;
+    public int PublishedVersionsToKeep { get; set; } = 5;
 
-    public int PublishedDays { get; set; } = 365;
+    public int PublishedDays { get; set; } = 7;
 
     public int UnpublishedDays { get; set; } = 14;
 

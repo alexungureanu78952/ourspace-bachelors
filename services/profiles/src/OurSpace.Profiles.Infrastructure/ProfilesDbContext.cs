@@ -111,6 +111,7 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
         job.Ignore(j => j.IsTerminal);
         job.HasIndex(j => new { j.Status, j.CreatedAt });
         job.HasIndex(j => j.OwnerId);
+        job.HasIndex(j => j.ReplayArtifactId);
         job.HasOne<ProfileRevision>().WithMany().HasForeignKey(j => j.RevisionId).OnDelete(DeleteBehavior.Restrict);
         job.HasMany(j => j.Attempts).WithOne().HasForeignKey(a => a.JobId).OnDelete(DeleteBehavior.Cascade);
         job.Navigation(j => j.Attempts).UsePropertyAccessMode(PropertyAccessMode.Field);

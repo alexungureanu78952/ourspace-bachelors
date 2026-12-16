@@ -563,8 +563,68 @@ export async function getBuild(jobId: string): Promise<BuildJob> {
   return res.json() as Promise<BuildJob>;
 }
 
-export function createPreview(artifactId: string): Promise<{ url: string; expiresAt: string }> {
-  return postJson(`/bff/artifacts/${artifactId}/preview-sessions`);
+async function waitForRenderJob(jobId: string): Promise<void> {
+  for (let attempt = 0; attempt < 180; attempt++) {
+    const job = await getBuild(jobId);
+    if (job.status === 'succeeded') return;
+    if (job.status === 'failed' || job.status === 'rejected' || job.status === 'cancelled') {
+      throw new Error(job.diagnostics[0]?.message ?? 'Re-rendering the old version failed.');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  throw new Error('Re-rendering the old version took too long.');
+}
+
+export async function createPreview(
+  artifactId: string,
+): Promise<{ url: string; expiresAt: string }> {
+  for (let attempt = 0; attempt < 120; attempt++) {
+    const csrf = await getCsrf();
+    const res = await fetch(`/bff/artifacts/${artifactId}/preview-sessions`, {
+      method: 'POST',
+      headers: { 'X-CSRF-TOKEN': csrf },
+      cache: 'no-store',
+    });
+    if (res.status === 202) {
+      const job = (await res.json()) as { jobId: string };
+      await waitForRenderJob(job.jobId);
+      continue;
+    }
+    if (!res.ok) throw new Error(`Creating preview failed: ${res.status}`);
+    return res.json() as Promise<{ url: string; expiresAt: string }>;
+  }
+  throw new Error('Preparing the old version took too long.');
+}
+
+export async function restorePublication(
+  profileId: string,
+  version: number,
+  artifactId: string,
+): Promise<Publication> {
+  for (let attempt = 0; attempt < 120; attempt++) {
+    const csrf = await getCsrf();
+    const res = await fetch(`/bff/profiles/${profileId}/publication/restore`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-TOKEN': csrf,
+        'If-Match': `"${version}"`,
+      },
+      body: JSON.stringify({ artifactId }),
+      cache: 'no-store',
+    });
+    if (res.status === 202) {
+      const job = (await res.json()) as { jobId: string };
+      await waitForRenderJob(job.jobId);
+      continue;
+    }
+    if (!res.ok) {
+      const error = (await res.json().catch(() => ({}))) as { detail?: string; title?: string };
+      throw new Error(error.detail ?? error.title ?? `Restoring failed: ${res.status}`);
+    }
+    return res.json() as Promise<Publication>;
+  }
+  throw new Error('Preparing the old version took too long.');
 }
 
 // ── AI generation runs ────────────────────────────────────────────────────────

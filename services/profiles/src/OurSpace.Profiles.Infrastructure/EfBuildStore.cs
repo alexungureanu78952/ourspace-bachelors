@@ -48,7 +48,11 @@ public sealed class EfBuildStore(ProfilesDbContext database) : IBuildStore
 
     public async Task SaveAsync(BuildJob job, ProfileArtifact? artifact, CancellationToken cancellationToken)
     {
-        if (artifact is not null) database.Artifacts.Add(artifact);
+        if (artifact is not null)
+        {
+            if (job.ReplayArtifactId is not null) database.Artifacts.Update(artifact);
+            else database.Artifacts.Add(artifact);
+        }
         try
         {
             // One SaveChanges is one transaction: the job result and its artifact commit together.
@@ -62,6 +66,13 @@ public sealed class EfBuildStore(ProfilesDbContext database) : IBuildStore
 
     public Task<ProfileArtifact?> FindArtifactAsync(Guid artifactId, CancellationToken cancellationToken) =>
         database.Artifacts.AsNoTracking().SingleOrDefaultAsync(a => a.Id == artifactId, cancellationToken);
+
+    public Task<BuildJob?> FindActiveReplayAsync(Guid artifactId, CancellationToken cancellationToken) =>
+        database.BuildJobs.AsNoTracking()
+            .Where(j => j.ReplayArtifactId == artifactId &&
+                (j.Status == BuildJobStatus.Queued || j.Status == BuildJobStatus.Running))
+            .OrderByDescending(j => j.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
 
     public Task<ProfileArtifact?> FindLatestArtifactAsync(Guid profileId, CancellationToken cancellationToken) =>
         database.Artifacts.AsNoTracking()

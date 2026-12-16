@@ -38,9 +38,13 @@ public sealed class PublicationValidationRejectedException(string code, Publicat
 /// </summary>
 public sealed class PublicationOperations(
     IProfileStore profiles, IRevisionStore revisions, IBuildStore builds, IPublicationStore publications,
-    IModerationStore moderation, IArtifactRevocationStore revocations, ICurrentUser currentUser, TimeProvider clock)
+    IModerationStore moderation, IArtifactRevocationStore revocations, ICurrentUser currentUser, TimeProvider clock,
+    ArtifactRenditionPlanner renditions)
 {
     private readonly ProfileAccess access = new(currentUser, profiles);
+
+    /// <summary>A restore either commits immediately or asks for a cold version to be re-rendered first.</summary>
+    public sealed record RestorePublicationResult(PublicationResponse? Publication, BuildJobResponse? RenderJob);
 
     public async Task<PublicationResponse?> GetAsync(Guid profileId, CancellationToken cancellationToken)
     {
@@ -216,6 +220,73 @@ public sealed class PublicationOperations(
         }
 
         return ToResponse(publication, review);
+    }
+
+    /// <summary>
+    /// Republishes a previously approved version. It is already sanitized, validated and moderated, so the
+    /// deterministic validator, content-staleness check and consent prompts are skipped. A cold copy is
+    /// re-rendered from its saved recipe before the pointer moves, so the public page is never empty.
+    /// </summary>
+    public async Task<RestorePublicationResult?> RestoreAsync(
+        Guid profileId, Guid artifactId, int expectedVersion, CancellationToken cancellationToken)
+    {
+        var (userId, profile) = await access.FindOwnedAsync(profileId, cancellationToken);
+        if (profile is null) return null;
+        var publication = await publications.FindAsync(profile.Id, cancellationToken);
+        if (publication is null) return null;
+        if (publication.Version != expectedVersion) throw new PublicationVersionMismatchException();
+
+        var artifact = await builds.FindArtifactAsync(artifactId, cancellationToken);
+        if (artifact is null || artifact.ProfileId != profile.Id)
+        {
+            throw new PublicationRejectedException("artifactId must reference a published version of this profile.");
+        }
+
+        if (!await publications.WasPublishedAsync(profile.Id, artifact.Id, cancellationToken))
+        {
+            throw new PublicationRejectedException("Only a previously published version can be restored.");
+        }
+
+        if (await revocations.FindAsync(artifact.Id, cancellationToken) is not null)
+        {
+            throw new PublicationRejectedException("This version was revoked by an operator and cannot be restored.");
+        }
+
+        var review = await moderation.FindByArtifactAsync(profile.Id, artifact.Id, cancellationToken);
+        if (review is null || !review.IsApproved)
+        {
+            throw new PublicationModerationRejectedException(
+                review?.AiReason ?? "Only a previously approved version can be restored.");
+        }
+
+        if (artifact.IsPurged)
+        {
+            var job = await renditions.ScheduleAsync(profile, userId, artifact, cancellationToken);
+            if (job is null)
+            {
+                throw new PublicationRejectedException("This version no longer has a saved recipe and cannot be restored.");
+            }
+
+            return new RestorePublicationResult(null, BuildOperations.ToResponse(job));
+        }
+
+        var now = clock.GetUtcNow();
+        var previousArtifactId = publication.ArtifactId;
+        var action = previousArtifactId is null || previousArtifactId == artifact.Id ? "publish" : "rollback";
+        publication.SetArtifact(artifact.Id, userId, now);
+        var audit = PublicationAudit.Create(
+            profile.Id, userId, action, previousArtifactId, artifact.Id, publication.Version, now,
+            Activity.Current?.TraceId.ToString() ?? Guid.NewGuid().ToString("N"), null, review.Id);
+        try
+        {
+            await publications.SaveAsync(publication, audit, null, null, cancellationToken);
+        }
+        catch (ConcurrentUpdateException)
+        {
+            throw new PublicationVersionMismatchException();
+        }
+
+        return new RestorePublicationResult(ToResponse(publication, review), null);
     }
 
     private static PublicationResponse ToResponse(ProfilePublication publication, ModerationReview? review) => new(

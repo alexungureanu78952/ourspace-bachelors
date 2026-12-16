@@ -48,6 +48,11 @@ public sealed class EfArtifactRetentionStore(ProfilesDbContext database) : IArti
                       SELECT 1 FROM "ModerationReviews" AS review
                       WHERE review."ArtifactId" = candidate."Id"
                         AND review."Status" IN ('pending_ai', 'pending_human'))
+                  AND EXISTS (
+                      SELECT 1 FROM "ProfileArtifacts" AS newer
+                      WHERE newer."ProfileId" = candidate."ProfileId"
+                        AND (newer."CreatedAt" > candidate."CreatedAt"
+                             OR (newer."CreatedAt" = candidate."CreatedAt" AND newer."Id" > candidate."Id")))
                 LIMIT {policy.BatchSize}
             )
             """, cancellationToken);

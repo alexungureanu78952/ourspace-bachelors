@@ -60,8 +60,11 @@ export type Translations = {
     currentVersion: string;
     restore: string;
     restoreHint: string;
-    retired: string;
-    retiredHint: string;
+    restorePrompt: string;
+    restoring: string;
+    restoredNotice: string;
+    cold: string;
+    coldHint: string;
     unpublish: string;
     unpublishing: string;
     unpublishConfirm: string;
@@ -368,9 +371,13 @@ const translations: Record<Locale, Translations> = {
       currentVersion: 'Current',
       restore: 'Restore',
       restoreHint:
-        'Restoring validates the selected artifact again and requires the same consent before publishing.',
-      retired: 'Retired',
-      retiredHint: 'This version is no longer stored under the retention policy.',
+        'Restoring republishes a previously approved version directly; older copies are re-rendered from their saved recipe.',
+      restorePrompt: 'Restore this version as the public page?',
+      restoring: 'Restoring…',
+      restoredNotice: 'Version restored as the public page.',
+      cold: 'Re-renders on restore',
+      coldHint:
+        'Only the saved recipe is kept; the page is re-rendered when you preview or restore it.',
       unpublish: 'Unpublish',
       unpublishing: 'Unpublishing…',
       unpublishConfirm: 'Take the public page offline?',
@@ -694,9 +701,13 @@ const translations: Record<Locale, Translations> = {
       currentVersion: 'Curentă',
       restore: 'Restaurează',
       restoreHint:
-        'Restaurarea validează din nou versiunea selectată și cere același consimțământ înainte de publicare.',
-      retired: 'Retrasă',
-      retiredHint: 'Această versiune nu mai este păstrată conform politicii de retenție.',
+        'Restaurarea republică direct o versiune aprobată anterior; copiile mai vechi sunt recompilate din rețeta salvată.',
+      restorePrompt: 'Restaurezi această versiune ca pagină publică?',
+      restoring: 'Se restaurează…',
+      restoredNotice: 'Versiunea a fost restaurată ca pagină publică.',
+      cold: 'Se recompilează la restaurare',
+      coldHint:
+        'Se păstrează doar rețeta salvată; pagina este recompilată când o previzualizezi sau o restaurezi.',
       unpublish: 'Retrage pagina',
       unpublishing: 'Se retrage…',
       unpublishConfirm: 'Retragi pagina publică?',

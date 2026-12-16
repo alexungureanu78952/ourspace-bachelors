@@ -79,20 +79,45 @@ public sealed class WorkerOperations(IRevisionStore revisions, IBuildStore build
 
         var now = clock.GetUtcNow();
         ProfileArtifact? artifact = null;
+        Guid? completedArtifactId = null;
         var holdsLease = job.Status == BuildJobStatus.Running && job.FencingToken == completion.FencingToken;
         if (completion.Artifact is { } submitted && holdsLease && !job.CancellationRequested)
         {
             var revision = await revisions.FindAsync(job.ProfileId, job.RevisionId, cancellationToken)
                 ?? throw new InvalidOperationException("A job's revision is missing.");
             var verified = ArtifactVerifier.Verify(revision, submitted.Html, submitted.Headers, submitted.Metadata);
-            var attempt = job.Attempts.Single(a => a.FencingToken == job.FencingToken);
-            artifact = ProfileArtifact.Create(
-                Guid.NewGuid(), job, attempt, revision, verified, now, AvatarAssetId(job.DataSnapshot));
+            if (job.ReplayArtifactId is { } replayId)
+            {
+                // A replay materializes a cold historical artifact from its saved recipe; the artifact keeps its
+                // identity, moderation review and history entry.
+                var target = await builds.FindArtifactAsync(replayId, cancellationToken)
+                    ?? throw new ArtifactRejectedException("The artifact to re-render is missing.");
+                if (target.ProfileId != job.ProfileId || target.RevisionId != revision.Id ||
+                    target.SourceDigest != verified.SourceDigest)
+                {
+                    throw new ArtifactRejectedException("The re-rendered artifact does not match its saved recipe.");
+                }
+
+                if (target.IsPurged)
+                {
+                    target.Hydrate(verified);
+                    artifact = target;
+                }
+
+                completedArtifactId = target.Id;
+            }
+            else
+            {
+                var attempt = job.Attempts.Single(a => a.FencingToken == job.FencingToken);
+                artifact = ProfileArtifact.Create(
+                    Guid.NewGuid(), job, attempt, revision, verified, now, AvatarAssetId(job.DataSnapshot));
+                completedArtifactId = artifact.Id;
+            }
         }
 
         // Stale leases are rejected here before anything is stored; a cancelled job stores no artifact.
         job.Complete(completion.FencingToken, completion.Outcome, completion.Transient,
-            JsonSerializer.Serialize(diagnostics, BuildOperations.Json), artifact?.Id, now);
+            JsonSerializer.Serialize(diagnostics, BuildOperations.Json), completedArtifactId, now);
         await SaveOrStaleAsync(job, job.Status == BuildJobStatus.Succeeded ? artifact : null, cancellationToken);
         return BuildOperations.ToResponse(job);
     }

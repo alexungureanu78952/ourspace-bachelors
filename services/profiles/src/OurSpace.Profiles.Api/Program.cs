@@ -30,6 +30,7 @@ builder.Services.AddScoped<IModerationStore, EfModerationStore>();
 builder.Services.AddScoped<IArtifactRevocationStore, EfArtifactRevocationStore>();
 builder.Services.AddScoped<IAvatarStore, EfAvatarStore>();
 builder.Services.AddScoped<IArtifactRetentionStore, EfArtifactRetentionStore>();
+builder.Services.AddScoped<ArtifactRenditionPlanner>();
 builder.Services.AddScoped<PublicationOperations>();
 builder.Services.AddScoped<PublicProfileOperations>();
 builder.Services.AddScoped<ModerationOperations>();

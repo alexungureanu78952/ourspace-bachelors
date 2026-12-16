@@ -51,6 +51,27 @@ public sealed class ProfileArtifact
         PurgedAt = BuildJob.Truncate(now);
     }
 
+    /// <summary>
+    /// Materializes a freshly re-rendered rendition of a cold artifact. The artifact's identity (revision,
+    /// source digest, original build provenance, creation time) never changes; only the derived HTML and its
+    /// digests are replaced.
+    /// </summary>
+    public void Hydrate(VerifiedArtifact verified)
+    {
+        if (PurgedAt is null) return;
+        ArgumentNullException.ThrowIfNull(verified);
+        ArtifactFormatVersion = verified.ArtifactFormatVersion;
+        RuntimeVersion = verified.RuntimeVersion;
+        PolicyVersion = verified.PolicyVersion;
+        RuntimeDigest = verified.RuntimeDigest;
+        HtmlDigest = verified.HtmlDigest;
+        HeadersDigest = verified.HeadersDigest;
+        Html = verified.Html;
+        Headers = verified.HeadersJson;
+        Metadata = verified.MetadataJson;
+        PurgedAt = null;
+    }
+
     public static ProfileArtifact Create(
         Guid id, BuildJob job, BuildAttempt attempt, ProfileRevision revision, VerifiedArtifact verified,
         DateTimeOffset now, Guid? avatarAssetId = null)

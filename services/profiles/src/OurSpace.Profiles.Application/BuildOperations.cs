@@ -15,13 +15,16 @@ public sealed record BuildJobResponse(
 
 public sealed record PreviewSessionResponse(string Token, DateTimeOffset ExpiresAt);
 
+/// <summary>A preview capability, or the render job that must finish before one can be issued.</summary>
+public sealed record PreviewSessionResult(PreviewSessionResponse? Session, BuildJobResponse? RenderJob);
+
 public sealed record PreviewContent(string Html, IReadOnlyDictionary<string, string> Headers);
 
 /// <summary>The owner's latest successfully built page, reachable through a short-lived preview capability.</summary>
 public sealed record CurrentPageResponse(Guid ArtifactId, Guid RevisionId, DateTimeOffset BuiltAt, string Token, DateTimeOffset ExpiresAt);
 
 /// <summary>Creator-facing build, cancellation and preview operations. Ownership always resolves through <see cref="ProfileAccess"/>.</summary>
-public sealed class BuildOperations(IProfileStore profiles, IRevisionStore revisions, IBuildStore builds, ICurrentUser currentUser, TimeProvider clock)
+public sealed class BuildOperations(IProfileStore profiles, IRevisionStore revisions, IBuildStore builds, ICurrentUser currentUser, TimeProvider clock, ArtifactRenditionPlanner renditions)
 {
     private readonly ProfileAccess access = new(currentUser, profiles);
 
@@ -63,18 +66,24 @@ public sealed class BuildOperations(IProfileStore profiles, IRevisionStore revis
         }
     }
 
-    public async Task<PreviewSessionResponse?> CreatePreviewAsync(Guid artifactId, CancellationToken cancellationToken)
+    public async Task<PreviewSessionResult?> CreatePreviewAsync(Guid artifactId, CancellationToken cancellationToken)
     {
         var userId = access.RequireUser();
         var artifact = await builds.FindArtifactAsync(artifactId, cancellationToken);
-        if (artifact is null || artifact.IsPurged) return null;
+        if (artifact is null) return null;
         var (_, profile) = await access.FindOwnedAsync(artifact.ProfileId, cancellationToken);
         if (profile is null) return null;
+
+        if (artifact.IsPurged)
+        {
+            var job = await renditions.ScheduleAsync(profile, profile.OwnerId, artifact, cancellationToken);
+            return job is null ? null : new PreviewSessionResult(null, ToResponse(job));
+        }
 
         var token = Base64Url(RandomNumberGenerator.GetBytes(32));
         var session = PreviewSession.Create(Guid.NewGuid(), artifact, userId, CanonicalJson.Sha256Hex(token), clock.GetUtcNow());
         await builds.AddPreviewSessionAsync(session, cancellationToken);
-        return new PreviewSessionResponse(token, session.ExpiresAt);
+        return new PreviewSessionResult(new PreviewSessionResponse(token, session.ExpiresAt), null);
     }
 
     /// <summary>

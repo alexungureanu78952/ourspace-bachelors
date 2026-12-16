@@ -56,6 +56,12 @@ public sealed class BuildJob
     public bool CancellationRequested { get; private set; }
     public Guid? ArtifactId { get; private set; }
 
+    /// <summary>
+    /// When set, this job re-renders an old publication whose HTML was trimmed by retention. A successful build
+    /// materializes the rendition on that artifact instead of creating a new history entry.
+    /// </summary>
+    public Guid? ReplayArtifactId { get; private set; }
+
     /// <summary>JSON array of diagnostics from the terminal attempt; empty array otherwise.</summary>
     public string Diagnostics { get; private set; } = "[]";
 
@@ -91,6 +97,17 @@ public sealed class BuildJob
             MaxAttempts = maxAttempts,
             CreatedAt = Truncate(now),
         };
+    }
+
+    /// <summary>Schedules a job that re-renders one cold artifact from its saved revision and data snapshot.</summary>
+    public static BuildJob ScheduleReplay(
+        Guid id, ProfileRevision revision, Guid ownerId, string dataSnapshot, DateTimeOffset now,
+        int contentVersion, Guid replayArtifactId)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(replayArtifactId, Guid.Empty);
+        var job = Schedule(id, revision, ownerId, dataSnapshot, now, contentVersion: contentVersion);
+        job.ReplayArtifactId = replayArtifactId;
+        return job;
     }
 
     /// <summary>True when a worker may claim this job now. Expired running leases count as claimable while attempts remain.</summary>

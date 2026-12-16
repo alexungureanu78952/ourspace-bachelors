@@ -33,6 +33,7 @@ import {
 import { GenerationModePicker, TemplatePicker } from '../../components/generation';
 import { IdeaComparison } from '../../components/idea-comparison';
 import { useTranslation } from '../../lib/i18n';
+import { FONT_CATALOG, FONT_IDS, type FontId } from '../../../runtime/document/src/catalog.js';
 import { compileDocument } from '../../../runtime/document/src/compile.js';
 import { contrastRatio } from '../../../runtime/document/src/contrast.js';
 import { documentSchema } from '../../../runtime/document/src/schema.js';
@@ -72,141 +73,18 @@ const UNIQUE_TYPES = new Set<(typeof COMPONENT_TYPES)[number]>([
   'facts',
 ]);
 
-const FONTS = [
-  'system-sans',
-  'humanist-sans',
-  'geometric-sans',
-  'serif-classic',
-  'serif-modern',
-  'slab',
-  'mono',
-  'rounded',
-  'handwritten',
-] as const;
-
-const THEME_PRESETS: { name: string; theme: Theme }[] = [
-  {
-    name: 'Midnight',
-    theme: {
-      palette: {
-        background: '#101322',
-        surface: '#1c2138',
-        text: '#f2f4ff',
-        mutedText: '#b6bdd6',
-        accent: '#5ad1a5',
-        accentText: '#062216',
-        border: '#38405e',
-      },
-      background: { kind: 'solid' },
-      typography: {
-        headingFont: 'serif-modern',
-        bodyFont: 'system-sans',
-        scale: 'normal',
-        headingWeight: 700,
-        headingCase: 'normal',
-        letterSpacing: 'normal',
-      },
-      shape: { radius: 12, borderWidth: 1, borderStyle: 'solid' },
-      spacing: 'normal',
-      shadow: 'soft',
-      hover: 'lift',
-    },
-  },
-  {
-    name: 'Paper',
-    theme: {
-      palette: {
-        background: '#f4efe6',
-        surface: '#fffaf0',
-        text: '#231f1a',
-        mutedText: '#6b6257',
-        accent: '#a33a1f',
-        accentText: '#ffffff',
-        border: '#d6c9b6',
-      },
-      background: { kind: 'solid' },
-      typography: {
-        headingFont: 'serif-classic',
-        bodyFont: 'serif-classic',
-        scale: 'normal',
-        headingWeight: 600,
-        headingCase: 'normal',
-        letterSpacing: 'normal',
-      },
-      shape: { radius: 0, borderWidth: 1, borderStyle: 'solid' },
-      spacing: 'relaxed',
-      shadow: 'none',
-      hover: 'accent',
-    },
-  },
-  {
-    name: 'Forest',
-    theme: {
-      palette: {
-        background: '#0d1b14',
-        surface: '#17291f',
-        text: '#e8f3e8',
-        mutedText: '#a9c2ad',
-        accent: '#8fd694',
-        accentText: '#08210c',
-        border: '#2f4a37',
-      },
-      background: {
-        kind: 'linear',
-        angle: 160,
-        stops: [
-          { color: '#0d1b14', at: 0 },
-          { color: '#173326', at: 100 },
-        ],
-      },
-      typography: {
-        headingFont: 'humanist-sans',
-        bodyFont: 'system-sans',
-        scale: 'large',
-        headingWeight: 600,
-        headingCase: 'normal',
-        letterSpacing: 'tight',
-      },
-      shape: { radius: 24, borderWidth: 1, borderStyle: 'solid' },
-      spacing: 'relaxed',
-      shadow: 'soft',
-      hover: 'lift',
-    },
-  },
-  {
-    name: 'Neon',
-    theme: {
-      palette: {
-        background: '#050510',
-        surface: '#120b2a',
-        text: '#f6f1ff',
-        mutedText: '#b9a9e6',
-        accent: '#ff2d95',
-        accentText: '#140014',
-        border: '#472a86',
-      },
-      background: {
-        kind: 'radial',
-        stops: [
-          { color: '#1b0b3a', at: 0 },
-          { color: '#050510', at: 100 },
-        ],
-      },
-      typography: {
-        headingFont: 'geometric-sans',
-        bodyFont: 'mono',
-        scale: 'normal',
-        headingWeight: 800,
-        headingCase: 'uppercase',
-        letterSpacing: 'wide',
-      },
-      shape: { radius: 8, borderWidth: 2, borderStyle: 'solid' },
-      spacing: 'normal',
-      shadow: 'strong',
-      hover: 'accent',
-    },
-  },
-];
+const QUICK_STYLE_IDS = new Set([
+  'bold',
+  'editorial',
+  'myspace-classic',
+  'scene-queen',
+  'clean-creator',
+  'soft-pastel',
+  'christmas-classic',
+]);
+const THEME_PRESETS: { name: string; theme: Theme }[] = TEMPLATES.filter((template) =>
+  QUICK_STYLE_IDS.has(template.id),
+).map((template) => ({ name: template.name, theme: template.defaultTheme }));
 
 function defaultDocument(content: ProfileContent): ProfileDocument {
   const main: ProfileComponent[] = [
@@ -316,6 +194,21 @@ export default function EditorPage() {
           getLatestRevision(p.id),
         ]);
         setContent(loadedContent.content);
+        const requestedTemplate = getTemplate(
+          new URLSearchParams(window.location.search).get('style'),
+        );
+        if (requestedTemplate) {
+          setDocument(
+            buildTemplateDocument(
+              requestedTemplate,
+              catalogFromContent(loadedContent.content),
+              requestedTemplate.defaultTheme,
+            ),
+          );
+          setRevisionId(latest?.id ?? null);
+          setFromTemplate(true);
+          return;
+        }
         const json = latest?.source.files['profile.json'];
         if (latest?.source.manifest.schemaVersion === 'profile-source-v2' && json) {
           try {
@@ -669,7 +562,7 @@ function Editor({
           onChange={(event) => setDescription(event.target.value)}
           rows={2}
           maxLength={2000}
-          placeholder="A calm, green, nature-inspired page with large serif headings"
+          placeholder={t.design.ai.placeholder}
           style={{ ...input, resize: 'vertical', marginTop: 12 }}
         />
         <div style={{ display: 'flex', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
@@ -953,7 +846,8 @@ function Editor({
                 <Choice
                   label={e.headingFont}
                   value={document.theme.typography.headingFont}
-                  options={FONTS}
+                  options={FONT_IDS}
+                  optionLabel={(option) => FONT_CATALOG[option as FontId].name}
                   onChange={(value) =>
                     changeTheme({
                       typography: {
@@ -966,7 +860,8 @@ function Editor({
                 <Choice
                   label={e.bodyFont}
                   value={document.theme.typography.bodyFont}
-                  options={FONTS}
+                  options={FONT_IDS}
+                  optionLabel={(option) => FONT_CATALOG[option as FontId].name}
                   onChange={(value) =>
                     changeTheme({
                       typography: {
@@ -1582,11 +1477,13 @@ function Choice({
   label: text,
   value,
   options,
+  optionLabel,
   onChange,
 }: {
   label: string;
   value: string;
   options: readonly string[];
+  optionLabel?: (option: string) => string;
   onChange: (value: string) => void;
 }) {
   return (
@@ -1599,7 +1496,9 @@ function Choice({
         style={input}
       >
         {options.map((option) => (
-          <option key={option}>{option}</option>
+          <option key={option} value={option}>
+            {optionLabel ? optionLabel(option) : option}
+          </option>
         ))}
       </select>
     </div>

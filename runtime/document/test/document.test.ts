@@ -17,10 +17,16 @@ import {
 import { dataFixture, sourceFixture } from '../../profile-v1/fixture.js';
 import { parseJsxV2 } from '../../authoring/src/jsx.js';
 import { compileDocument } from '../src/compile.js';
-import { FONT_IDS, LAYOUT_KINDS } from '../src/catalog.js';
+import { DIVIDER_STYLES, FONT_IDS, LAYOUT_KINDS, SURFACES } from '../src/catalog.js';
 import { printJsx, printSource } from '../src/print.js';
 import { validateDocument } from '../src/validate.js';
-import { TEMPLATES, buildTemplateDocument } from '../src/templates.js';
+import {
+  TEMPLATES,
+  TEMPLATE_IDS,
+  buildTemplateDocument,
+  expandPlan,
+  getTemplate,
+} from '../src/templates.js';
 import type { ProfileComponent, ProfileDocument } from '../src/schema.js';
 
 const data: ProfileDataV2 = {
@@ -171,6 +177,28 @@ void test('every catalog component validates, compiles and renders content as te
       assert.match(html, /rel="noopener noreferrer nofollow ugc"/);
     }
   }
+});
+
+void test('every divider type composes with every flat, card, outlined and accent surface', () => {
+  for (const divider of DIVIDER_STYLES)
+    for (const surface of SURFACES) {
+      const component: ProfileComponent = {
+        type: 'divider',
+        id: `${divider}-${surface}`,
+        divider,
+        style: { surface },
+      };
+      const validation = validateDocument(documentFor(component), data);
+      assert.equal(validation.ok, true, `${divider}/${surface}`);
+      if (!validation.ok) continue;
+      const html = renderToStaticMarkup(renderProfile(validation.tree, data));
+      assert.ok(html.includes(`os-divider-${divider}`), `${divider} modifier`);
+      if (surface !== 'plain') assert.ok(html.includes(`os-surface-${surface}`));
+      if (divider === 'line' && surface !== 'plain')
+        assert.ok(validation.css.includes(`.os-divider-line.os-surface-${surface}`));
+      if (divider === 'dots' && surface === 'accent')
+        assert.match(validation.css, /\.os-divider-dots\.os-surface-accent span/);
+    }
 });
 
 void test('external links enforce the public HTTPS policy and display the destination host', () => {
@@ -647,17 +675,50 @@ void test('version 1 artifacts keep their v1 contract', () => {
   assert.match(artifact.html, /ourspace-section/);
 });
 
-void test('every template builds a valid document for empty and full content catalogs', () => {
+void test('the style catalog is synchronized, accessible and valid for empty and rich content', () => {
   const empty = { sections: [], lists: [], facts: [], hasLinks: false, hasAvatar: false };
-  const full = { sections: ['s'], lists: ['l'], facts: ['f'], hasLinks: true, hasAvatar: true };
+  const full = {
+    sections: ['s', 's2'],
+    lists: ['l', 'l2'],
+    facts: ['f'],
+    hasLinks: true,
+    hasAvatar: true,
+  };
+  assert.equal(new Set(TEMPLATE_IDS).size, TEMPLATE_IDS.length);
+  assert.deepEqual([...TEMPLATES.map((template) => template.id)].sort(), [...TEMPLATE_IDS].sort());
   for (const template of TEMPLATES) {
     for (const catalog of [empty, full]) {
-      const validation = validateDocument(buildTemplateDocument(template, catalog));
+      const built = buildTemplateDocument(template, catalog);
+      const validation = validateDocument(built);
       assert.equal(
         validation.ok,
         true,
         template.id + ': ' + JSON.stringify(validation.diagnostics),
       );
+      assert.deepEqual(
+        validation.diagnostics.filter((item) => item.code === 'CONTRAST_LOW'),
+        [],
+        `${template.id} preset should not ship with contrast warnings`,
+      );
+      const dividers = [...built.layout.regions.main, ...(built.layout.regions.aside ?? [])].filter(
+        (component) => component.type === 'divider',
+      );
+      if (template.composition.divider) {
+        assert.equal(dividers[0]?.type, 'divider');
+        if (dividers[0]?.type === 'divider') {
+          assert.equal(dividers[0].divider, template.composition.divider.type);
+          assert.equal(dividers[0].style?.surface, template.composition.divider.surface);
+        }
+      }
     }
   }
+});
+
+void test('a plan without a theme or density preserves the exact preset', () => {
+  const template = getTemplate('christmas-classic');
+  assert.ok(template);
+  const catalog = { sections: [], lists: [], facts: [], hasLinks: false, hasAvatar: false };
+  const built = expandPlan({ template: template.id }, catalog);
+  assert.deepEqual(built.theme, template.defaultTheme);
+  assert.equal(built.layout.kind, template.composition.layout);
 });

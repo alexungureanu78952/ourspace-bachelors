@@ -117,7 +117,7 @@ Every value is an enumeration or a bounded number, so the GUI can offer controls
 | `shadow`     | `none` \| `soft` \| `strong`                                                                                                                                                                                                     |
 | `hover`      | `none` \| `lift` \| `accent`. Decorative only: hover changes shadow, border or background, never visibility or content                                                                                                           |
 
-Fonts: there are no font files (font-src stays `'none'`), so each font ID maps to a stack of widely installed fonts with a generic fallback: `system-sans`, `humanist-sans`, `geometric-sans`, `serif-classic`, `serif-modern`, `slab`, `mono`, `rounded`, `handwritten` (generic `cursive`). The exact stacks are part of the compiler version.
+Fonts: there are no font files (font-src stays `'none'`), so each font ID maps to a stack of widely installed fonts with a generic fallback: `system-sans`, `humanist-sans`, `geometric-sans`, `serif-classic`, `serif-modern`, `slab`, `mono`, `rounded`, `handwritten`, `legacy-sans`, `legacy-serif`, `display-impact`, `pixel-mono`, `y2k-script`. The exact stacks are part of the compiler version. See [the style catalog](PROFILE_STYLE_CATALOG.md) for era guidance.
 
 Contrast: the document validator computes WCAG 2.2 contrast ratios for text/background, text/surface, mutedText/surface and accentText/accent. For gradients, it checks text against every stop. A ratio below 4.5:1 is a `warning` diagnostic. Warnings never block a build. The editor shows them next to the affected color control, and AI repairs receive them as feedback once. Whether low contrast should block publication is open decision O3.
 
@@ -189,8 +189,9 @@ Policy v1 remains accepted for existing revisions and artifacts. New revisions u
 
 ## 9. AI generation with documents
 
-- **Target.** The generator targets the document by default (prompt `profile-prompt-v3`). Its structured-output JSON schema is generated from the same Zod definitions as the document validator, so the model's output format cannot drift from what is accepted.
-- **What the model sees.** The system prompt describes the catalog, theme options and design guidance, with no CSS rules: the schema constrains the output. The user message carries only the creator's description, plus the current document when the creator starts from it. Documents hold no personal content (section 5), so the provider never sees personal data unless the creator types it into the description.
+- **Target.** The generator targets the document by default (prompt `profile-prompt-v4`). Its structured-output JSON schema is generated from the same Zod definitions as the document validator, so the model's output format cannot drift from what is accepted.
+- **What the model sees.** The system prompt describes the component catalog, theme options, font guidance and every exact recipe in the [profile style catalog](PROFILE_STYLE_CATALOG.md), with no CSS rules: the schema constrains the output. The user message carries only the creator's description, plus the current document when the creator starts from it. Documents hold no personal content (section 5), so the provider never sees personal data unless the creator types it into the description. Avatar presence is an opaque boolean catalog entry; image metadata is never included.
+- **Guided presets.** Plan and ranked prompts use `profile-plan-v2` and `profile-ranked-plans-v2`. Omitting theme/layout/density reuses the selected preset exactly; a complete theme is optional for deliberate customization. Theme-only mode receives the chosen recipe and starting preset.
 - **Repairs.** Repairs receive document-validator diagnostics with JSON-pointer paths and contrast warnings. Schema-constrained output should make most repairs unnecessary; the benchmark measures this.
 - **Code target.** Code-target generation (current behavior) stays available behind `GENERATION_TARGET=code`, as an experiment and for comparison. The benchmark runs both targets on the same scenarios and records the target with each result. This is the planned evaluation for the thesis chapter.
 
@@ -206,7 +207,7 @@ Policy v1 remains accepted for existing revisions and artifacts. New revisions u
 | Policy   | `profile-policy-v2`   | Section 8.3; v1 still accepted for existing revisions                                                                                     |
 | Runtime  | `profile-runtime-v2`  | Renders tree v2; the v1 runtime stays available for v1 artifacts                                                                          |
 | Artifact | `profile-artifact-v2` | CSP: `img-src` content origin, sandbox popups (section 8)                                                                                 |
-| Prompt   | `profile-prompt-v3`   | Document target; v2 remains for the code target                                                                                           |
+| Prompt   | `profile-prompt-v4`   | Document target with exact style recipes; v3/v2 remain historical prompt versions, and v2 remains for the code target                     |
 
 Versions are explicit and never default to "latest" (RUNTIME_V1_CONTRACT.md). Unknown versions fail with diagnostics.
 

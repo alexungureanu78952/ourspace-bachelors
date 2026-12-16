@@ -60,7 +60,7 @@ export interface Completion {
 }
 
 export interface GenerationContentItem {
-  type: 'section' | 'list' | 'facts' | 'links';
+  type: 'section' | 'list' | 'facts' | 'links' | 'avatar';
   id: string;
 }
 

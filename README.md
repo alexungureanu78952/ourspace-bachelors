@@ -6,7 +6,7 @@ OurSpace is a social platform with customizable AI-assisted profiles, friendship
 
 The constrained runtime-v1 accepts declarative JSX and limited CSS, validates them into a versioned profile tree and renders through trusted React code. It supports display name, bio and controlled profile sections. Supplied JavaScript is never executed.
 
-See the [runtime contract](docs/RUNTIME_V1_CONTRACT.md), [implementation roadmap](docs/IMPLEMENTATION_ROADMAP.md) and [social service architecture](docs/SOCIAL_PLATFORM_ARCHITECTURE.md).
+See the [runtime contract](docs/RUNTIME_V1_CONTRACT.md), [profile style catalog](docs/PROFILE_STYLE_CATALOG.md), [implementation roadmap](docs/IMPLEMENTATION_ROADMAP.md) and [social service architecture](docs/SOCIAL_PLATFORM_ARCHITECTURE.md).
 
 ## Requirements and commands
 

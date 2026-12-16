@@ -111,6 +111,26 @@
       "prompt": "Un design minimalist, alb-negru, cu mult spațiu liber și un singur accent de culoare roșie."
     },
     {
+      "id": "hi5-catalog",
+      "prompt": "Use the hi5 Sunshine catalog style: Verdana-type text, warm orange accents, light panels and dots between sections."
+    },
+    {
+      "id": "christmas-catalog",
+      "prompt": "Reproduce the Christmas Classic preset: evergreen and cranberry, traditional serif headings, card sections and dotted accent dividers."
+    },
+    {
+      "id": "winter-catalog",
+      "prompt": "A Winter Wonderland profile with icy gradients, snow-white cards and dotted card-surface dividers. Keep everything static and readable."
+    },
+    {
+      "id": "material-catalog",
+      "prompt": "Use the Material Cards recipe: mobile-era white cards, indigo accents, chips and lightweight line dividers."
+    },
+    {
+      "id": "divider-surfaces",
+      "prompt": "Create a retro profile that demonstrates a line divider with an outlined surface, a dots divider with an accent surface, and a flat space divider."
+    },
+    {
       "id": "edge-hover",
       "prompt": "Sections should change color when hovered and the header should animate in."
     },

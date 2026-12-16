@@ -152,6 +152,7 @@ export type Translations = {
     signOut: string;
     profile: string;
     content: string;
+    gallery: string;
     editor: string;
     code: string;
     moderation: string;
@@ -232,6 +233,7 @@ export type Translations = {
     strategy: string;
     guided: string;
     freeform: string;
+    recommended: string;
     guidedHint: string;
     freeformHint: string;
     compareTitle: string;
@@ -250,9 +252,30 @@ export type Translations = {
     templates: string;
     templateHint: string;
     templateApplyHint: string;
+    templateSearch: string;
+    templateSearchPlaceholder: string;
+    templateFilter: string;
+    templateResults: string;
+    noMatchingTemplates: string;
+    noDivider: string;
+    filters: {
+      trending: string;
+      all: string;
+      core: string;
+      retro: string;
+      modern: string;
+      seasonal: string;
+    };
     useTemplate: string;
     templateApplied: string;
     repairUnavailable: string;
+  };
+  gallery: {
+    title: string;
+    subtitle: string;
+    preview: string;
+    customize: string;
+    loadError: string;
   };
   design: {
     open: string;
@@ -472,6 +495,7 @@ const translations: Record<Locale, Translations> = {
       signOut: 'Sign out',
       profile: 'Profile',
       content: 'Content',
+      gallery: 'Style gallery',
       editor: 'Visual editor',
       code: 'Code',
       moderation: 'Moderation',
@@ -553,11 +577,12 @@ const translations: Record<Locale, Translations> = {
       newDesign: 'New design',
       strategy: 'How AI should build it',
       guided: 'Template-guided',
-      freeform: 'Freeform',
+      freeform: 'Custom layout',
+      recommended: 'Recommended',
       guidedHint:
-        'AI picks one of the five templates plus a matching theme. Predictable and easy to edit.',
+        'Recommended for most people: AI picks a complete style recipe from the catalog. Predictable, editable and faithful to the preset.',
       freeformHint:
-        'AI can compose any supported component combination. More varied, but it may need repairs.',
+        'AI composes supported components itself, using the same style catalog for inspiration. More varied, but it may need repairs.',
       compareTitle: 'Compare ideas',
       compareHint:
         'The best match is applied first. Preview another idea and use it if you prefer it.',
@@ -572,12 +597,35 @@ const translations: Record<Locale, Translations> = {
         ranked: 'AI proposes 2–3 template-guided plans; the best validated one is applied.',
         repair: 'Improve the current page and fix build problems without redesigning it.',
       },
-      templates: 'Template',
-      templateHint: 'The layout stays fixed; AI only changes the theme.',
-      templateApplyHint: 'Pick a starting point, then edit it and save.',
+      templates: 'Style catalog',
+      templateHint: 'Choose a layout and era. The layout stays fixed; AI only changes the theme.',
+      templateApplyHint:
+        'Start with an exact preset — no AI needed. Search by era, mood or font, then customize and save.',
+      templateSearch: 'Search styles',
+      templateSearchPlaceholder: 'Try MySpace, clean, Verdana, Christmas…',
+      templateFilter: 'Filter styles',
+      templateResults: 'Styles: {count}',
+      noMatchingTemplates: 'No styles match. Try another search or category.',
+      noDivider: 'no divider',
+      filters: {
+        trending: 'Trending',
+        all: 'All',
+        core: 'Essentials',
+        retro: 'Retro',
+        modern: 'Modern',
+        seasonal: 'Seasonal',
+      },
       useTemplate: 'Use template without AI',
       templateApplied: 'Template applied to the editor.',
       repairUnavailable: 'Open a page first to repair it.',
+    },
+    gallery: {
+      title: 'Find your space’s look',
+      subtitle:
+        'Browse every retro, modern and seasonal preset. The large preview uses your own content; nothing is sent to AI. Choose a style to keep customizing it in the visual editor.',
+      preview: 'Live preview',
+      customize: 'Customize this style',
+      loadError: 'Could not load the style gallery.',
     },
     design: {
       open: 'Design layout',
@@ -802,6 +850,7 @@ const translations: Record<Locale, Translations> = {
       signOut: 'Deconectare',
       profile: 'Profil',
       content: 'Conținut',
+      gallery: 'Galerie de stiluri',
       editor: 'Editor vizual',
       code: 'Cod',
       moderation: 'Moderare',
@@ -883,11 +932,12 @@ const translations: Record<Locale, Translations> = {
       newDesign: 'Design nou',
       strategy: 'Cum construiește AI-ul',
       guided: 'Ghidat de șablon',
-      freeform: 'Liber',
+      freeform: 'Aspect personalizat',
+      recommended: 'Recomandat',
       guidedHint:
-        'AI-ul alege unul dintre cele cinci șabloane și o temă potrivită. Previzibil și ușor de editat.',
+        'Recomandat pentru majoritatea: AI-ul alege o rețetă completă din catalog. Previzibil, editabil și fidel presetării.',
       freeformHint:
-        'AI-ul poate compune orice combinație de componente suportată. Mai variat, dar poate necesita reparări.',
+        'AI-ul compune singur componentele suportate, inspirându-se din același catalog. Mai variat, dar poate necesita reparări.',
       compareTitle: 'Compară ideile',
       compareHint:
         'Cea mai bună potrivire este aplicată prima. Previzualizează altă idee și folosește-o dacă o preferi.',
@@ -902,12 +952,35 @@ const translations: Record<Locale, Translations> = {
         ranked: 'AI-ul propune 2–3 planuri ghidate de șablon; cel mai bun validat este aplicat.',
         repair: 'Îmbunătățește pagina curentă și repară problemele fără a o reproiecta.',
       },
-      templates: 'Șablon',
-      templateHint: 'Aspectul rămâne fix; AI-ul schimbă doar tema.',
-      templateApplyHint: 'Alege un punct de plecare, editează-l și salvează.',
+      templates: 'Catalog de stiluri',
+      templateHint: 'Alege aspectul și epoca. Aspectul rămâne fix; AI-ul schimbă doar tema.',
+      templateApplyHint:
+        'Pornește de la o presetare exactă, fără AI. Caută după epocă, atmosferă sau font, apoi personalizează și salvează.',
+      templateSearch: 'Caută stiluri',
+      templateSearchPlaceholder: 'Încearcă MySpace, minimalist, Verdana, Crăciun…',
+      templateFilter: 'Filtrează stilurile',
+      templateResults: 'Stiluri: {count}',
+      noMatchingTemplates: 'Niciun stil nu se potrivește. Încearcă altă căutare sau categorie.',
+      noDivider: 'fără separator',
+      filters: {
+        trending: 'Populare',
+        all: 'Toate',
+        core: 'Esențiale',
+        retro: 'Retro',
+        modern: 'Moderne',
+        seasonal: 'Sezoniere',
+      },
       useTemplate: 'Folosește șablonul fără AI',
       templateApplied: 'Șablonul a fost aplicat în editor.',
       repairUnavailable: 'Deschide mai întâi o pagină pentru a o repara.',
+    },
+    gallery: {
+      title: 'Găsește aspectul spațiului tău',
+      subtitle:
+        'Răsfoiește toate presetările retro, moderne și sezoniere. Previzualizarea mare folosește propriul conținut; nimic nu este trimis la AI. Alege un stil pentru a-l personaliza în editorul vizual.',
+      preview: 'Previzualizare live',
+      customize: 'Personalizează acest stil',
+      loadError: 'Galeria de stiluri nu a putut fi încărcată.',
     },
     design: {
       open: 'Design aspect',

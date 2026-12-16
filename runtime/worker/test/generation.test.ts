@@ -5,7 +5,16 @@ import { dataFixture } from '../../profile-v1/fixture.js';
 import { buildRuntime, buildRuntimeV2 } from '../../profile-v1/runtime.js';
 import { runAttempt } from '../src/attempt.js';
 import { generateStep } from '../src/generation/generate.js';
-import { OUTPUT_SCHEMA, systemPrompt, userPrompt } from '../src/generation/prompt.js';
+import {
+  OUTPUT_SCHEMA,
+  PLAN_OUTPUT_SCHEMA,
+  documentSystemPrompt,
+  planSystemPrompt,
+  systemPrompt,
+  themeSystemPrompt,
+  userPrompt,
+} from '../src/generation/prompt.js';
+import { getTemplate } from '../../document/src/templates.js';
 import { AnthropicProvider } from '../src/llm/anthropic.js';
 import { generationTarget, providerFromEnvironment } from '../src/llm/config.js';
 import { OpenAiCompatibleProvider } from '../src/llm/openai-compatible.js';
@@ -128,9 +137,34 @@ void test('the document target turns a valid document into profile.json', async 
   assert.equal(report.outcome, 'candidate', JSON.stringify(report.diagnostics));
   assert.equal(report.authoring, 'document');
   assert.deepEqual(Object.keys(report.files ?? {}), ['profile.json']);
-  assert.equal(report.promptVersion, 'profile-prompt-v3');
+  assert.equal(report.promptVersion, 'profile-prompt-v4');
   assert.match(provider.requests[0]?.user ?? '', /CONTENT CATALOG/);
   assert.match(provider.requests[0]?.user ?? '', /"id":"music"/);
+});
+
+void test('document and guided prompts expose every exact style recipe and component surface', () => {
+  const documentPrompt = documentSystemPrompt();
+  const guidedPrompt = planSystemPrompt();
+  const schema = JSON.stringify(PLAN_OUTPUT_SCHEMA);
+  for (const id of [
+    'myspace-classic',
+    'hi5-sunshine',
+    'scene-queen',
+    'y2k-chrome',
+    'christmas-classic',
+    'winter-wonderland',
+  ]) {
+    assert.ok(documentPrompt.includes(id), `document catalog: ${id}`);
+    assert.ok(guidedPrompt.includes(id), `guided catalog: ${id}`);
+    assert.ok(schema.includes(id), `structured schema: ${id}`);
+  }
+  assert.match(documentPrompt, /Divider type is independent of surface/);
+  assert.match(documentPrompt, /plain means flat\/transparent/);
+  assert.match(documentPrompt, /legacy-sans/);
+  assert.match(documentPrompt, /Preset theme: .*9d2235/);
+  assert.match(guidedPrompt, /Omit "theme" to reproduce the selected preset exactly/);
+  assert.match(themeSystemPrompt('myspace-classic'), /FIXED COMPONENT RECIPE/);
+  assert.match(themeSystemPrompt('myspace-classic'), /STARTING PRESET/);
 });
 
 void test('a document may only reference ids from the content catalog', async () => {
@@ -174,7 +208,7 @@ void test('theme mode keeps the chosen template and applies only the model theme
     'document',
   );
   assert.equal(report.outcome, 'candidate', JSON.stringify(report.diagnostics));
-  assert.equal(report.promptVersion, 'profile-theme-v1');
+  assert.equal(report.promptVersion, 'profile-theme-v2');
   const document = JSON.parse(report.files?.['profile.json'] ?? '{}') as {
     layout: { kind: string; regions: { main: { type: string }[]; aside?: { type: string }[] } };
     theme: { palette: { background: string } };
@@ -216,7 +250,7 @@ void test('plan mode expands a template plan into a valid document', async () =>
     'document',
   );
   assert.equal(report.outcome, 'candidate', JSON.stringify(report.diagnostics));
-  assert.equal(report.promptVersion, 'profile-plan-v1');
+  assert.equal(report.promptVersion, 'profile-plan-v2');
   const document = JSON.parse(report.files?.['profile.json'] ?? '{}') as {
     theme: { spacing: string; typography: { scale: string } };
     layout: { regions: { main: { type: string }[] } };
@@ -224,6 +258,37 @@ void test('plan mode expands a template plan into a valid document', async () =>
   assert.equal(document.theme.spacing, 'compact');
   assert.equal(document.theme.typography.scale, 'compact');
   assert.ok(document.layout.regions.main.some((item) => item.type === 'divider'));
+});
+
+void test('a guided plan without a theme reuses the exact preset and avatar recipe', async () => {
+  const provider = new ScriptedProvider([{ json: { template: 'myspace-classic' } }]);
+  const report = await generateStep(
+    provider,
+    claim({
+      mode: 'plan',
+      content: [
+        { type: 'section', id: 'bio' },
+        { type: 'avatar', id: 'avatar' },
+      ],
+    }),
+    new AbortController().signal,
+    'document',
+  );
+  assert.equal(report.outcome, 'candidate', JSON.stringify(report.diagnostics));
+  const generated = JSON.parse(report.files?.['profile.json'] ?? '{}') as {
+    theme: unknown;
+    layout: {
+      regions: {
+        main: { type: string; avatar?: string; divider?: string; style?: { surface?: string } }[];
+      };
+    };
+  };
+  assert.deepEqual(generated.theme, getTemplate('myspace-classic')?.defaultTheme);
+  const header = generated.layout.regions.main.find((item) => item.type === 'header');
+  assert.equal(header?.avatar, 'square');
+  const divider = generated.layout.regions.main.find((item) => item.type === 'divider');
+  assert.equal(divider?.divider, 'line');
+  assert.equal(divider?.style?.surface, 'outlined');
 });
 
 void test('ranked plans pick the higher-scoring valid candidate', async () => {
@@ -253,7 +318,7 @@ void test('ranked plans pick the higher-scoring valid candidate', async () => {
     'document',
   );
   assert.equal(report.outcome, 'candidate', JSON.stringify(report.diagnostics));
-  assert.equal(report.promptVersion, 'profile-ranked-plans-v1');
+  assert.equal(report.promptVersion, 'profile-ranked-plans-v2');
   assert.equal(report.alternatives?.length, 2);
   const document = JSON.parse(report.files?.['profile.json'] ?? '{}') as {
     theme: { palette: { background: string } };
@@ -285,7 +350,7 @@ void test('repair mode needs the current document and marks the prompt as a repa
     'document',
   );
   assert.equal(report.outcome, 'candidate', JSON.stringify(report.diagnostics));
-  assert.equal(report.promptVersion, 'profile-repair-v1');
+  assert.equal(report.promptVersion, 'profile-repair-v2');
   assert.match(provider.requests[0]?.system ?? '', /REPAIR MODE/);
   assert.match(provider.requests[0]?.user ?? '', /Current profile\.json/);
 });

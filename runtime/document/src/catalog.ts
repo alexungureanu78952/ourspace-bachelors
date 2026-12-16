@@ -11,10 +11,81 @@ export const FONT_STACKS = Object.freeze({
   mono: '"Cascadia Mono", Consolas, "Liberation Mono", Menlo, monospace',
   rounded: '"Varela Round", Nunito, "Segoe UI", system-ui, sans-serif',
   handwritten: '"Segoe Print", "Bradley Hand", "Comic Sans MS", cursive',
+  'legacy-sans': 'Verdana, Tahoma, Arial, "Helvetica Neue", sans-serif',
+  'legacy-serif': '"Times New Roman", Times, Georgia, serif',
+  'display-impact': 'Impact, Haettenschweiler, "Arial Narrow Bold", "Arial Narrow", sans-serif',
+  'pixel-mono': '"Lucida Console", Monaco, "Courier New", monospace',
+  'y2k-script': '"Brush Script MT", "Segoe Script", "Bradley Hand", cursive',
 } as const);
 export type FontId = keyof typeof FONT_STACKS;
 
 export const FONT_IDS = Object.keys(FONT_STACKS) as FontId[];
+
+/** Human-facing names and prompt guidance; every stack still works without downloading font files. */
+export const FONT_CATALOG: Readonly<Record<FontId, { name: string; description: string }>> =
+  Object.freeze({
+    'system-sans': {
+      name: 'System Sans',
+      description: 'Crisp native UI lettering for clean, current profiles.',
+    },
+    'humanist-sans': {
+      name: 'Humanist Sans',
+      description: 'Friendly Segoe UI/Trebuchet-style lettering for approachable pages.',
+    },
+    'geometric-sans': {
+      name: 'Geometric Sans',
+      description: 'Century Gothic/Futura-style geometry for Y2K and modern editorial looks.',
+    },
+    'serif-classic': {
+      name: 'Classic Serif',
+      description: 'Georgia/Times-style letterforms for traditional, literary and holiday themes.',
+    },
+    'serif-modern': {
+      name: 'Modern Serif',
+      description: 'Palatino-style elegance for premium portfolios and magazines.',
+    },
+    slab: {
+      name: 'Slab Serif',
+      description: 'Rockwell-style sturdy headings for newspapers, cabins and bold statements.',
+    },
+    mono: {
+      name: 'Modern Mono',
+      description: 'Cascadia/Consolas-style monospace for technical and terminal themes.',
+    },
+    rounded: {
+      name: 'Rounded Sans',
+      description: 'Soft rounded lettering for friendly pastel and compact layouts.',
+    },
+    handwritten: {
+      name: 'Handwritten',
+      description:
+        'Casual handwriting for diary and emo-inspired headings; use sparingly for body text.',
+    },
+    'legacy-sans': {
+      name: 'Legacy Sans · Verdana/Tahoma',
+      description:
+        'Compact screen fonts associated with 2000s social profiles and early web interfaces.',
+    },
+    'legacy-serif': {
+      name: 'Legacy Serif · Times',
+      description: 'Early-web Times-style text for personal homepages and nostalgic documents.',
+    },
+    'display-impact': {
+      name: 'Display Impact',
+      description:
+        'Heavy condensed headlines for scene, indie-sleaze and neo-brutalist compositions.',
+    },
+    'pixel-mono': {
+      name: 'Pixel Mono',
+      description:
+        'Lucida Console/Courier-style fixed-width type for arcade and retro-computing moods.',
+    },
+    'y2k-script': {
+      name: 'Y2K Script',
+      description:
+        'Playful script for turn-of-the-millennium decorative headings, not long body copy.',
+    },
+  });
 
 export const LAYOUT_KINDS = ['single', 'two-column', 'sidebar-left', 'sidebar-right'] as const;
 export type LayoutKind = (typeof LAYOUT_KINDS)[number];
@@ -24,14 +95,23 @@ export type SocialSlot = (typeof SOCIAL_SLOTS)[number];
 export const SOCIAL_PLACEMENTS = ['before', 'after', 'aside'] as const;
 
 export const SURFACES = ['plain', 'card', 'outlined', 'accent'] as const;
+export type Surface = (typeof SURFACES)[number];
 export const ALIGNS = ['start', 'center', 'end'] as const;
+export type Align = (typeof ALIGNS)[number];
 export const WIDTHS = ['narrow', 'normal', 'wide'] as const;
+export type Width = (typeof WIDTHS)[number];
 export const SECTION_VARIANTS = ['plain', 'quote', 'highlight'] as const;
+export type SectionVariant = (typeof SECTION_VARIANTS)[number];
 export const LIST_PRESENTATIONS = ['bullets', 'numbered', 'chips'] as const;
+export type ListPresentation = (typeof LIST_PRESENTATIONS)[number];
 export const FACTS_PRESENTATIONS = ['rows', 'grid'] as const;
+export type FactsPresentation = (typeof FACTS_PRESENTATIONS)[number];
 export const LINKS_PRESENTATIONS = ['buttons', 'list'] as const;
+export type LinksPresentation = (typeof LINKS_PRESENTATIONS)[number];
 export const AVATAR_SHAPES = ['none', 'circle', 'rounded', 'square'] as const;
+export type AvatarShape = (typeof AVATAR_SHAPES)[number];
 export const DIVIDER_STYLES = ['line', 'space', 'dots'] as const;
+export type DividerStyle = (typeof DIVIDER_STYLES)[number];
 
 export const SCALES = ['compact', 'normal', 'large'] as const;
 export const HEADING_WEIGHTS = [400, 600, 700, 800] as const;

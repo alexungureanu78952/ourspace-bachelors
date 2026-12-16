@@ -65,6 +65,8 @@ public sealed class GenerationWorkerOperations(
             .Concat(content.Facts.Select(item => new GenerationContentItem("facts", item.Id)))
             .ToList();
         if ((content.Links ?? []).Count > 0) catalog.Add(new GenerationContentItem("links", "links"));
+        // Presence only: neither the image, asset id nor alt text is exposed to the generator.
+        if (content.Avatar is not null) catalog.Add(new GenerationContentItem("avatar", "avatar"));
 
         return new GenerationClaim(run.Id, step.Number, step.Kind, run.Mode, run.TemplateId, run.FencingToken,
             run.LeaseExpiresAt!.Value, run.Prompt, previous, catalog,

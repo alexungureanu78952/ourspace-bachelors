@@ -1,9 +1,15 @@
 import { z } from 'zod';
 import { VERSIONS } from '../../contracts/src/policy.js';
 import { LAYOUT_KINDS } from './catalog.js';
-import type { LayoutKind } from './catalog.js';
+import type { LayoutKind, Surface } from './catalog.js';
 import { themeSchema } from './schema.js';
 import type { ProfileComponent, ProfileDocument, Theme } from './schema.js';
+import { STYLE_CATALOG, TEMPLATE_IDS } from './style-catalog.js';
+import type { StyleComposition, StylePreset } from './style-catalog.js';
+
+export { TEMPLATE_IDS } from './style-catalog.js';
+export type { TemplateCategory, TemplateId } from './style-catalog.js';
+export { STYLE_CATALOG, describeComposition } from './style-catalog.js';
 
 /** The content a template may place. Only opaque ids and presence flags are needed. */
 export interface TemplateCatalog {
@@ -14,72 +20,79 @@ export interface TemplateCatalog {
   hasAvatar: boolean;
 }
 
-export interface TemplateDefinition {
-  id: string;
-  name: string;
-  description: Readonly<Record<'en' | 'ro', string>>;
-  defaultTheme: Theme;
+export interface TemplateDefinition extends StylePreset {
   build(catalog: TemplateCatalog, theme: Theme, layout?: LayoutKind): ProfileDocument;
 }
-
-export const TEMPLATE_IDS = ['minimal', 'editorial', 'sidebar', 'bold', 'compact'] as const;
-export type TemplateId = (typeof TEMPLATE_IDS)[number];
 
 export const PLAN_DENSITIES = ['compact', 'normal', 'airy'] as const;
 export type PlanDensity = (typeof PLAN_DENSITIES)[number];
 
-const header = (catalog: TemplateCatalog): ProfileComponent => ({
+const surface = (value: Surface): { surface: Surface } => ({ surface: value });
+
+const header = (catalog: TemplateCatalog, recipe: StyleComposition): ProfileComponent => ({
   type: 'header',
   id: 'header',
   showTagline: true,
   showMood: true,
-  avatar: catalog.hasAvatar ? 'circle' : 'none',
+  avatar: catalog.hasAvatar ? recipe.avatar : 'none',
+  style: { ...surface(recipe.headerSurface), align: recipe.headerAlign },
 });
 
-const about = (heading?: string): ProfileComponent => ({
+const about = (recipe: StyleComposition): ProfileComponent => ({
   type: 'about',
   id: 'about',
-  ...(heading ? { heading } : {}),
-  style: { surface: 'card' },
+  ...(recipe.aboutHeading ? { heading: recipe.aboutHeading } : {}),
+  style: surface(recipe.aboutSurface),
 });
 
-const sections = (variant: 'plain' | 'quote' | 'highlight' = 'plain'): ProfileComponent => ({
+const sections = (recipe: StyleComposition): ProfileComponent => ({
   type: 'sections',
   id: 'sections',
-  variant,
-  columns: '1',
+  variant: recipe.sectionVariant,
+  columns: recipe.sectionsColumns,
+  style: surface(recipe.contentSurface),
 });
 
-const facts = (contentId: string): ProfileComponent => ({
+const facts = (contentId: string, recipe: StyleComposition): ProfileComponent => ({
   type: 'facts',
   id: 'facts',
   contentId,
-  presentation: 'rows',
+  presentation: recipe.factsPresentation,
+  style: surface(recipe.contentSurface),
 });
 
-const factsComponent = (catalog: TemplateCatalog): ProfileComponent | undefined => {
+const factsComponent = (
+  catalog: TemplateCatalog,
+  recipe: StyleComposition,
+): ProfileComponent | undefined => {
   const contentId = catalog.facts[0];
-  return contentId ? facts(contentId) : undefined;
+  return contentId ? facts(contentId, recipe) : undefined;
 };
 
-const links = (): ProfileComponent => ({
+const links = (recipe: StyleComposition): ProfileComponent => ({
   type: 'links',
   id: 'links',
-  presentation: 'buttons',
+  presentation: recipe.linksPresentation,
+  style: surface(recipe.contentSurface),
 });
 
-const list = (
-  contentId: string,
-  index: number,
-  presentation: 'bullets' | 'numbered' | 'chips',
-): ProfileComponent => ({
+const list = (contentId: string, index: number, recipe: StyleComposition): ProfileComponent => ({
   type: 'list',
   id: 'list-' + String(index + 1),
   contentId,
-  presentation,
+  presentation: recipe.listPresentation,
+  style: surface(recipe.contentSurface),
 });
 
-const divider = (): ProfileComponent => ({ type: 'divider', id: 'divider', divider: 'line' });
+const divider = (recipe: StyleComposition): ProfileComponent | undefined =>
+  recipe.divider
+    ? {
+        type: 'divider',
+        id: 'divider',
+        divider: recipe.divider.type,
+        style: surface(recipe.divider.surface),
+      }
+    : undefined;
 
 function document(
   baseKind: LayoutKind,
@@ -130,7 +143,7 @@ export function catalogFromItems(items: readonly { type: string; id: string }[])
     lists: items.filter((item) => item.type === 'list').map((item) => item.id),
     facts: items.filter((item) => item.type === 'facts').map((item) => item.id),
     hasLinks: items.some((item) => item.type === 'links'),
-    hasAvatar: false,
+    hasAvatar: items.some((item) => item.type === 'avatar'),
   };
 }
 
@@ -147,242 +160,48 @@ function applyDensity(theme: Theme, density: PlanDensity | undefined): Theme {
   return { ...theme, spacing: 'normal', typography: { ...theme.typography, scale: 'normal' } };
 }
 
-const CREAM_THEME: Theme = {
-  palette: {
-    background: '#f7f5f0',
-    surface: '#ffffff',
-    text: '#1f1c18',
-    mutedText: '#5f5a53',
-    accent: '#1f5f4a',
-    accentText: '#ffffff',
-    border: '#d9d3c8',
-  },
-  background: { kind: 'solid' },
-  typography: {
-    headingFont: 'serif-classic',
-    bodyFont: 'system-sans',
-    scale: 'normal',
-    headingWeight: 700,
-    headingCase: 'normal',
-    letterSpacing: 'normal',
-  },
-  shape: { radius: 12, borderWidth: 1, borderStyle: 'solid' },
-  spacing: 'normal',
-  shadow: 'soft',
-  hover: 'lift',
-};
+/** Expand a named recipe into the same closed component vocabulary available to freeform AI. */
+function buildStyledDocument(
+  preset: StylePreset,
+  catalog: TemplateCatalog,
+  theme: Theme,
+  layout?: LayoutKind,
+): ProfileDocument {
+  const recipe = preset.composition;
+  const main: ProfileComponent[] = [header(catalog, recipe), about(recipe)];
+  const factsBlock = factsComponent(catalog, recipe);
+  const linksBlock = catalog.hasLinks ? links(recipe) : undefined;
+  const listBlocks = catalog.lists
+    .slice(0, 2)
+    .map((contentId, index) => list(contentId, index, recipe));
+  const sectionsBlock = catalog.sections.length > 0 ? sections(recipe) : undefined;
+  const dividerBlock = divider(recipe);
 
-const SLATE_THEME: Theme = {
-  palette: {
-    background: '#eef2f4',
-    surface: '#ffffff',
-    text: '#17212b',
-    mutedText: '#55606b',
-    accent: '#1d4e89',
-    accentText: '#ffffff',
-    border: '#c7d2da',
-  },
-  background: {
-    kind: 'linear',
-    angle: 160,
-    stops: [
-      { color: '#eef2f4', at: 0 },
-      { color: '#dce7ee', at: 100 },
-    ],
-  },
-  typography: {
-    headingFont: 'serif-modern',
-    bodyFont: 'humanist-sans',
-    scale: 'normal',
-    headingWeight: 600,
-    headingCase: 'normal',
-    letterSpacing: 'normal',
-  },
-  shape: { radius: 8, borderWidth: 1, borderStyle: 'solid' },
-  spacing: 'relaxed',
-  shadow: 'soft',
-  hover: 'accent',
-};
+  if (recipe.factsFirst) {
+    if (factsBlock && !recipe.aside) main.push(factsBlock);
+    main.push(...listBlocks);
+    if (sectionsBlock) main.push(sectionsBlock);
+  } else {
+    if (dividerBlock) main.push(dividerBlock);
+    if (sectionsBlock) main.push(sectionsBlock);
+    main.push(...listBlocks);
+    if (factsBlock && !recipe.aside) main.push(factsBlock);
+  }
+  if (linksBlock && !recipe.aside) main.push(linksBlock);
 
-const INK_THEME: Theme = {
-  palette: {
-    background: '#141413',
-    surface: '#1e1d1b',
-    text: '#f5f2ea',
-    mutedText: '#b8b1a6',
-    accent: '#ffd166',
-    accentText: '#1a1a1a',
-    border: '#3a3733',
-  },
-  background: {
-    kind: 'radial',
-    stops: [
-      { color: '#262420', at: 0 },
-      { color: '#141413', at: 100 },
-    ],
-  },
-  typography: {
-    headingFont: 'geometric-sans',
-    bodyFont: 'system-sans',
-    scale: 'large',
-    headingWeight: 800,
-    headingCase: 'uppercase',
-    letterSpacing: 'wide',
-  },
-  shape: { radius: 0, borderWidth: 2, borderStyle: 'solid' },
-  spacing: 'normal',
-  shadow: 'strong',
-  hover: 'lift',
-};
+  const aside: ProfileComponent[] = [];
+  if (recipe.aside) {
+    if (factsBlock) aside.push(factsBlock);
+    if (linksBlock) aside.push(linksBlock);
+  }
+  return document(recipe.layout, main, aside, theme, layout);
+}
 
-const PAPER_THEME: Theme = {
-  palette: {
-    background: '#fbfbf9',
-    surface: '#ffffff',
-    text: '#20201e',
-    mutedText: '#5c5c58',
-    accent: '#7a3e1d',
-    accentText: '#ffffff',
-    border: '#e2e1dc',
-  },
-  background: { kind: 'solid' },
-  typography: {
-    headingFont: 'slab',
-    bodyFont: 'serif-classic',
-    scale: 'compact',
-    headingWeight: 700,
-    headingCase: 'normal',
-    letterSpacing: 'tight',
-  },
-  shape: { radius: 4, borderWidth: 1, borderStyle: 'solid' },
-  spacing: 'compact',
-  shadow: 'none',
-  hover: 'none',
-};
-
-const MIST_THEME: Theme = {
-  palette: {
-    background: '#f2f6f7',
-    surface: '#ffffff',
-    text: '#1b2a2f',
-    mutedText: '#53666c',
-    accent: '#2a6f74',
-    accentText: '#ffffff',
-    border: '#cfdde0',
-  },
-  background: { kind: 'solid' },
-  typography: {
-    headingFont: 'rounded',
-    bodyFont: 'system-sans',
-    scale: 'normal',
-    headingWeight: 600,
-    headingCase: 'normal',
-    letterSpacing: 'normal',
-  },
-  shape: { radius: 24, borderWidth: 0, borderStyle: 'solid' },
-  spacing: 'compact',
-  shadow: 'none',
-  hover: 'accent',
-};
-
-export const TEMPLATES: readonly TemplateDefinition[] = [
-  {
-    id: 'minimal',
-    name: 'Minimal',
-    description: {
-      en: 'A quiet single column: header, bio, sections and links, with very little decoration.',
-      ro: 'O coloană simplă: antet, bio, secțiuni și linkuri, cu puțină decorațiune.',
-    },
-    defaultTheme: CREAM_THEME,
-    build: (catalog, theme, layout) => {
-      const main: ProfileComponent[] = [header(catalog), about()];
-      if (catalog.sections.length > 0) main.push(sections());
-      for (const [index, id] of catalog.lists.slice(0, 2).entries())
-        main.push(list(id, index, 'bullets'));
-      const factsBlock = factsComponent(catalog);
-      if (factsBlock) main.push(factsBlock);
-      if (catalog.hasLinks) main.push(links());
-      return document('single', main, [], theme, layout);
-    },
-  },
-  {
-    id: 'editorial',
-    name: 'Editorial',
-    description: {
-      en: 'A magazine-like column with a divider, serif headings and a calm reading rhythm.',
-      ro: 'O coloană de revistă, cu separator, titluri serif și ritm de lectură calm.',
-    },
-    defaultTheme: PAPER_THEME,
-    build: (catalog, theme, layout) => {
-      const main: ProfileComponent[] = [header(catalog), about('About'), divider()];
-      if (catalog.sections.length > 0) main.push(sections());
-      for (const [index, id] of catalog.lists.slice(0, 2).entries())
-        main.push(list(id, index, 'numbered'));
-      const factsBlock = factsComponent(catalog);
-      if (factsBlock) main.push(factsBlock);
-      if (catalog.hasLinks) main.push(links());
-      return document('single', main, [], theme, layout);
-    },
-  },
-  {
-    id: 'sidebar',
-    name: 'Sidebar',
-    description: {
-      en: 'A reading column with facts and links in a side panel; good for profiles with lots of detail.',
-      ro: 'O coloană de lectură cu fapte și linkuri într-un panou lateral; bună pentru profiluri detaliate.',
-    },
-    defaultTheme: SLATE_THEME,
-    build: (catalog, theme, layout) => {
-      const main: ProfileComponent[] = [header(catalog), about('About')];
-      if (catalog.sections.length > 0) main.push(sections());
-      for (const [index, id] of catalog.lists.slice(0, 2).entries())
-        main.push(list(id, index, 'bullets'));
-      const aside: ProfileComponent[] = [];
-      const factsBlock = factsComponent(catalog);
-      if (factsBlock) aside.push(factsBlock);
-      if (catalog.hasLinks) aside.push(links());
-      return document('sidebar-right', main, aside, theme, layout);
-    },
-  },
-  {
-    id: 'bold',
-    name: 'Bold',
-    description: {
-      en: 'A high-contrast dark page with uppercase headings, an accent block and strong spacing.',
-      ro: 'O pagină întunecată cu contrast puternic, titluri majuscule și spațiere generoasă.',
-    },
-    defaultTheme: INK_THEME,
-    build: (catalog, theme, layout) => {
-      const main: ProfileComponent[] = [header(catalog), about('About'), divider()];
-      if (catalog.sections.length > 0) main.push(sections('highlight'));
-      for (const [index, id] of catalog.lists.slice(0, 2).entries())
-        main.push(list(id, index, 'chips'));
-      const factsBlock = factsComponent(catalog);
-      if (factsBlock) main.push(factsBlock);
-      if (catalog.hasLinks) main.push(links());
-      return document('single', main, [], theme, layout);
-    },
-  },
-  {
-    id: 'compact',
-    name: 'Compact',
-    description: {
-      en: 'A dense card layout for short profiles: facts and lists first, then sections and links.',
-      ro: 'Un aspect dens, pe carduri, pentru profiluri scurte: fapte și liste întâi, apoi secțiuni și linkuri.',
-    },
-    defaultTheme: MIST_THEME,
-    build: (catalog, theme, layout) => {
-      const main: ProfileComponent[] = [header(catalog), about()];
-      const factsBlock = factsComponent(catalog);
-      if (factsBlock) main.push(factsBlock);
-      for (const [index, id] of catalog.lists.slice(0, 2).entries())
-        main.push(list(id, index, 'chips'));
-      if (catalog.sections.length > 0) main.push(sections());
-      if (catalog.hasLinks) main.push(links());
-      return document('single', main, [], theme, layout);
-    },
-  },
-];
+export const TEMPLATES: readonly TemplateDefinition[] = STYLE_CATALOG.map((preset) => ({
+  ...preset,
+  build: (catalog: TemplateCatalog, theme: Theme, layout?: LayoutKind) =>
+    buildStyledDocument(preset, catalog, theme, layout),
+}));
 
 export function getTemplate(id: string | null | undefined): TemplateDefinition | undefined {
   return TEMPLATES.find((template) => template.id === id);
@@ -397,10 +216,13 @@ export function buildTemplateDocument(
   return template.build(catalog, theme, layout);
 }
 
-/** A plan keeps the model inside templates, a theme vocabulary and a small arrangement space. */
+/**
+ * A plan keeps the model inside named style recipes. Omitting theme reuses the preset exactly;
+ * supplying one deliberately customizes it. Both forms remain backward compatible with v1 plans.
+ */
 export const planSchema = z.strictObject({
   template: z.enum(TEMPLATE_IDS),
-  theme: themeSchema,
+  theme: themeSchema.optional(),
   layout: z.enum(LAYOUT_KINDS).optional(),
   density: z.enum(PLAN_DENSITIES).optional(),
 });
@@ -414,5 +236,6 @@ export type RankedPlans = z.infer<typeof rankedPlansSchema>;
 export function expandPlan(plan: DesignPlan, catalog: TemplateCatalog): ProfileDocument {
   const template = getTemplate(plan.template);
   if (!template) throw new Error('Unknown template.');
-  return template.build(catalog, applyDensity(plan.theme, plan.density), plan.layout);
+  const selectedTheme = plan.theme ?? template.defaultTheme;
+  return template.build(catalog, applyDensity(selectedTheme, plan.density), plan.layout);
 }

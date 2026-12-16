@@ -129,7 +129,7 @@ function renderComponent(component: ProfileComponent): ProfileNodeV2 {
     case 'divider':
       switch (component.divider) {
         case 'line':
-          return element('hr', componentClasses(component));
+          return element('hr', classes(componentClasses(component), 'os-divider-line'));
         case 'space':
           return element('div', classes(componentClasses(component), 'os-divider-space'), []);
         case 'dots':
@@ -324,6 +324,20 @@ function themeCss(theme: Theme): string {
     '.os-divider-dots span { width: 6px; height: 6px; border-radius: 50%; background: ' +
       palette.accent +
       '; }',
+    // Divider type and surface are independent: a line can be a flat rule or a short card/outlined/accent band.
+    '.os-divider-line.os-surface-card { height: 8px; padding: 0; background: ' +
+      palette.surface +
+      '; border: ' +
+      border +
+      '; }',
+    '.os-divider-line.os-surface-outlined { height: 8px; padding: 0; background: rgba(0, 0, 0, 0); border: ' +
+      border +
+      '; }',
+    '.os-divider-line.os-surface-accent { height: 8px; padding: 0; background: ' +
+      palette.accent +
+      '; border: 0; }',
+    '.os-divider-space.os-surface-card, .os-divider-space.os-surface-outlined, .os-divider-space.os-surface-accent { padding: 0; }',
+    '.os-divider-dots.os-surface-accent span { background: ' + palette.accentText + '; }',
     '.os-component:focus-visible { box-shadow: 0 0 0 3px ' + palette.accent + '; }',
     ...(hoverRule ? [hoverRule] : []),
   ].join('\n');

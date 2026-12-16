@@ -691,10 +691,16 @@ export default function ProfilePage() {
                     onChange={(event) => setGenerationTemplate(event.target.value)}
                     style={input}
                   >
-                    {TEMPLATES.map((template) => (
-                      <option key={template.id} value={template.id}>
-                        {template.name}
-                      </option>
+                    {(['core', 'retro', 'modern', 'seasonal'] as const).map((category) => (
+                      <optgroup key={category} label={t.generation.filters[category]}>
+                        {TEMPLATES.filter((template) => template.category === category).map(
+                          (template) => (
+                            <option key={template.id} value={template.id}>
+                              {template.name} · {template.era}
+                            </option>
+                          ),
+                        )}
+                      </optgroup>
                     ))}
                   </select>
                 </div>

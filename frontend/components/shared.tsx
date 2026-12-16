@@ -115,7 +115,6 @@ export function Shell({
             {[
               ['/profile', t.shell.profile],
               ['/edit', t.shell.content],
-              ['/gallery', t.shell.gallery],
               ['/editor', t.shell.editor],
               ['/design', t.shell.code],
               ...(moderator ? [['/moderation', t.shell.moderation] as const] : []),

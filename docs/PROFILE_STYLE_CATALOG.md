@@ -6,8 +6,8 @@ Status: implemented 2026-12-16. The source of truth is `runtime/document/src/sty
 
 The catalog gives creators a broad set of starting points without asking them to write a design brief. Every entry is a typed theme plus a deterministic component recipe, not a prompt-only name. The same definitions feed:
 
-- the dedicated `/gallery` page, with personalized live previews and a `/editor?style=<id>` customization path;
-- the searchable/filterable visual-editor gallery and theme-only selector;
+- an inline style gallery inside the visual editor's catalog section, with a large live preview of the selected preset rendered from the creator's own content;
+- the searchable/filterable visual-editor catalog and theme-only selector;
 - exact no-AI template application;
 - freeform document generation (prompt `profile-prompt-v4`);
 - guided and ranked generation (`profile-plan-v2` / `profile-ranked-plans-v2`);

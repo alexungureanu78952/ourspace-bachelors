@@ -152,7 +152,6 @@ export type Translations = {
     signOut: string;
     profile: string;
     content: string;
-    gallery: string;
     editor: string;
     code: string;
     moderation: string;
@@ -252,6 +251,7 @@ export type Translations = {
     templates: string;
     templateHint: string;
     templateApplyHint: string;
+    preview: string;
     templateSearch: string;
     templateSearchPlaceholder: string;
     templateFilter: string;
@@ -269,15 +269,6 @@ export type Translations = {
     useTemplate: string;
     templateApplied: string;
     repairUnavailable: string;
-  };
-  gallery: {
-    title: string;
-    subtitle: string;
-    preview: string;
-    customize: string;
-    open: string;
-    openHint: string;
-    loadError: string;
   };
   design: {
     open: string;
@@ -497,7 +488,6 @@ const translations: Record<Locale, Translations> = {
       signOut: 'Sign out',
       profile: 'Profile',
       content: 'Content',
-      gallery: 'Style gallery',
       editor: 'Visual editor',
       code: 'Code',
       moderation: 'Moderation',
@@ -602,7 +592,8 @@ const translations: Record<Locale, Translations> = {
       templates: 'Style catalog',
       templateHint: 'Choose a layout and era. The layout stays fixed; AI only changes the theme.',
       templateApplyHint:
-        'Start with an exact preset — no AI needed. Search by era, mood or font, then customize and save.',
+        'Start with an exact preset — no AI needed. Search by era, mood or font, then preview it with your own content and save.',
+      preview: 'Live preview with your content',
       templateSearch: 'Search styles',
       templateSearchPlaceholder: 'Try MySpace, clean, Verdana, Christmas…',
       templateFilter: 'Filter styles',
@@ -620,16 +611,6 @@ const translations: Record<Locale, Translations> = {
       useTemplate: 'Use template without AI',
       templateApplied: 'Template applied to the editor.',
       repairUnavailable: 'Open a page first to repair it.',
-    },
-    gallery: {
-      title: 'Find your space’s look',
-      subtitle:
-        'Browse every retro, modern and seasonal preset. The large preview uses your own content; nothing is sent to AI. Choose a style to keep customizing it in the visual editor.',
-      preview: 'Live preview',
-      customize: 'Customize this style',
-      open: 'Open the full style gallery',
-      openHint: 'See every style with a large live preview before choosing one.',
-      loadError: 'Could not load the style gallery.',
     },
     design: {
       open: 'Design layout',
@@ -854,7 +835,6 @@ const translations: Record<Locale, Translations> = {
       signOut: 'Deconectare',
       profile: 'Profil',
       content: 'Conținut',
-      gallery: 'Galerie de stiluri',
       editor: 'Editor vizual',
       code: 'Cod',
       moderation: 'Moderare',
@@ -959,7 +939,8 @@ const translations: Record<Locale, Translations> = {
       templates: 'Catalog de stiluri',
       templateHint: 'Alege aspectul și epoca. Aspectul rămâne fix; AI-ul schimbă doar tema.',
       templateApplyHint:
-        'Pornește de la o presetare exactă, fără AI. Caută după epocă, atmosferă sau font, apoi personalizează și salvează.',
+        'Pornește de la o presetare exactă, fără AI. Caută după epocă, atmosferă sau font, apoi previzualizeaz-o cu propriul conținut și salvează.',
+      preview: 'Previzualizare live cu conținutul tău',
       templateSearch: 'Caută stiluri',
       templateSearchPlaceholder: 'Încearcă MySpace, minimalist, Verdana, Crăciun…',
       templateFilter: 'Filtrează stilurile',
@@ -977,16 +958,6 @@ const translations: Record<Locale, Translations> = {
       useTemplate: 'Folosește șablonul fără AI',
       templateApplied: 'Șablonul a fost aplicat în editor.',
       repairUnavailable: 'Deschide mai întâi o pagină pentru a o repara.',
-    },
-    gallery: {
-      title: 'Găsește aspectul spațiului tău',
-      subtitle:
-        'Răsfoiește toate presetările retro, moderne și sezoniere. Previzualizarea mare folosește propriul conținut; nimic nu este trimis la AI. Alege un stil pentru a-l personaliza în editorul vizual.',
-      preview: 'Previzualizare live',
-      customize: 'Personalizează acest stil',
-      open: 'Deschide galeria completă de stiluri',
-      openHint: 'Vezi fiecare stil cu o previzualizare mare înainte de a alege.',
-      loadError: 'Galeria de stiluri nu a putut fi încărcată.',
     },
     design: {
       open: 'Design aspect',

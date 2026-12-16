@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   cancelGeneration,
@@ -32,6 +31,7 @@ import {
   label,
 } from '../../components/shared';
 import { GenerationModePicker, TemplatePicker } from '../../components/generation';
+import { StyleGallery } from '../../components/style-gallery';
 import { IdeaComparison } from '../../components/idea-comparison';
 import { useTranslation } from '../../lib/i18n';
 import { FONT_CATALOG, FONT_IDS, type FontId } from '../../../runtime/document/src/catalog.js';
@@ -195,21 +195,6 @@ export default function EditorPage() {
           getLatestRevision(p.id),
         ]);
         setContent(loadedContent.content);
-        const requestedTemplate = getTemplate(
-          new URLSearchParams(window.location.search).get('style'),
-        );
-        if (requestedTemplate) {
-          setDocument(
-            buildTemplateDocument(
-              requestedTemplate,
-              catalogFromContent(loadedContent.content),
-              requestedTemplate.defaultTheme,
-            ),
-          );
-          setRevisionId(latest?.id ?? null);
-          setFromTemplate(true);
-          return;
-        }
         const json = latest?.source.files['profile.json'];
         if (latest?.source.manifest.schemaVersion === 'profile-source-v2' && json) {
           try {
@@ -273,6 +258,7 @@ function Editor({
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<GenerationMode>('plan');
   const [templateId, setTemplateId] = useState<string | null>(TEMPLATES[0].id);
+  const [galleryId, setGalleryId] = useState<string>(TEMPLATES[0].id);
   const [alternatives, setAlternatives] = useState<string[]>([]);
   const [ideaNotice, setIdeaNotice] = useState('');
   const [galleryNotice, setGalleryNotice] = useState('');
@@ -604,33 +590,12 @@ function Editor({
       )}
 
       <section aria-label={t.generation.templates} style={panel}>
-        <div
-          style={{
-            display: 'flex',
-            gap: 12,
-            alignItems: 'baseline',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-          }}
-        >
-          <h3 style={{ ...heading, marginBottom: 0 }}>{t.generation.templates}</h3>
-          <Link
-            href="/gallery"
-            style={{
-              ...ghostBtn,
-              textDecoration: 'none',
-              display: 'inline-flex',
-              alignItems: 'center',
-              fontSize: 12,
-            }}
-          >
-            {t.gallery.open} →
-          </Link>
-        </div>
-        <TemplatePicker
-          selectedId={null}
-          onPick={applyTemplate}
-          hint={t.generation.templateApplyHint}
+        <h3 style={{ ...heading, marginBottom: 4 }}>{t.generation.templates}</h3>
+        <StyleGallery
+          content={content}
+          selectedId={galleryId}
+          onSelect={setGalleryId}
+          onApply={applyTemplate}
         />
         {galleryNotice && (
           <p role="status" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 8 }}>

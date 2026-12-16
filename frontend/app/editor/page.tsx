@@ -30,7 +30,7 @@ import {
   input,
   label,
 } from '../../components/shared';
-import { GenerationModePicker, TemplatePicker } from '../../components/generation';
+import { GenerationModePicker } from '../../components/generation';
 import { StyleGallery } from '../../components/style-gallery';
 import { IdeaComparison } from '../../components/idea-comparison';
 import { useTranslation } from '../../lib/i18n';
@@ -83,18 +83,23 @@ const UNIQUE_TYPES = new Set<(typeof COMPONENT_TYPES)[number]>([
   'facts',
 ]);
 
-const QUICK_STYLE_IDS = new Set([
-  'bold',
-  'editorial',
-  'myspace-classic',
-  'scene-queen',
-  'clean-creator',
-  'soft-pastel',
-  'christmas-classic',
-]);
-const THEME_PRESETS: { name: string; theme: Theme }[] = TEMPLATES.filter((template) =>
-  QUICK_STYLE_IDS.has(template.id),
-).map((template) => ({ name: template.name, theme: template.defaultTheme }));
+type EditorTab = 'styles' | 'layout' | 'component' | 'theme' | 'ai';
+
+function compileSafely(document: ProfileDocument): {
+  tree: ReturnType<typeof compileDocument>['tree'] | null;
+  css: string;
+  error: string;
+} {
+  try {
+    return { ...compileDocument(document), error: '' };
+  } catch (caught) {
+    return {
+      tree: null,
+      css: '',
+      error: caught instanceof Error ? caught.message : 'Invalid document.',
+    };
+  }
+}
 
 function defaultDocument(content: ProfileContent): ProfileDocument {
   const main: ProfileComponent[] = [
@@ -275,32 +280,35 @@ function Editor({
   const [saved, setSaved] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [drag, setDrag] = useState<{ region: Region; index: number } | null>(null);
-  const [tab, setTab] = useState<'theme' | 'layout' | 'component'>('layout');
+  const [tab, setTab] = useState<EditorTab>(fromTemplate ? 'styles' : 'layout');
   const [selected, setSelected] = useState<{ region: Region; index: number } | null>(null);
   const cancelled = useRef(false);
 
-  const compiled = useMemo(() => {
-    try {
-      return { ...compileDocument(document), error: '' };
-    } catch (caught) {
-      return {
-        tree: null,
-        css: '',
-        error: caught instanceof Error ? caught.message : 'Invalid document.',
-      };
-    }
-  }, [document]);
+  const compiled = useMemo(() => compileSafely(document), [document]);
+  const galleryTemplate = getTemplate(galleryId) ?? TEMPLATES[0]!;
+  const galleryDocument = useMemo(
+    () =>
+      buildTemplateDocument(
+        galleryTemplate,
+        catalogFromContent(content),
+        galleryTemplate.defaultTheme,
+      ),
+    [content, galleryTemplate],
+  );
+  const galleryCompiled = useMemo(() => compileSafely(galleryDocument), [galleryDocument]);
+  const shown = tab === 'styles' ? galleryCompiled : compiled;
+  const shownTheme = tab === 'styles' ? galleryTemplate.defaultTheme : document.theme;
 
   const warnings = useMemo(() => contrastWarnings(document), [document]);
   const preview = useMemo(
     // The avatar lives on the platform origin, not the content origin used by published artifacts.
-    () => (compiled.tree ? renderProfile(compiled.tree, content, '/bff') : null),
-    [compiled.tree, content],
+    () => (shown.tree ? renderProfile(shown.tree, content, '/bff') : null),
+    [shown.tree, content],
   );
   // The artifact paints html/body for a full-bleed page; the editor must not repaint the app shell.
   const previewCss = useMemo(
-    () => compiled.css.replace(/html,\s*body\s*\{[^{}]*\}\s*/g, ''),
-    [compiled.css],
+    () => shown.css.replace(/html,\s*body\s*\{[^{}]*\}\s*/g, ''),
+    [shown.css],
   );
   const runActive = run !== null && ACTIVE_RUN.has(run.status);
   const diagnostics: BuildDiagnostic[] = job?.diagnostics ?? [];
@@ -519,17 +527,37 @@ function Editor({
 
   const patternBackground =
     document.theme.background.kind === 'pattern' ? document.theme.background : null;
+  const tabs: { id: EditorTab; label: string }[] = [
+    { id: 'styles', label: e.tabs.styles },
+    { id: 'layout', label: e.tabs.layout },
+    ...(selected ? [{ id: 'component' as const, label: e.tabs.component }] : []),
+    { id: 'theme', label: e.tabs.theme },
+    { id: 'ai', label: e.tabs.ai },
+  ];
+
+  function changeMode(next: GenerationMode): void {
+    setMode(next);
+    if (next === 'repair' && description.trim().length === 0)
+      setDescription(
+        'Improve the current page and fix the build problems without changing the overall design.',
+      );
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          gap: 12,
+          flexWrap: 'wrap',
+        }}
+      >
         <div>
           <h2 style={{ fontSize: 24, fontWeight: 800 }}>{e.title}</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 4, maxWidth: 720 }}>
+          <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 4, maxWidth: 640 }}>
             {e.subtitle}
-          </p>
-          <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 4 }}>
-            {fromTemplate ? e.fromTemplate : e.fromCurrent}
           </p>
         </div>
         <button onClick={() => router.push('/profile')} style={ghostBtn}>
@@ -537,95 +565,35 @@ function Editor({
         </button>
       </div>
 
-      <section aria-label="AI" style={panel}>
-        <GenerationModePicker
-          mode={mode}
-          canRepair={Boolean(revisionId)}
-          onChange={(next) => {
-            setMode(next);
-            if (next === 'repair' && description.trim().length === 0) {
-              setDescription(
-                'Improve the current page and fix the build problems without changing the overall design.',
-              );
-            }
-          }}
-        />
-        {mode === 'theme' && (
-          <div style={{ marginTop: 12 }}>
-            <TemplatePicker selectedId={templateId} onPick={setTemplateId} />
-          </div>
-        )}
-        <textarea
-          aria-label={t.design.ai.title}
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          rows={2}
-          maxLength={2000}
-          placeholder={t.design.ai.placeholder}
-          style={{ ...input, resize: 'vertical', marginTop: 12 }}
-        />
-        <div style={{ display: 'flex', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
-          <button
-            onClick={() => void generate()}
-            disabled={busy || description.trim().length === 0}
-            style={accentBtn}
-          >
-            {t.design.ai.generate}
-          </button>
-          {runActive && (
-            <button onClick={() => void stop()} style={ghostBtn}>
-              {t.design.ai.cancel}
-            </button>
-          )}
-          {run && (
-            <span style={{ fontSize: 13, color: 'var(--text-muted)', alignSelf: 'center' }}>
-              {t.design.ai[run.status]}
-            </span>
-          )}
-        </div>
-      </section>
-
-      {alternatives.length > 1 && (
-        <section style={panel}>
-          <IdeaComparison
-            alternatives={alternatives}
-            content={content}
-            busy={busy}
-            onChoose={chooseIdea}
-          />
-          {ideaNotice && (
-            <p role="status" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 8 }}>
-              {ideaNotice}
-            </p>
-          )}
-        </section>
-      )}
-
-      <section aria-label={t.generation.templates} style={panel}>
-        <h3 style={{ ...heading, marginBottom: 4 }}>{t.generation.templates}</h3>
-        <StyleGallery
-          content={content}
-          selectedId={galleryId}
-          onSelect={setGalleryId}
-          onApply={applyTemplate}
-        />
-        {galleryNotice && (
-          <p role="status" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 8 }}>
-            {galleryNotice}
-          </p>
-        )}
-      </section>
-
       <div className="os-editor-grid">
         <section aria-label={e.preview} style={{ ...panel, minWidth: 0 }}>
-          <h3 style={heading}>{e.preview}</h3>
-          {compiled.error && <ErrorBanner message={compiled.error} />}
-          {!compiled.error && compiled.tree && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              flexWrap: 'wrap',
+              marginBottom: 10,
+            }}
+          >
+            <h3 style={{ ...heading, marginBottom: 0 }}>
+              {tab === 'styles' ? t.generation.preview : e.preview}
+            </h3>
+            {tab === 'styles' && (
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                {galleryTemplate.name}
+              </span>
+            )}
+          </div>
+          {tab === 'styles' && <p style={{ ...hint, marginTop: -4 }}>{e.stylePreviewNote}</p>}
+          {shown.error && <ErrorBanner message={shown.error} />}
+          {!shown.error && shown.tree && (
             <>
               <style>{previewCss}</style>
               <div
                 style={{
-                  background: document.theme.palette.background,
+                  background: shownTheme.palette.background,
                   borderRadius: 10,
                   overflow: 'hidden',
                 }}
@@ -635,62 +603,145 @@ function Editor({
             </>
           )}
           {previewUrl && (
-            <iframe
-              title="Built preview"
-              sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-              src={previewUrl}
-              style={{
-                width: '100%',
-                height: 420,
-                border: '1px solid var(--border)',
-                marginTop: 12,
-              }}
-            />
+            <p style={{ marginTop: 10, fontSize: 12 }}>
+              <a href={previewUrl} target="_blank" rel="noreferrer">
+                {e.openBuiltPage}
+              </a>
+            </p>
           )}
         </section>
 
-        <section aria-label={e.theme} style={panel}>
+        <section aria-label={e.tabsLabel} style={panel}>
           <div
             role="tablist"
-            aria-label="Editor sections"
-            style={{ display: 'flex', gap: 6, marginBottom: 14, flexWrap: 'wrap' }}
+            aria-label={e.tabsLabel}
+            style={{ display: 'flex', gap: 6, marginBottom: 16, flexWrap: 'wrap' }}
           >
-            {(
-              [
-                ['layout', e.layout],
-                ['component', e.addComponent],
-                ['theme', e.theme],
-              ] as const
-            ).map(([value, text]) => (
+            {tabs.map((item) => (
               <button
-                key={value}
+                key={item.id}
                 role="tab"
-                aria-selected={tab === value}
-                onClick={() => setTab(value)}
+                aria-selected={tab === item.id}
+                onClick={() => setTab(item.id)}
                 style={{
                   ...ghostBtn,
-                  fontWeight: tab === value ? 700 : 400,
-                  color: tab === value ? 'var(--text)' : 'var(--text-muted)',
-                  borderColor: tab === value ? 'var(--accent)' : 'var(--border)',
+                  fontWeight: tab === item.id ? 700 : 400,
+                  color: tab === item.id ? 'var(--text)' : 'var(--text-muted)',
+                  borderColor: tab === item.id ? 'var(--accent)' : 'var(--border)',
+                  background: tab === item.id ? 'var(--accent-soft)' : 'transparent',
                 }}
               >
-                {text}
+                {item.label}
               </button>
             ))}
           </div>
+
+          {tab === 'styles' && (
+            <>
+              <h3 style={heading}>{t.generation.templates}</h3>
+              <StyleGallery
+                selectedId={galleryId}
+                onSelect={setGalleryId}
+                onApply={applyTemplate}
+              />
+              {galleryNotice && (
+                <p
+                  role="status"
+                  style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 10 }}
+                >
+                  {galleryNotice}
+                </p>
+              )}
+            </>
+          )}
+
+          {tab === 'ai' && (
+            <>
+              <h3 style={heading}>{t.design.ai.title}</h3>
+              <p style={hint}>{t.design.ai.hint}</p>
+              <GenerationModePicker
+                mode={mode}
+                canRepair={Boolean(revisionId)}
+                onChange={changeMode}
+              />
+              {mode === 'theme' && (
+                <div style={{ marginTop: 10 }}>
+                  <label htmlFor="editor-theme-style" style={{ ...label, marginBottom: 4 }}>
+                    {t.generation.baseStyle}
+                  </label>
+                  <select
+                    id="editor-theme-style"
+                    value={templateId ?? TEMPLATES[0].id}
+                    onChange={(event) => setTemplateId(event.target.value)}
+                    style={{ ...input, width: '100%' }}
+                  >
+                    {TEMPLATES.map((template) => (
+                      <option key={template.id} value={template.id}>
+                        {template.name} · {template.era}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <textarea
+                aria-label={t.design.ai.title}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                rows={3}
+                maxLength={2000}
+                placeholder={t.design.ai.placeholder}
+                style={{ ...input, resize: 'vertical', marginTop: 12 }}
+              />
+              <div style={{ display: 'flex', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
+                <button
+                  onClick={() => void generate()}
+                  disabled={busy || description.trim().length === 0}
+                  style={accentBtn}
+                >
+                  {t.design.ai.generate}
+                </button>
+                {runActive && (
+                  <button onClick={() => void stop()} style={ghostBtn}>
+                    {t.design.ai.cancel}
+                  </button>
+                )}
+                {run && (
+                  <span style={{ fontSize: 13, color: 'var(--text-muted)', alignSelf: 'center' }}>
+                    {t.design.ai[run.status]}
+                  </span>
+                )}
+              </div>
+              {alternatives.length > 1 && (
+                <div
+                  style={{
+                    marginTop: 18,
+                    paddingTop: 16,
+                    borderTop: '1px solid var(--border)',
+                  }}
+                >
+                  <IdeaComparison
+                    alternatives={alternatives}
+                    content={content}
+                    busy={busy}
+                    onChoose={chooseIdea}
+                  />
+                  {ideaNotice && (
+                    <p
+                      role="status"
+                      style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 8 }}
+                    >
+                      {ideaNotice}
+                    </p>
+                  )}
+                </div>
+              )}
+            </>
+          )}
 
           {tab === 'theme' && (
             <>
               <h3 style={heading}>{e.theme}</h3>
               <p style={hint}>{e.liveHint}</p>
-              <h4 style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>{e.presets}</h4>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
-                {THEME_PRESETS.map((preset) => (
-                  <button key={preset.name} style={tiny} onClick={() => changeTheme(preset.theme)}>
-                    {preset.name}
-                  </button>
-                ))}
-              </div>
               <label style={label}>{e.layout}</label>
               <select
                 aria-label={e.layout}
@@ -712,9 +763,13 @@ function Editor({
                 }}
                 style={input}
               >
-                {['single', 'two-column', 'sidebar-left', 'sidebar-right'].map((kind) => (
-                  <option key={kind}>{kind}</option>
-                ))}
+                {(['single', 'two-column', 'sidebar-left', 'sidebar-right'] as const).map(
+                  (kind) => (
+                    <option key={kind} value={kind}>
+                      {e.layouts[kind]}
+                    </option>
+                  ),
+                )}
               </select>
 
               <label style={{ ...label, marginTop: 12 }}>{e.palette}</label>
@@ -724,7 +779,7 @@ function Editor({
                   style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}
                 >
                   <input
-                    aria-label={`${e.palette}: ${key}`}
+                    aria-label={`${e.palette}: ${e.paletteLabels[key]}`}
                     type="color"
                     value={document.theme.palette[key]}
                     onChange={(event) =>
@@ -734,7 +789,7 @@ function Editor({
                     }
                     style={{ width: 34, height: 28, border: 0, background: 'none' }}
                   />
-                  <span style={{ fontSize: 12 }}>{key}</span>
+                  <span style={{ fontSize: 12 }}>{e.paletteLabels[key]}</span>
                 </div>
               ))}
 
@@ -782,59 +837,74 @@ function Editor({
                 ))}
               </select>
               {patternBackground && (
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
-                  <select
-                    aria-label={e.pattern}
-                    value={patternBackground.pattern}
-                    onChange={(event) =>
-                      changeTheme({
-                        background: {
-                          ...patternBackground,
-                          pattern: event.target.value as BackgroundPattern,
-                        },
-                      })
-                    }
-                    style={input}
-                  >
-                    {BACKGROUND_PATTERNS.map((pattern) => (
-                      <option key={pattern} value={pattern}>
-                        {e.patterns[pattern]}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    aria-label={e.patternInk}
-                    type="color"
-                    value={patternBackground.ink}
-                    onChange={(event) =>
-                      changeTheme({
-                        background: {
-                          ...patternBackground,
-                          ink: event.target.value,
-                        },
-                      })
-                    }
-                    style={{ width: 34, height: 28, border: 0, background: 'none' }}
-                  />
-                  <select
-                    aria-label={e.patternScale}
-                    value={patternBackground.scale}
-                    onChange={(event) =>
-                      changeTheme({
-                        background: {
-                          ...patternBackground,
-                          scale: event.target.value as PatternScale,
-                        },
-                      })
-                    }
-                    style={input}
-                  >
-                    {PATTERN_SCALES.map((scale) => (
-                      <option key={scale} value={scale}>
-                        {e.patternScales[scale]}
-                      </option>
-                    ))}
-                  </select>
+                <div style={{ ...two, marginTop: 8 }}>
+                  <div>
+                    <label style={label}>{e.pattern}</label>
+                    <select
+                      aria-label={e.pattern}
+                      value={patternBackground.pattern}
+                      onChange={(event) =>
+                        changeTheme({
+                          background: {
+                            ...patternBackground,
+                            pattern: event.target.value as BackgroundPattern,
+                          },
+                        })
+                      }
+                      style={{ ...input, width: '100%' }}
+                    >
+                      {BACKGROUND_PATTERNS.map((pattern) => (
+                        <option key={pattern} value={pattern}>
+                          {e.patterns[pattern]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={label}>{e.patternInk}</label>
+                    <input
+                      aria-label={e.patternInk}
+                      type="color"
+                      value={patternBackground.ink}
+                      onChange={(event) =>
+                        changeTheme({
+                          background: {
+                            ...patternBackground,
+                            ink: event.target.value,
+                          },
+                        })
+                      }
+                      style={{
+                        width: 48,
+                        height: 34,
+                        border: '1px solid var(--border)',
+                        borderRadius: 6,
+                        background: 'none',
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label style={label}>{e.patternScale}</label>
+                    <select
+                      aria-label={e.patternScale}
+                      value={patternBackground.scale}
+                      onChange={(event) =>
+                        changeTheme({
+                          background: {
+                            ...patternBackground,
+                            scale: event.target.value as PatternScale,
+                          },
+                        })
+                      }
+                      style={{ ...input, width: '100%' }}
+                    >
+                      {PATTERN_SCALES.map((scale) => (
+                        <option key={scale} value={scale}>
+                          {e.patternScales[scale]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               )}
               {document.theme.background.kind !== 'solid' &&
@@ -943,6 +1013,7 @@ function Editor({
                   label={e.scale}
                   value={document.theme.typography.scale}
                   options={['compact', 'normal', 'large']}
+                  optionLabel={(option) => e.scales[option as keyof typeof e.scales]}
                   onChange={(value) =>
                     changeTheme({
                       typography: {
@@ -969,6 +1040,7 @@ function Editor({
                   label={e.headingCase}
                   value={document.theme.typography.headingCase}
                   options={['normal', 'uppercase']}
+                  optionLabel={(option) => e.headingCases[option as keyof typeof e.headingCases]}
                   onChange={(value) =>
                     changeTheme({
                       typography: {
@@ -982,6 +1054,9 @@ function Editor({
                   label={e.letterSpacing}
                   value={document.theme.typography.letterSpacing}
                   options={['tight', 'normal', 'wide']}
+                  optionLabel={(option) =>
+                    e.letterSpacings[option as keyof typeof e.letterSpacings]
+                  }
                   onChange={(value) =>
                     changeTheme({
                       typography: {
@@ -995,18 +1070,21 @@ function Editor({
                   label={e.spacing}
                   value={document.theme.spacing}
                   options={['compact', 'normal', 'relaxed']}
+                  optionLabel={(option) => e.spacings[option as keyof typeof e.spacings]}
                   onChange={(value) => changeTheme({ spacing: value as Theme['spacing'] })}
                 />
                 <Choice
                   label={e.shadow}
                   value={document.theme.shadow}
                   options={['none', 'soft', 'strong']}
+                  optionLabel={(option) => e.shadows[option as keyof typeof e.shadows]}
                   onChange={(value) => changeTheme({ shadow: value as Theme['shadow'] })}
                 />
                 <Choice
                   label={e.hover}
                   value={document.theme.hover}
                   options={['none', 'lift', 'accent']}
+                  optionLabel={(option) => e.hovers[option as keyof typeof e.hovers]}
                   onChange={(value) => changeTheme({ hover: value as Theme['hover'] })}
                 />
                 <Choice
@@ -1039,6 +1117,7 @@ function Editor({
                   label={e.borderStyle}
                   value={document.theme.shape.borderStyle}
                   options={['solid', 'dashed', 'dotted', 'double']}
+                  optionLabel={(option) => e.borderStyles[option as keyof typeof e.borderStyles]}
                   onChange={(value) =>
                     changeTheme({
                       shape: {
@@ -1128,15 +1207,14 @@ function Editor({
         <button onClick={() => void save()} disabled={busy} style={accentBtn}>
           {busy ? e.saving : e.save}
         </button>
+        <span aria-live="polite" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+          {saved ? e.saved : job ? e.buildStatuses[job.status] : ''}
+        </span>
         {saved && (
-          <>
-            <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{e.saved}</span>
-            <button onClick={() => router.push('/profile')} style={ghostBtn}>
-              {e.viewProfile}
-            </button>
-          </>
+          <button onClick={() => router.push('/profile')} style={ghostBtn}>
+            {e.viewProfile}
+          </button>
         )}
-        {job && <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{job.status}</span>}
       </div>
     </div>
   );
@@ -1215,7 +1293,7 @@ function LayoutPanel({
               (type === 'links' && content.links.length === 0)
             }
           >
-            + {type}
+            + {e.componentTypes[type]}
           </button>
         ))}
       </div>
@@ -1316,7 +1394,7 @@ function RegionList({
                     cursor: 'pointer',
                   }}
                 >
-                  <strong style={{ fontSize: 13 }}>{component.type}</strong>
+                  <strong style={{ fontSize: 13 }}>{e.componentTypes[component.type]}</strong>
                   <span
                     style={{
                       display: 'block',
@@ -1393,7 +1471,6 @@ function ComponentInspector({
   if (!component) return <p style={hint}>{e.selectComponent}</p>;
   return (
     <div>
-      <p style={hint}>{e.liveHint}</p>
       <div
         style={{
           display: 'flex',
@@ -1404,33 +1481,33 @@ function ComponentInspector({
         }}
       >
         <h3 style={{ ...heading, marginBottom: 0 }}>
-          {e.editComponent}: {component.type}
+          {e.editComponent}: {e.componentTypes[component.type]}
         </h3>
         <button style={{ ...tiny, color: 'var(--error-text)' }} onClick={onRemove}>
           {e.remove}
         </button>
       </div>
-      <p style={{ ...hint, marginTop: -4 }}>
-        <code style={{ fontSize: 11 }}>{component.id}</code>
-      </p>
 
       <div style={two}>
         <Choice
           label={e.surface}
           value={component.style?.surface ?? 'plain'}
           options={['plain', 'card', 'outlined', 'accent']}
+          optionLabel={(option) => e.surfaces[option as keyof typeof e.surfaces]}
           onChange={(value) => onPatch({ style: { ...component.style, surface: value as never } })}
         />
         <Choice
           label={e.align}
           value={component.style?.align ?? 'start'}
           options={['start', 'center', 'end']}
+          optionLabel={(option) => e.aligns[option as keyof typeof e.aligns]}
           onChange={(value) => onPatch({ style: { ...component.style, align: value as never } })}
         />
         <Choice
           label={e.width}
           value={component.style?.width ?? 'normal'}
           options={['narrow', 'normal', 'wide']}
+          optionLabel={(option) => e.widths[option as keyof typeof e.widths]}
           onChange={(value) => onPatch({ style: { ...component.style, width: value as never } })}
         />
       </div>
@@ -1466,6 +1543,7 @@ function ComponentInspector({
             label={e.avatar}
             value={component.avatar}
             options={['none', 'circle', 'rounded', 'square']}
+            optionLabel={(option) => e.avatars[option as keyof typeof e.avatars]}
             onChange={(value) => onPatch({ avatar: value as never })}
           />
         </>
@@ -1486,6 +1564,7 @@ function ComponentInspector({
           label={e.variant}
           value={component.variant}
           options={['plain', 'quote', 'highlight']}
+          optionLabel={(option) => e.variants[option as keyof typeof e.variants]}
           onChange={(value) => onPatch({ variant: value as never })}
         />
       )}
@@ -1495,12 +1574,14 @@ function ComponentInspector({
             label={e.variant}
             value={component.variant}
             options={['plain', 'quote', 'highlight']}
+            optionLabel={(option) => e.variants[option as keyof typeof e.variants]}
             onChange={(value) => onPatch({ variant: value as never })}
           />
           <Choice
             label={e.columns}
             value={component.columns}
             options={['1', 'auto']}
+            optionLabel={(option) => e.columnOptions[option as keyof typeof e.columnOptions]}
             onChange={(value) => onPatch({ columns: value as never })}
           />
         </>
@@ -1510,6 +1591,7 @@ function ComponentInspector({
           label={e.presentation}
           value={component.presentation}
           options={['bullets', 'numbered', 'chips']}
+          optionLabel={(option) => e.listPresentations[option as keyof typeof e.listPresentations]}
           onChange={(value) => onPatch({ presentation: value as never })}
         />
       )}
@@ -1518,6 +1600,9 @@ function ComponentInspector({
           label={e.presentation}
           value={component.presentation}
           options={['rows', 'grid']}
+          optionLabel={(option) =>
+            e.factsPresentations[option as keyof typeof e.factsPresentations]
+          }
           onChange={(value) => onPatch({ presentation: value as never })}
         />
       )}
@@ -1526,6 +1611,9 @@ function ComponentInspector({
           label={e.presentation}
           value={component.presentation}
           options={['buttons', 'list']}
+          optionLabel={(option) =>
+            e.linksPresentations[option as keyof typeof e.linksPresentations]
+          }
           onChange={(value) => onPatch({ presentation: value as never })}
         />
       )}
@@ -1534,6 +1622,7 @@ function ComponentInspector({
           label={e.divider}
           value={component.divider}
           options={['line', 'space', 'dots']}
+          optionLabel={(option) => e.dividers[option as keyof typeof e.dividers]}
           onChange={(value) => onPatch({ divider: value as never })}
         />
       )}
@@ -1561,7 +1650,7 @@ function Choice({
         aria-label={text}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        style={input}
+        style={{ ...input, width: '100%' }}
       >
         {options.map((option) => (
           <option key={option} value={option}>
@@ -1618,7 +1707,7 @@ function ContentChoice({
         aria-label={text}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        style={input}
+        style={{ ...input, width: '100%' }}
       >
         {items.map((item) => (
           <option key={item.id} value={item.id}>

@@ -9,10 +9,9 @@ import type { TemplateCategory } from '../../runtime/document/src/templates.js';
 import { TEMPLATES } from '../../runtime/document/src/templates.js';
 import type { GenerationMode } from '../lib/api';
 import { useTranslation } from '../lib/i18n';
-import { ghostBtn, input } from './shared';
+import { input, label } from './shared';
 
-const PRIMARY_CHOICES = ['new', 'theme', 'ranked', 'repair'] as const;
-type PrimaryChoice = (typeof PRIMARY_CHOICES)[number];
+const MODES: readonly GenerationMode[] = ['plan', 'document', 'theme', 'ranked', 'repair'];
 
 export function GenerationModePicker({
   mode,
@@ -24,95 +23,28 @@ export function GenerationModePicker({
   onChange: (mode: GenerationMode) => void;
 }) {
   const { t } = useTranslation();
-  const creating = mode === 'document' || mode === 'plan';
-  const active: PrimaryChoice =
-    mode === 'document' || mode === 'plan' ? 'new' : (mode as PrimaryChoice);
-  const hint = creating
-    ? mode === 'document'
-      ? t.generation.freeformHint
-      : t.generation.guidedHint
-    : mode === 'repair' && !canRepair
-      ? t.generation.repairUnavailable
-      : t.generation.hints[mode];
-
-  function choose(choice: PrimaryChoice): void {
-    if (choice === 'new') {
-      if (!creating) onChange('plan');
-      return;
-    }
-    onChange(choice);
-  }
-
+  const selectId = useId();
+  const unavailable = mode === 'repair' && !canRepair;
   return (
     <div>
-      <div
-        role="group"
-        aria-label={t.design.ai.title}
-        style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}
+      <label htmlFor={selectId} style={{ ...label, marginBottom: 4 }}>
+        {t.generation.modeLabel}
+      </label>
+      <select
+        id={selectId}
+        aria-label={t.generation.modeLabel}
+        value={mode}
+        onChange={(event) => onChange(event.target.value as GenerationMode)}
+        style={{ ...input, width: '100%' }}
       >
-        {PRIMARY_CHOICES.map((choice) => {
-          const disabled = choice === 'repair' && !canRepair;
-          const selected = active === choice;
-          return (
-            <button
-              key={choice}
-              type="button"
-              aria-pressed={selected}
-              disabled={disabled}
-              onClick={() => choose(choice)}
-              style={{
-                ...ghostBtn,
-                fontWeight: selected ? 700 : 500,
-                color: selected ? 'var(--accent)' : 'var(--text-muted)',
-                borderColor: selected ? 'var(--accent)' : 'var(--border)',
-                background: selected ? 'var(--accent-soft)' : 'transparent',
-                opacity: disabled ? 0.5 : 1,
-                cursor: disabled ? 'not-allowed' : 'pointer',
-              }}
-            >
-              {choice === 'new' ? t.generation.newDesign : t.generation.modes[choice]}
-            </button>
-          );
-        })}
-      </div>
-      {creating && (
-        <div style={{ marginTop: 9 }}>
-          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t.generation.strategy}</span>
-          <div
-            role="group"
-            aria-label={t.generation.strategy}
-            style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}
-          >
-            {(['plan', 'document'] as const).map((strategy) => {
-              const selected = mode === strategy;
-              return (
-                <button
-                  key={strategy}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => onChange(strategy)}
-                  style={{
-                    ...ghostBtn,
-                    fontSize: 12,
-                    padding: '5px 9px',
-                    fontWeight: selected ? 700 : 500,
-                    color: selected ? 'var(--accent)' : 'var(--text-muted)',
-                    borderColor: selected ? 'var(--accent)' : 'var(--border)',
-                    background: selected ? 'var(--accent-soft)' : 'transparent',
-                  }}
-                >
-                  {strategy === 'plan' ? t.generation.guided : t.generation.freeform}
-                  {strategy === 'plan' && (
-                    <span style={{ ...badge, marginLeft: 6 }}>{t.generation.recommended}</span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+        {MODES.map((choice) => (
+          <option key={choice} value={choice} disabled={choice === 'repair' && !canRepair}>
+            {t.generation.modes[choice]}
+          </option>
+        ))}
+      </select>
       <p aria-live="polite" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 7 }}>
-        {hint}
+        {unavailable ? t.generation.repairUnavailable : t.generation.hints[mode]}
       </p>
     </div>
   );
@@ -141,6 +73,7 @@ export function TemplatePicker({
   const [filter, setFilter] = useState<TemplateFilter>('trending');
   const [query, setQuery] = useState('');
   const searchId = useId();
+  const filterId = useId();
   const text = hint === undefined ? t.generation.templateHint : hint;
   const visible = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase();
@@ -174,8 +107,8 @@ export function TemplatePicker({
     <div>
       {text && <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 9 }}>{text}</p>}
       <div style={catalogControls}>
-        <div style={{ minWidth: 'min(100%, 210px)', flex: 1 }}>
-          <label htmlFor={searchId} style={{ display: 'block', fontSize: 11, marginBottom: 4 }}>
+        <div style={{ minWidth: 'min(100%, 180px)', flex: 1 }}>
+          <label htmlFor={searchId} style={filterLabel}>
             {t.generation.templateSearch}
           </label>
           <input
@@ -187,32 +120,23 @@ export function TemplatePicker({
             style={{ ...input, width: '100%', padding: '7px 10px', fontSize: 12 }}
           />
         </div>
-        <div
-          role="group"
-          aria-label={t.generation.templateFilter}
-          style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'end' }}
-        >
-          {FILTERS.map((choice) => {
-            const selected = filter === choice;
-            return (
-              <button
-                key={choice}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => setFilter(choice)}
-                style={{
-                  ...ghostBtn,
-                  padding: '5px 8px',
-                  fontSize: 11,
-                  color: selected ? 'var(--accent)' : 'var(--text-muted)',
-                  borderColor: selected ? 'var(--accent)' : 'var(--border)',
-                  background: selected ? 'var(--accent-soft)' : 'transparent',
-                }}
-              >
+        <div style={{ minWidth: 128 }}>
+          <label htmlFor={filterId} style={filterLabel}>
+            {t.generation.templateFilter}
+          </label>
+          <select
+            id={filterId}
+            aria-label={t.generation.templateFilter}
+            value={filter}
+            onChange={(event) => setFilter(event.target.value as TemplateFilter)}
+            style={{ ...input, width: '100%', padding: '7px 9px', fontSize: 12 }}
+          >
+            {FILTERS.map((choice) => (
+              <option key={choice} value={choice}>
                 {t.generation.filters[choice]}
-              </button>
-            );
-          })}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
       <p aria-live="polite" style={{ fontSize: 11, color: 'var(--text-muted)', margin: '8px 0' }}>
@@ -221,10 +145,9 @@ export function TemplatePicker({
       {visible.length === 0 ? (
         <p style={emptyCatalog}>{t.generation.noMatchingTemplates}</p>
       ) : (
-        <div style={catalogGrid}>
+        <div className="os-template-grid" style={catalogGrid}>
           {visible.map((template) => {
             const selected = selectedId === template.id;
-            const typography = template.defaultTheme.typography;
             return (
               <button
                 key={template.id}
@@ -242,23 +165,9 @@ export function TemplatePicker({
                   theme={template.defaultTheme}
                   divider={template.composition.divider}
                 />
-                <span style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <span style={badge}>{t.generation.filters[template.category]}</span>
-                  <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{template.era}</span>
-                  {template.trending && (
-                    <span style={badge}>★ {t.generation.filters.trending}</span>
-                  )}
-                </span>
                 <strong style={{ fontSize: 13 }}>{template.name}</strong>
-                <span style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.45 }}>
-                  {template.description[locale]}
-                </span>
-                <span style={{ fontSize: 10, color: 'var(--text-muted)', lineHeight: 1.4 }}>
-                  {FONT_CATALOG[typography.headingFont].name} ·{' '}
-                  {template.composition.contentSurface}
-                  {template.composition.divider
-                    ? ` · ${template.composition.divider.type}/${template.composition.divider.surface}`
-                    : ` · ${t.generation.noDivider}`}
+                <span style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.35 }}>
+                  {template.era} · {t.generation.filters[template.category]}
                 </span>
               </button>
             );
@@ -367,42 +276,36 @@ function backgroundValue(theme: Theme): string {
 
 const catalogControls: CSSProperties = {
   display: 'flex',
-  gap: 10,
+  gap: 8,
   alignItems: 'end',
   flexWrap: 'wrap',
 };
 
+const filterLabel: CSSProperties = {
+  display: 'block',
+  fontSize: 11,
+  color: 'var(--text-muted)',
+  marginBottom: 4,
+};
+
 const catalogGrid: CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fill, minmax(185px, 1fr))',
-  gap: 10,
+  gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))',
+  gap: 9,
 };
 
 const preview: CSSProperties = {
   width: '100%',
-  minHeight: 92,
-  padding: 12,
+  minHeight: 84,
+  padding: 10,
   border: '1px solid var(--border)',
   borderRadius: 7,
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',
   justifyContent: 'center',
-  gap: 8,
+  gap: 7,
   overflow: 'hidden',
-};
-
-const badge: CSSProperties = {
-  display: 'inline-block',
-  width: 'fit-content',
-  padding: '1px 5px',
-  border: '1px solid var(--border)',
-  borderRadius: 999,
-  color: 'var(--text-muted)',
-  background: 'var(--surface)',
-  fontSize: 10,
-  fontWeight: 600,
-  lineHeight: 1.5,
 };
 
 const emptyCatalog: CSSProperties = {

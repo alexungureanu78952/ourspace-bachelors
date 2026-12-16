@@ -6,7 +6,7 @@ Status: implemented 2026-12-16. The source of truth is `runtime/document/src/sty
 
 The catalog gives creators a broad set of starting points without asking them to write a design brief. Every entry is a typed theme plus a deterministic component recipe, not a prompt-only name. The same definitions feed:
 
-- an inline style gallery inside the visual editor's catalog section, with a large live preview of the selected preset rendered from the creator's own content;
+- a Styles tab inside the visual editor with a large live preview of the selected preset rendered from the creator's own content and an Apply this style action;
 - the searchable/filterable visual-editor catalog and theme-only selector;
 - exact no-AI template application;
 - freeform document generation (prompt `profile-prompt-v5`);

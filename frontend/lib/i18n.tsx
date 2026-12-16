@@ -233,6 +233,60 @@ export type Translations = {
     editComponent: string;
     layoutHint: string;
     fallbackError: string;
+    stylePreviewNote: string;
+    openBuiltPage: string;
+    tabsLabel: string;
+    tabs: { styles: string; layout: string; component: string; theme: string; ai: string };
+    componentTypes: {
+      header: string;
+      about: string;
+      section: string;
+      sections: string;
+      list: string;
+      facts: string;
+      links: string;
+      divider: string;
+    };
+    layouts: {
+      single: string;
+      'two-column': string;
+      'sidebar-left': string;
+      'sidebar-right': string;
+    };
+    surfaces: { plain: string; card: string; outlined: string; accent: string };
+    aligns: { start: string; center: string; end: string };
+    widths: { narrow: string; normal: string; wide: string };
+    variants: { plain: string; quote: string; highlight: string };
+    listPresentations: { bullets: string; numbered: string; chips: string };
+    factsPresentations: { rows: string; grid: string };
+    linksPresentations: { buttons: string; list: string };
+    avatars: { none: string; circle: string; rounded: string; square: string };
+    dividers: { line: string; space: string; dots: string };
+    paletteLabels: {
+      background: string;
+      surface: string;
+      text: string;
+      mutedText: string;
+      accent: string;
+      accentText: string;
+      border: string;
+    };
+    scales: { compact: string; normal: string; large: string };
+    headingCases: { normal: string; uppercase: string };
+    letterSpacings: { tight: string; normal: string; wide: string };
+    spacings: { compact: string; normal: string; relaxed: string };
+    shadows: { none: string; soft: string; strong: string };
+    hovers: { none: string; lift: string; accent: string };
+    borderStyles: { solid: string; dashed: string; dotted: string; double: string };
+    columnOptions: { '1': string; auto: string };
+    buildStatuses: {
+      queued: string;
+      running: string;
+      succeeded: string;
+      failed: string;
+      rejected: string;
+      cancelled: string;
+    };
   };
   generation: {
     modes: {
@@ -242,13 +296,8 @@ export type Translations = {
       ranked: string;
       repair: string;
     };
-    newDesign: string;
-    strategy: string;
-    guided: string;
-    freeform: string;
-    recommended: string;
-    guidedHint: string;
-    freeformHint: string;
+    modeLabel: string;
+    baseStyle: string;
     compareTitle: string;
     compareHint: string;
     bestMatch: string;
@@ -264,14 +313,12 @@ export type Translations = {
     };
     templates: string;
     templateHint: string;
-    templateApplyHint: string;
     preview: string;
     templateSearch: string;
     templateSearchPlaceholder: string;
     templateFilter: string;
     templateResults: string;
     noMatchingTemplates: string;
-    noDivider: string;
     filters: {
       trending: string;
       all: string;
@@ -280,7 +327,7 @@ export type Translations = {
       modern: string;
       seasonal: string;
     };
-    useTemplate: string;
+    applyTemplate: string;
     templateApplied: string;
     repairUnavailable: string;
   };
@@ -510,9 +557,9 @@ const translations: Record<Locale, Translations> = {
     },
     editor: {
       open: 'Visual editor',
-      title: 'Design without code',
+      title: 'Design your page',
       subtitle:
-        'Arrange components and set a theme. The preview uses the same compiler and validator as the build worker. Saving creates a document revision and builds it.',
+        'Pick a starting style or describe the look you want, then fine-tune the details. The preview updates as you edit.',
       main: 'Main column',
       aside: 'Aside',
       addComponent: 'Add',
@@ -537,7 +584,7 @@ const translations: Record<Locale, Translations> = {
       toMain: 'To main',
       remove: 'Remove',
       theme: 'Theme',
-      palette: 'Palette',
+      palette: 'Colours',
       backgroundKind: 'Background',
       backgroundKinds: {
         solid: 'Solid',
@@ -562,14 +609,14 @@ const translations: Record<Locale, Translations> = {
       stops: 'Stops',
       headingFont: 'Heading font',
       bodyFont: 'Body font',
-      scale: 'Scale',
+      scale: 'Text size',
       headingWeight: 'Heading weight',
       headingCase: 'Heading case',
       letterSpacing: 'Letter spacing',
       spacing: 'Spacing',
       shadow: 'Shadow',
-      hover: 'Hover',
-      radius: 'Radius',
+      hover: 'Hover effect',
+      radius: 'Corner rounding',
       borderWidth: 'Border width',
       borderStyle: 'Border style',
       contrast: 'Contrast warnings',
@@ -577,7 +624,7 @@ const translations: Record<Locale, Translations> = {
       previewEmpty: 'Add a header to see the profile.',
       save: 'Save and build',
       saving: 'Saving…',
-      saved: 'Saved. The preview updates when the build finishes.',
+      saved: 'Saved. Your page is up to date.',
       diagnostics: 'Build problems',
       fromTemplate: 'Started from a template; your current revision is code.',
       fromCurrent: 'Started from your current layout.',
@@ -590,24 +637,78 @@ const translations: Record<Locale, Translations> = {
       layoutHint:
         'Drag cards or use the arrows. Select a card to edit its properties; the preview follows every change.',
       fallbackError: 'Something went wrong.',
+      stylePreviewNote:
+        'This is how the selected style looks with your content. Apply it to keep editing.',
+      openBuiltPage: 'Open built page',
+      tabsLabel: 'Editor sections',
+      tabs: {
+        styles: 'Styles',
+        layout: 'Layout',
+        component: 'Selected block',
+        theme: 'Theme',
+        ai: 'AI design',
+      },
+      componentTypes: {
+        header: 'Header',
+        about: 'About',
+        section: 'Section',
+        sections: 'All sections',
+        list: 'List',
+        facts: 'Facts',
+        links: 'Links',
+        divider: 'Divider',
+      },
+      layouts: {
+        single: 'Single column',
+        'two-column': 'Two columns',
+        'sidebar-left': 'Sidebar on the left',
+        'sidebar-right': 'Sidebar on the right',
+      },
+      surfaces: { plain: 'Plain', card: 'Card', outlined: 'Outlined', accent: 'Accent' },
+      aligns: { start: 'Start', center: 'Center', end: 'End' },
+      widths: { narrow: 'Narrow', normal: 'Normal', wide: 'Wide' },
+      variants: { plain: 'Plain', quote: 'Quote', highlight: 'Highlight' },
+      listPresentations: { bullets: 'Bullets', numbered: 'Numbered', chips: 'Chips' },
+      factsPresentations: { rows: 'Rows', grid: 'Grid' },
+      linksPresentations: { buttons: 'Buttons', list: 'List' },
+      avatars: { none: 'None', circle: 'Circle', rounded: 'Rounded', square: 'Square' },
+      dividers: { line: 'Line', space: 'Space', dots: 'Dots' },
+      paletteLabels: {
+        background: 'Page background',
+        surface: 'Card surface',
+        text: 'Primary text',
+        mutedText: 'Secondary text',
+        accent: 'Accent',
+        accentText: 'Text on accent',
+        border: 'Border',
+      },
+      scales: { compact: 'Compact', normal: 'Normal', large: 'Large' },
+      headingCases: { normal: 'Normal case', uppercase: 'Uppercase' },
+      letterSpacings: { tight: 'Tight', normal: 'Normal', wide: 'Wide' },
+      spacings: { compact: 'Compact', normal: 'Normal', relaxed: 'Relaxed' },
+      shadows: { none: 'None', soft: 'Soft', strong: 'Strong' },
+      hovers: { none: 'None', lift: 'Lift', accent: 'Accent border' },
+      borderStyles: { solid: 'Solid', dashed: 'Dashed', dotted: 'Dotted', double: 'Double' },
+      columnOptions: { '1': 'One column', auto: 'Responsive columns' },
+      buildStatuses: {
+        queued: 'Waiting to build…',
+        running: 'Building your page…',
+        succeeded: 'Saved and built.',
+        failed: 'Build failed.',
+        rejected: 'The build found problems.',
+        cancelled: 'Build cancelled.',
+      },
     },
     generation: {
       modes: {
-        document: 'Redesign',
-        plan: 'Design plan',
-        theme: 'Theme only',
-        ranked: 'Compare ideas',
-        repair: 'Fix current page',
+        document: 'A custom layout',
+        plan: 'A full page design',
+        theme: 'Change colours and fonts only',
+        ranked: 'Show me a few ideas',
+        repair: 'Fix problems on this page',
       },
-      newDesign: 'New design',
-      strategy: 'How AI should build it',
-      guided: 'Template-guided',
-      freeform: 'Custom layout',
-      recommended: 'Recommended',
-      guidedHint:
-        'Recommended for most people: AI picks a complete style recipe from the catalog. Predictable, editable and faithful to the preset.',
-      freeformHint:
-        'AI composes supported components itself, using the same style catalog for inspiration. More varied, but it may need repairs.',
+      modeLabel: 'What should AI do?',
+      baseStyle: 'Base style',
       compareTitle: 'Compare ideas',
       compareHint:
         'The best match is applied first. Preview another idea and use it if you prefer it.',
@@ -616,23 +717,20 @@ const translations: Record<Locale, Translations> = {
       useIdea: 'Use this idea',
       ideaApplied: 'Idea applied and built.',
       hints: {
-        document: 'A full page generated from your description.',
-        plan: 'AI picks a template, theme and layout; the compiler builds the page.',
-        theme: 'Keep a template and let AI choose only colors and typography.',
-        ranked: 'AI proposes 2–3 template-guided plans; the best validated one is applied.',
-        repair: 'Improve the current page and fix build problems without redesigning it.',
+        document: 'AI arranges supported blocks in a custom layout from your description.',
+        plan: 'AI picks a style from the catalogue and builds a clean page around your content.',
+        theme: 'Keep your current layout and let AI choose new colours and fonts.',
+        ranked: 'AI proposes a couple of design options; preview them and choose the one you like.',
+        repair: 'Fix build problems on the current page without redesigning it.',
       },
       templates: 'Style catalog',
-      templateHint: 'Choose a layout and era. The layout stays fixed; AI only changes the theme.',
-      templateApplyHint:
-        'Start with an exact preset — no AI needed. Search by era, mood or font, then preview it with your own content and save.',
-      preview: 'Live preview with your content',
+      templateHint: 'Pick a style to preview it with your content, then apply it.',
+      preview: 'Preview with your content',
       templateSearch: 'Search styles',
       templateSearchPlaceholder: 'Try MySpace, clean, Verdana, Christmas…',
       templateFilter: 'Filter styles',
-      templateResults: 'Styles: {count}',
+      templateResults: '{count} styles',
       noMatchingTemplates: 'No styles match. Try another search or category.',
-      noDivider: 'no divider',
       filters: {
         trending: 'Trending',
         all: 'All',
@@ -641,8 +739,8 @@ const translations: Record<Locale, Translations> = {
         modern: 'Modern',
         seasonal: 'Seasonal',
       },
-      useTemplate: 'Use template without AI',
-      templateApplied: 'Template applied to the editor.',
+      applyTemplate: 'Apply this style',
+      templateApplied: 'Style applied. You can fine-tune it in Theme or save your page.',
       repairUnavailable: 'Open a page first to repair it.',
     },
     design: {
@@ -876,9 +974,9 @@ const translations: Record<Locale, Translations> = {
     },
     editor: {
       open: 'Editor vizual',
-      title: 'Proiectează fără cod',
+      title: 'Creează-ți pagina',
       subtitle:
-        'Aranjează componentele și alege o temă. Previzualizarea folosește același compilator și validator ca workerul de compilare. Salvează o revizie de document și o compilează.',
+        'Alege un stil de pornire sau descrie cum vrei să arate pagina, apoi ajustează detaliile. Previzualizarea se actualizează pe măsură ce editezi.',
       main: 'Coloana principală',
       aside: 'Coloana laterală',
       addComponent: 'Adaugă',
@@ -903,7 +1001,7 @@ const translations: Record<Locale, Translations> = {
       toMain: 'În principal',
       remove: 'Elimină',
       theme: 'Temă',
-      palette: 'Paletă',
+      palette: 'Culori',
       backgroundKind: 'Fundal',
       backgroundKinds: {
         solid: 'Solid',
@@ -928,14 +1026,14 @@ const translations: Record<Locale, Translations> = {
       stops: 'Opriri',
       headingFont: 'Font titluri',
       bodyFont: 'Font text',
-      scale: 'Scară',
+      scale: 'Mărime text',
       headingWeight: 'Greutate titluri',
       headingCase: 'Majuscule titluri',
       letterSpacing: 'Spațiere litere',
       spacing: 'Spațiere',
       shadow: 'Umbră',
-      hover: 'Hover',
-      radius: 'Rază',
+      hover: 'Efect hover',
+      radius: 'Rotunjire colțuri',
       borderWidth: 'Grosime bordură',
       borderStyle: 'Stil bordură',
       contrast: 'Avertismente de contrast',
@@ -943,7 +1041,7 @@ const translations: Record<Locale, Translations> = {
       previewEmpty: 'Adaugă un antet pentru a vedea profilul.',
       save: 'Salvează și compilează',
       saving: 'Se salvează…',
-      saved: 'Salvat. Previzualizarea se actualizează când compilarea se termină.',
+      saved: 'Salvat. Pagina ta este la zi.',
       diagnostics: 'Probleme de compilare',
       fromTemplate: 'Pornit de la un șablon; revizia actuală este cod.',
       fromCurrent: 'Pornit de la aspectul actual.',
@@ -956,24 +1054,78 @@ const translations: Record<Locale, Translations> = {
       layoutHint:
         'Trage cardurile sau folosește săgețile. Selectează un card pentru a-i edita proprietățile; previzualizarea urmează fiecare modificare.',
       fallbackError: 'Ceva nu a mers greșit.',
+      stylePreviewNote:
+        'Așa arată stilul selectat cu conținutul tău. Aplică-l pentru a continua editarea.',
+      openBuiltPage: 'Deschide pagina compilată',
+      tabsLabel: 'Secțiunile editorului',
+      tabs: {
+        styles: 'Stiluri',
+        layout: 'Aspect',
+        component: 'Bloc selectat',
+        theme: 'Temă',
+        ai: 'Design AI',
+      },
+      componentTypes: {
+        header: 'Antet',
+        about: 'Despre',
+        section: 'Secțiune',
+        sections: 'Toate secțiunile',
+        list: 'Listă',
+        facts: 'Fapte',
+        links: 'Linkuri',
+        divider: 'Separator',
+      },
+      layouts: {
+        single: 'O coloană',
+        'two-column': 'Două coloane',
+        'sidebar-left': 'Bara laterală în stânga',
+        'sidebar-right': 'Bara laterală în dreapta',
+      },
+      surfaces: { plain: 'Simplu', card: 'Card', outlined: 'Conturat', accent: 'Accent' },
+      aligns: { start: 'Început', center: 'Centru', end: 'Sfârșit' },
+      widths: { narrow: 'Îngust', normal: 'Normal', wide: 'Lat' },
+      variants: { plain: 'Simplu', quote: 'Citat', highlight: 'Evidențiat' },
+      listPresentations: { bullets: 'Buline', numbered: 'Numerotat', chips: 'Etichete' },
+      factsPresentations: { rows: 'Rânduri', grid: 'Grilă' },
+      linksPresentations: { buttons: 'Butoane', list: 'Listă' },
+      avatars: { none: 'Fără', circle: 'Cerc', rounded: 'Rotunjit', square: 'Pătrat' },
+      dividers: { line: 'Linie', space: 'Spațiu', dots: 'Puncte' },
+      paletteLabels: {
+        background: 'Fundal pagină',
+        surface: 'Suprafață card',
+        text: 'Text principal',
+        mutedText: 'Text secundar',
+        accent: 'Accent',
+        accentText: 'Text pe accent',
+        border: 'Bordură',
+      },
+      scales: { compact: 'Compact', normal: 'Normal', large: 'Mare' },
+      headingCases: { normal: 'Normal', uppercase: 'Majuscule' },
+      letterSpacings: { tight: 'Strâns', normal: 'Normal', wide: 'Lat' },
+      spacings: { compact: 'Compact', normal: 'Normal', relaxed: 'Relaxat' },
+      shadows: { none: 'Fără', soft: 'Discretă', strong: 'Puternică' },
+      hovers: { none: 'Fără', lift: 'Ridicare', accent: 'Bordură accent' },
+      borderStyles: { solid: 'Solidă', dashed: 'Întreruptă', dotted: 'Punctată', double: 'Dublă' },
+      columnOptions: { '1': 'O coloană', auto: 'Coloane responsive' },
+      buildStatuses: {
+        queued: 'Se pregătește compilarea…',
+        running: 'Se construiește pagina…',
+        succeeded: 'Salvat și compilat.',
+        failed: 'Compilarea a eșuat.',
+        rejected: 'Compilarea a găsit probleme.',
+        cancelled: 'Compilare anulată.',
+      },
     },
     generation: {
       modes: {
-        document: 'Reproiectează',
-        plan: 'Plan de design',
-        theme: 'Doar tema',
-        ranked: 'Compară idei',
-        repair: 'Repară pagina',
+        document: 'Un aspect personalizat',
+        plan: 'Un design complet de pagină',
+        theme: 'Schimbă doar culorile și fonturile',
+        ranked: 'Arată-mi câteva idei',
+        repair: 'Repară problemele acestei pagini',
       },
-      newDesign: 'Design nou',
-      strategy: 'Cum construiește AI-ul',
-      guided: 'Ghidat de șablon',
-      freeform: 'Aspect personalizat',
-      recommended: 'Recomandat',
-      guidedHint:
-        'Recomandat pentru majoritatea: AI-ul alege o rețetă completă din catalog. Previzibil, editabil și fidel presetării.',
-      freeformHint:
-        'AI-ul compune singur componentele suportate, inspirându-se din același catalog. Mai variat, dar poate necesita reparări.',
+      modeLabel: 'Ce ar trebui să facă AI-ul?',
+      baseStyle: 'Stil de bază',
       compareTitle: 'Compară ideile',
       compareHint:
         'Cea mai bună potrivire este aplicată prima. Previzualizează altă idee și folosește-o dacă o preferi.',
@@ -982,23 +1134,22 @@ const translations: Record<Locale, Translations> = {
       useIdea: 'Folosește această idee',
       ideaApplied: 'Ideea a fost aplicată și compilată.',
       hints: {
-        document: 'O pagină completă generată din descrierea ta.',
-        plan: 'AI-ul alege șablonul, tema și aspectul; compilatorul construiește pagina.',
-        theme: 'Păstrează un șablon și lasă AI-ul să aleagă doar culorile și tipografia.',
-        ranked: 'AI-ul propune 2–3 planuri ghidate de șablon; cel mai bun validat este aplicat.',
-        repair: 'Îmbunătățește pagina curentă și repară problemele fără a o reproiecta.',
+        document:
+          'AI-ul aranjează blocurile suportate într-un aspect personalizat pornind de la descrierea ta.',
+        plan: 'AI-ul alege un stil din catalog și construiește o pagină curată în jurul conținutului tău.',
+        theme: 'Păstrează aspectul actual și lasă AI-ul să aleagă culori și fonturi noi.',
+        ranked:
+          'AI-ul propune câteva variante de design; previzualizează-le și alege-o pe cea preferată.',
+        repair: 'Repară problemele de compilare ale paginii curente fără a o reproiecta.',
       },
       templates: 'Catalog de stiluri',
-      templateHint: 'Alege aspectul și epoca. Aspectul rămâne fix; AI-ul schimbă doar tema.',
-      templateApplyHint:
-        'Pornește de la o presetare exactă, fără AI. Caută după epocă, atmosferă sau font, apoi previzualizeaz-o cu propriul conținut și salvează.',
-      preview: 'Previzualizare live cu conținutul tău',
+      templateHint: 'Alege un stil pentru a-l previzualiza cu conținutul tău, apoi aplică-l.',
+      preview: 'Previzualizare cu conținutul tău',
       templateSearch: 'Caută stiluri',
       templateSearchPlaceholder: 'Încearcă MySpace, minimalist, Verdana, Crăciun…',
       templateFilter: 'Filtrează stilurile',
-      templateResults: 'Stiluri: {count}',
+      templateResults: '{count} stiluri',
       noMatchingTemplates: 'Niciun stil nu se potrivește. Încearcă altă căutare sau categorie.',
-      noDivider: 'fără separator',
       filters: {
         trending: 'Populare',
         all: 'Toate',
@@ -1007,8 +1158,8 @@ const translations: Record<Locale, Translations> = {
         modern: 'Moderne',
         seasonal: 'Sezoniere',
       },
-      useTemplate: 'Folosește șablonul fără AI',
-      templateApplied: 'Șablonul a fost aplicat în editor.',
+      applyTemplate: 'Aplică stilul',
+      templateApplied: 'Stil aplicat. Îl poți ajusta în Temă sau salva pagina.',
       repairUnavailable: 'Deschide mai întâi o pagină pentru a o repara.',
     },
     design: {

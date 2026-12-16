@@ -229,9 +229,27 @@ textarea::placeholder {
 }
 
 .os-style-gallery {
-  display: grid;
-  gap: 18px;
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.os-style-gallery-selected {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.os-style-gallery .os-template-grid {
+  max-height: 430px;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 @media (min-width: 960px) {
@@ -245,17 +263,6 @@ textarea::placeholder {
 
   /* Keep the preview visible while the controls scroll. */
   .os-editor-grid > section:first-child {
-    position: sticky;
-    top: 84px;
-  }
-}
-
-@media (min-width: 1100px) {
-  .os-style-gallery {
-    grid-template-columns: minmax(0, 3fr) minmax(20rem, 2fr);
-  }
-
-  .os-style-gallery-preview {
     position: sticky;
     top: 84px;
   }

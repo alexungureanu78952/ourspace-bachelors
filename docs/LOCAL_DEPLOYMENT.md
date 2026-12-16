@@ -22,6 +22,14 @@ npm run local:rebuild bff
 
 Without it, https://app.localhost:7443 keeps serving the frontend from the previous image.
 
+The worker and generator images embed the document schema/validator and the LLM prompts. After changing `runtime/`, rebuild those images too:
+
+```powershell
+npm run local:rebuild worker generator
+```
+
+Otherwise the editor can apply a style whose schema value (for example a `pattern` background) is rejected by the older build worker.
+
 - Application/BFF: https://app.localhost:7443
 - Accounts/registration: https://identity.localhost:7443/account/register
 - Local mailbox: http://localhost:8025

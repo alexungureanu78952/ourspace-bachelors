@@ -38,10 +38,10 @@ public sealed class PublicationValidationRejectedException(string code, Publicat
 /// </summary>
 public sealed class PublicationOperations(
     IProfileStore profiles, IRevisionStore revisions, IBuildStore builds, IPublicationStore publications,
-    IModerationStore moderation, IArtifactRevocationStore revocations, ICurrentUser currentUser, TimeProvider clock,
-    ArtifactRenditionPlanner renditions)
+    IModerationStore moderation, IArtifactRevocationStore revocations, ICurrentUser currentUser,
+    IAccountEligibilityService eligibility, TimeProvider clock, ArtifactRenditionPlanner renditions)
 {
-    private readonly ProfileAccess access = new(currentUser, profiles);
+    private readonly ProfileAccess access = new(currentUser, profiles, eligibility);
 
     /// <summary>A restore either commits immediately or asks for a cold version to be re-rendered first.</summary>
     public sealed record RestorePublicationResult(PublicationResponse? Publication, BuildJobResponse? RenderJob);

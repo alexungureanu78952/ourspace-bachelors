@@ -15,7 +15,7 @@ public sealed class ProfileExceptionHandler(IProblemDetailsService problems) : I
             or ContentVersionMismatchException or PublicationVersionMismatchException or PublicationRejectedException
             or PublicationValidationRejectedException or PublicationModerationRejectedException
             or ModerationForbiddenException or ModerationStateException or StaleModerationLeaseException
-            or StaleAvatarLeaseException))
+            or StaleAvatarLeaseException or EligibilityAuthorityUnavailableException))
         {
             return false;
         }
@@ -40,6 +40,7 @@ public sealed class ProfileExceptionHandler(IProblemDetailsService problems) : I
             ModerationForbiddenException => (StatusCodes.Status403Forbidden, "Moderator access required"),
             ModerationStateException => (StatusCodes.Status409Conflict, "Moderation state changed"),
             StaleModerationLeaseException => (StatusCodes.Status409Conflict, "Moderation lease not held"),
+            EligibilityAuthorityUnavailableException => (StatusCodes.Status503ServiceUnavailable, "Account eligibility unavailable"),
             _ => (StatusCodes.Status401Unauthorized, "Authentication required"),
         };
         httpContext.Response.StatusCode = status;

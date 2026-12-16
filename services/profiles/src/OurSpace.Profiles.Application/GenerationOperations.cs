@@ -16,9 +16,9 @@ public sealed record GenerationRunResponse(
 /// <summary>Creator-facing AI generation operations. Ownership always resolves through <see cref="ProfileAccess"/>.</summary>
 public sealed class GenerationOperations(
     IProfileStore profiles, IRevisionStore revisions, IGenerationStore generations, ICurrentUser currentUser,
-    GenerationSettings settings, TimeProvider clock)
+    IAccountEligibilityService eligibility, GenerationSettings settings, TimeProvider clock)
 {
-    private readonly ProfileAccess access = new(currentUser, profiles);
+    private readonly ProfileAccess access = new(currentUser, profiles, eligibility);
 
     public async Task<GenerationRunResponse?> StartAsync(
         Guid profileId, string prompt, Guid? baseRevisionId, string mode, string? templateId,
@@ -79,10 +79,10 @@ public sealed class GenerationOperations(
 
     private async Task<GenerationRun?> FindOwnedRunAsync(Guid runId, CancellationToken cancellationToken)
     {
-        access.RequireUser();
+        var userId = await access.RequireUserAsync(cancellationToken);
         var run = await generations.FindRunAsync(runId, cancellationToken);
         if (run is null) return null;
-        var (_, profile) = await access.FindOwnedAsync(run.ProfileId, cancellationToken);
+        var profile = await access.FindOwnedForUserAsync(userId, run.ProfileId, cancellationToken);
         return profile is null ? null : run;
     }
 

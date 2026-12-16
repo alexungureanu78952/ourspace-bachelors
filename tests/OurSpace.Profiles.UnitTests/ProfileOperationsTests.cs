@@ -11,7 +11,7 @@ public sealed class ProfileOperationsTests
     {
         var owner = Guid.NewGuid();
         var store = new MemoryStore();
-        var operations = new ProfileOperations(store, new FakeUser(owner), TimeProvider.System);
+        var operations = new ProfileOperations(store, new FakeUser(owner), new FakeAccountEligibility(), TimeProvider.System);
         var result = await operations.CreateAsync("  Alex  ", string.Empty, CancellationToken.None);
         Assert.Equal(owner, result.OwnerId);
         Assert.Equal("Alex", result.DisplayName);
@@ -23,9 +23,9 @@ public sealed class ProfileOperationsTests
     {
         var owner = Guid.NewGuid();
         var store = new MemoryStore();
-        var creator = new ProfileOperations(store, new FakeUser(owner), TimeProvider.System);
+        var creator = new ProfileOperations(store, new FakeUser(owner), new FakeAccountEligibility(), TimeProvider.System);
         var profile = await creator.CreateAsync("Alex", string.Empty, CancellationToken.None);
-        var reader = new ProfileOperations(store, new FakeUser(Guid.NewGuid()), TimeProvider.System);
+        var reader = new ProfileOperations(store, new FakeUser(Guid.NewGuid()), new FakeAccountEligibility(), TimeProvider.System);
         Assert.Null(await reader.GetAsync(profile.Id, CancellationToken.None));
         Assert.NotNull(await creator.GetAsync(profile.Id, CancellationToken.None));
     }
@@ -34,7 +34,7 @@ public sealed class ProfileOperationsTests
     public async Task AnonymousOperationsFailBeforeStorageIsTouched()
     {
         var store = new MemoryStore();
-        var operations = new ProfileOperations(store, new FakeUser(null), TimeProvider.System);
+        var operations = new ProfileOperations(store, new FakeUser(null), new FakeAccountEligibility(), TimeProvider.System);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => operations.CreateAsync("Alex", string.Empty, CancellationToken.None));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => operations.GetAsync(Guid.NewGuid(), CancellationToken.None));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => operations.GetMyAsync(CancellationToken.None));
@@ -47,7 +47,7 @@ public sealed class ProfileOperationsTests
     {
         var owner = Guid.NewGuid();
         var store = new MemoryStore();
-        var operations = new ProfileOperations(store, new FakeUser(owner), TimeProvider.System);
+        var operations = new ProfileOperations(store, new FakeUser(owner), new FakeAccountEligibility(), TimeProvider.System);
         await operations.CreateAsync("Original", "old bio", CancellationToken.None);
 
         var result = await operations.UpdateMyAsync("  Updated  ", "new bio", CancellationToken.None);
@@ -61,7 +61,7 @@ public sealed class ProfileOperationsTests
     public async Task UpdateReturnsNullWhenProfileDoesNotExist()
     {
         var store = new MemoryStore();
-        var operations = new ProfileOperations(store, new FakeUser(Guid.NewGuid()), TimeProvider.System);
+        var operations = new ProfileOperations(store, new FakeUser(Guid.NewGuid()), new FakeAccountEligibility(), TimeProvider.System);
 
         var result = await operations.UpdateMyAsync("Name", string.Empty, CancellationToken.None);
 
@@ -74,12 +74,39 @@ public sealed class ProfileOperationsTests
     {
         var owner = Guid.NewGuid();
         var store = new MemoryStore();
-        var operations = new ProfileOperations(store, new FakeUser(owner), TimeProvider.System);
+        var operations = new ProfileOperations(store, new FakeUser(owner), new FakeAccountEligibility(), TimeProvider.System);
         await operations.CreateAsync("Original", string.Empty, CancellationToken.None);
 
         await Assert.ThrowsAsync<ProfileValidationException>(() =>
             operations.UpdateMyAsync(string.Empty, string.Empty, CancellationToken.None));
         Assert.Equal(0, store.UpdateCount);
+    }
+
+    [Fact]
+    public async Task IneligibleUnversionedAndUnavailableAccountsCannotTouchStorage()
+    {
+        var owner = Guid.NewGuid();
+        var store = new MemoryStore();
+        var eligibility = new FakeAccountEligibility();
+        var operations = new ProfileOperations(store, new FakeUser(owner), eligibility, TimeProvider.System);
+        await operations.CreateAsync("Original", string.Empty, CancellationToken.None);
+        var reads = store.ReadCount;
+
+        eligibility.Outcome = AccountEligibilityOutcome.Ineligible;
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => operations.UpdateMyAsync("Changed", string.Empty, CancellationToken.None));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => operations.GetAsync(Guid.NewGuid(), CancellationToken.None));
+
+        eligibility.Outcome = AccountEligibilityOutcome.Missing;
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => operations.GetMyAsync(CancellationToken.None));
+
+        eligibility.Outcome = AccountEligibilityOutcome.Unavailable;
+        await Assert.ThrowsAsync<EligibilityAuthorityUnavailableException>(() => operations.CreateAsync("New", string.Empty, CancellationToken.None));
+
+        var unversioned = new ProfileOperations(store, new FakeUser(owner, null), eligibility, TimeProvider.System);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => unversioned.GetMyAsync(CancellationToken.None));
+        Assert.Equal(reads, store.ReadCount);
+        Assert.Equal(0, store.UpdateCount);
+        Assert.Single(store.Items);
     }
 
     [Theory]
@@ -101,7 +128,7 @@ public sealed class ProfileOperationsTests
         Assert.Throws<ArgumentOutOfRangeException>(() => Profile.Create(Guid.NewGuid(), Guid.Empty, "Alex", string.Empty, DateTimeOffset.UtcNow));
     }
 
-    private sealed record FakeUser(Guid? UserId) : ICurrentUser
+    private sealed record FakeUser(Guid? UserId, long? AccountVersion = 1) : ICurrentUser
     {
         public bool IsInRole(string role) => false;
     }

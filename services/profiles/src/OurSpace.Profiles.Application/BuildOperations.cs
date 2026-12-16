@@ -24,9 +24,11 @@ public sealed record PreviewContent(string Html, IReadOnlyDictionary<string, str
 public sealed record CurrentPageResponse(Guid ArtifactId, Guid RevisionId, DateTimeOffset BuiltAt, string Token, DateTimeOffset ExpiresAt);
 
 /// <summary>Creator-facing build, cancellation and preview operations. Ownership always resolves through <see cref="ProfileAccess"/>.</summary>
-public sealed class BuildOperations(IProfileStore profiles, IRevisionStore revisions, IBuildStore builds, ICurrentUser currentUser, TimeProvider clock, ArtifactRenditionPlanner renditions)
+public sealed class BuildOperations(
+    IProfileStore profiles, IRevisionStore revisions, IBuildStore builds, ICurrentUser currentUser,
+    IAccountEligibilityService eligibility, TimeProvider clock, ArtifactRenditionPlanner renditions)
 {
-    private readonly ProfileAccess access = new(currentUser, profiles);
+    private readonly ProfileAccess access = new(currentUser, profiles, eligibility);
 
     public async Task<BuildJobResponse?> ScheduleAsync(Guid profileId, Guid revisionId, CancellationToken cancellationToken)
     {
@@ -68,10 +70,10 @@ public sealed class BuildOperations(IProfileStore profiles, IRevisionStore revis
 
     public async Task<PreviewSessionResult?> CreatePreviewAsync(Guid artifactId, CancellationToken cancellationToken)
     {
-        var userId = access.RequireUser();
+        var userId = await access.RequireUserAsync(cancellationToken);
         var artifact = await builds.FindArtifactAsync(artifactId, cancellationToken);
         if (artifact is null) return null;
-        var (_, profile) = await access.FindOwnedAsync(artifact.ProfileId, cancellationToken);
+        var profile = await access.FindOwnedForUserAsync(userId, artifact.ProfileId, cancellationToken);
         if (profile is null) return null;
 
         if (artifact.IsPurged)
@@ -92,8 +94,8 @@ public sealed class BuildOperations(IProfileStore profiles, IRevisionStore revis
     /// </summary>
     public async Task<CurrentPageResponse?> GetCurrentPageAsync(Guid profileId, CancellationToken cancellationToken)
     {
-        var userId = access.RequireUser();
-        var (_, profile) = await access.FindOwnedAsync(profileId, cancellationToken);
+        var userId = await access.RequireUserAsync(cancellationToken);
+        var profile = await access.FindOwnedForUserAsync(userId, profileId, cancellationToken);
         if (profile is null) return null;
         var artifact = await builds.FindLatestArtifactAsync(profile.Id, cancellationToken);
         if (artifact is null || artifact.IsPurged) return null;
@@ -127,10 +129,10 @@ public sealed class BuildOperations(IProfileStore profiles, IRevisionStore revis
 
     private async Task<BuildJob?> FindOwnedJobAsync(Guid jobId, CancellationToken cancellationToken)
     {
-        access.RequireUser();
+        var userId = await access.RequireUserAsync(cancellationToken);
         var job = await builds.FindJobAsync(jobId, cancellationToken);
         if (job is null) return null;
-        var (_, profile) = await access.FindOwnedAsync(job.ProfileId, cancellationToken);
+        var profile = await access.FindOwnedForUserAsync(userId, job.ProfileId, cancellationToken);
         return profile is null ? null : job;
     }
 

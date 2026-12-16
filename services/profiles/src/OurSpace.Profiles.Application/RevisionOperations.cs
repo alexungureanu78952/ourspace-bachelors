@@ -16,13 +16,15 @@ public sealed record RevisionPage(IReadOnlyList<RevisionSummary> Items, string? 
 
 public sealed class InvalidCursorException() : Exception("The cursor is not valid for this listing.");
 
-public sealed class RevisionOperations(IProfileStore profiles, IRevisionStore revisions, ICurrentUser currentUser, TimeProvider clock)
+public sealed class RevisionOperations(
+    IProfileStore profiles, IRevisionStore revisions, ICurrentUser currentUser,
+    IAccountEligibilityService eligibility, TimeProvider clock)
 {
     public const int DefaultPageSize = 20;
     public const int MaxPageSize = 50;
     private const string CursorPrefix = "r1:";
 
-    private readonly ProfileAccess access = new(currentUser, profiles);
+    private readonly ProfileAccess access = new(currentUser, profiles, eligibility);
 
     /// <summary>Appends a manual revision. Returns null when the profile is not visible to the caller.</summary>
     public async Task<RevisionResponse?> CreateManualAsync(Guid profileId, Guid? parentRevisionId, SourceManifestDto manifest, string profileTsx, string stylesCss, CancellationToken cancellationToken)

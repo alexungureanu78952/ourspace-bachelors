@@ -12,6 +12,8 @@ namespace OurSpace.Backend.IntegrationTests;
 internal sealed class ProfileApiFactory(
     string connection, bool fakeAuthentication = true, bool fakeEligibility = true) : WebApplicationFactory<Program>
 {
+    internal TestProfilesAccountEligibilityService Eligibility { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -28,7 +30,7 @@ internal sealed class ProfileApiFactory(
         builder.ConfigureTestServices(services =>
         {
             if (fakeEligibility)
-                services.AddScoped<IAccountEligibilityService, TestProfilesAccountEligibilityService>();
+                services.AddScoped<IAccountEligibilityService>(_ => Eligibility);
             if (fakeAuthentication)
             {
                 services.AddAuthentication(options =>

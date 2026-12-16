@@ -29,16 +29,27 @@ public sealed class ModerationStateException(string message) : Exception(message
 /// </summary>
 public sealed class ModerationOperations(
     IProfileStore profiles, IModerationStore reviews, IArtifactRevocationStore revocations,
-    ICurrentUser currentUser, TimeProvider clock)
+    ICurrentUser currentUser, IAccountEligibilityService eligibility, TimeProvider clock)
 {
     public const string AdministratorRole = "admin";
     public static readonly TimeSpan Lease = TimeSpan.FromSeconds(120);
+    private readonly ProfileAccess access = new(currentUser, profiles, eligibility);
 
-    public bool IsModerator() => currentUser.IsInRole(AdministratorRole);
+    public async Task<bool> IsModeratorAsync(CancellationToken cancellationToken)
+    {
+        await access.RequireUserAsync(cancellationToken);
+        return currentUser.IsInRole(AdministratorRole);
+    }
+
+    private async Task RequireModeratorAsync(CancellationToken cancellationToken)
+    {
+        await access.RequireUserAsync(cancellationToken);
+        if (!currentUser.IsInRole(AdministratorRole)) throw new ModerationForbiddenException();
+    }
 
     public async Task<IReadOnlyList<ModerationReviewSummary>> ListAsync(CancellationToken cancellationToken)
     {
-        if (!IsModerator()) throw new ModerationForbiddenException();
+        await RequireModeratorAsync(cancellationToken);
         var pending = await reviews.ListPendingHumanAsync(cancellationToken);
         var items = new List<ModerationReviewSummary>(pending.Count);
         foreach (var review in pending)
@@ -52,7 +63,7 @@ public sealed class ModerationOperations(
 
     public async Task<ModerationReviewDetail?> GetDetailAsync(Guid reviewId, CancellationToken cancellationToken)
     {
-        if (!IsModerator()) throw new ModerationForbiddenException();
+        await RequireModeratorAsync(cancellationToken);
         var review = await reviews.FindAsync(reviewId, cancellationToken);
         if (review is null) return null;
         var profile = await profiles.FindAsync(review.ProfileId, cancellationToken);
@@ -65,7 +76,7 @@ public sealed class ModerationOperations(
     public async Task<ModerationReviewSummary?> AppealAsync(
         Guid reviewId, string notes, CancellationToken cancellationToken)
     {
-        var userId = currentUser.UserId ?? throw new UnauthorizedAccessException();
+        var userId = await access.RequireUserAsync(cancellationToken);
         var review = await reviews.FindAsync(reviewId, cancellationToken);
         if (review is null) return null;
         var profile = await profiles.FindAsync(review.ProfileId, cancellationToken);
@@ -88,7 +99,7 @@ public sealed class ModerationOperations(
     public async Task<ModerationReviewSummary?> DecideAsync(
         Guid reviewId, bool approve, string? notes, CancellationToken cancellationToken)
     {
-        if (!IsModerator()) throw new ModerationForbiddenException();
+        await RequireModeratorAsync(cancellationToken);
         var userId = currentUser.UserId ?? throw new UnauthorizedAccessException();
         var review = await reviews.FindAsync(reviewId, cancellationToken);
         if (review is null) return null;

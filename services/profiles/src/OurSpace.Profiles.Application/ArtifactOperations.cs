@@ -10,15 +10,17 @@ public sealed record ArtifactRevocationResponse(
 /// without mutating the artifact or pretending the build never happened.
 /// </summary>
 public sealed class ArtifactOperations(
-    IBuildStore builds, IModerationStore moderation, IArtifactRevocationStore revocations,
-    ICurrentUser currentUser, TimeProvider clock)
+    IProfileStore profiles, IBuildStore builds, IModerationStore moderation, IArtifactRevocationStore revocations,
+    ICurrentUser currentUser, IAccountEligibilityService eligibility, TimeProvider clock)
 {
+    private readonly ProfileAccess access = new(currentUser, profiles, eligibility);
+
     public async Task<ArtifactRevocationResponse?> RevokeAsync(
         Guid artifactId, string reason, CancellationToken cancellationToken)
     {
+        var userId = await access.RequireUserAsync(cancellationToken);
         if (!currentUser.IsInRole(ModerationOperations.AdministratorRole))
             throw new ModerationForbiddenException();
-        var userId = currentUser.UserId ?? throw new UnauthorizedAccessException();
         if (string.IsNullOrWhiteSpace(reason))
             throw new ModerationStateException("A revocation reason is required.");
 

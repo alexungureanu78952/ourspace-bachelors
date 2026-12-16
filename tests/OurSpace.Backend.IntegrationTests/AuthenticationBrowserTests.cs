@@ -21,6 +21,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using OurSpace.Bff.Infrastructure;
 using OurSpace.Hosting;
+using OurSpace.Identity.Infrastructure;
 using OurSpace.Profiles.Application;
 using Xunit;
 
@@ -82,26 +83,59 @@ public sealed class AuthenticationBrowserTests(PostgresFixture postgres) : IClas
         identityBridge.Connect(identity.Server.CreateHandler());
         identityBridge.TestEndpoint = async context =>
         {
-            if (context.Request.Path != "/__test/mail") return false;
-            var address = context.Request.Query["email"].ToString();
-            if (mail.Links.TryGetValue(address, out var link)) await context.Response.WriteAsJsonAsync(new { link });
-            else context.Response.StatusCode = 404;
-            return true;
+            if (context.Request.Path == "/__test/mail")
+            {
+                var address = context.Request.Query["email"].ToString();
+                if (mail.Links.TryGetValue(address, out var link)) await context.Response.WriteAsJsonAsync(new { link });
+                else context.Response.StatusCode = 404;
+                return true;
+            }
+
+            if (context.Request.Path == "/__test/account-state")
+            {
+                var address = context.Request.Query["email"].ToString();
+                var action = context.Request.Query["action"].ToString();
+                using var scope = identity.Services.CreateScope();
+                var database = scope.ServiceProvider.GetRequiredService<IdentityStoreContext>();
+                var account = await database.Users.SingleAsync(user => user.Email == address);
+                if (action == "suspend") AccountLifecycle.Suspend(account, account.AccountVersion);
+                else if (action == "reactivate") AccountLifecycle.Reactivate(account, account.AccountVersion);
+                else if (action == "delete") AccountLifecycle.RequestDeletion(account, account.AccountVersion);
+                else
+                {
+                    context.Response.StatusCode = 400;
+                    return true;
+                }
+
+                await database.SaveChangesAsync();
+                context.Response.StatusCode = 204;
+                return true;
+            }
+
+            return false;
         };
 
-        await using var profiles = new ProfileApiFactory(postgres.ProfilesConnection, fakeAuthentication: false);
+        await using var profiles = new ProfileApiFactory(
+            postgres.ProfilesConnection, fakeAuthentication: false, fakeEligibility: false);
         await using var profilesHost = profiles.WithWebHostBuilder(builder =>
         {
             builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Authentication:Authority"] = identityBridge.Origin,
+                ["Eligibility:Authority"] = identityBridge.Origin,
             }));
-            builder.ConfigureTestServices(services => services.Configure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme,
-                options => options.BackchannelHttpHandler = identity.Server.CreateHandler()));
+            builder.ConfigureTestServices(services =>
+            {
+                services.Configure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme,
+                    options => options.BackchannelHttpHandler = identity.Server.CreateHandler());
+                services.AddHttpClient("eligibility", client => client.Timeout = TimeSpan.FromSeconds(60))
+                    .ConfigurePrimaryHttpMessageHandler(identity.Server.CreateHandler);
+            });
         });
         using var profilesClient = profilesHost.CreateClient();
         profilesBridge.Connect(profilesHost.Server.CreateHandler());
 
+        var bffOutage = new BffEligibilityOutage();
         await using var bff = new WebApplicationFactory<BffApi::Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Testing");
@@ -119,7 +153,10 @@ public sealed class AuthenticationBrowserTests(PostgresFixture postgres) : IClas
             builder.ConfigureTestServices(services =>
             {
                 services.AddDataProtection().UseEphemeralDataProtectionProvider();
+                services.AddSingleton(bffOutage);
                 services.AddScoped<BffApi::OurSpace.Bff.Api.IAccountEligibilityService, TestBffAccountEligibilityService>();
+                services.AddHttpClient("eligibility", client => client.Timeout = TimeSpan.FromSeconds(60))
+                    .ConfigurePrimaryHttpMessageHandler(identity.Server.CreateHandler);
                 services.Configure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme,
                     options =>
                     {
@@ -144,6 +181,13 @@ public sealed class AuthenticationBrowserTests(PostgresFixture postgres) : IClas
         bffBridge.Connect(bff.Server.CreateHandler());
         bffBridge.TestEndpoint = async context =>
         {
+            if (context.Request.Path == "/__test/eligibility-outage")
+            {
+                bffOutage.Active = string.Equals(context.Request.Query["enabled"], "true", StringComparison.OrdinalIgnoreCase);
+                context.Response.StatusCode = 204;
+                return true;
+            }
+
             if (context.Request.Path != "/__test/expire-access") return false;
             using var scope = bff.Services.CreateScope();
             var database = scope.ServiceProvider.GetRequiredService<SessionDbContext>();

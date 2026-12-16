@@ -8,9 +8,10 @@ public sealed record ProfileContentResponse(int Version, ProfileContent Content)
 public sealed class ContentVersionMismatchException() : Exception("The content version does not match If-Match.");
 
 /// <summary>Creator-facing profile content (profile-data-v2) reads and writes.</summary>
-public sealed class ContentOperations(IProfileStore profiles, ICurrentUser currentUser)
+public sealed class ContentOperations(
+    IProfileStore profiles, ICurrentUser currentUser, IAccountEligibilityService eligibility)
 {
-    private readonly ProfileAccess access = new(currentUser, profiles);
+    private readonly ProfileAccess access = new(currentUser, profiles, eligibility);
 
     public async Task<ProfileContentResponse?> GetAsync(Guid profileId, CancellationToken cancellationToken)
     {

@@ -68,7 +68,7 @@ public sealed class TokenValidationTests(PostgresFixture postgres) : IClassFixtu
         new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
             issuer: "https://identity.example.test",
             audience: audience,
-            claims: [new Claim("sub", subject)],
+            claims: [new Claim("sub", subject), new Claim("ourspace:account_version", "1")],
             notBefore: DateTime.UtcNow.AddHours(-1),
             expires: expires,
             signingCredentials: new SigningCredentials(key, SecurityAlgorithms.RsaSha256)));

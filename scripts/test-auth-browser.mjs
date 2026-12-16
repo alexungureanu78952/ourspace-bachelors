@@ -232,6 +232,69 @@ try {
     (await page.request.get(bff + '/signin-oidc?code=invalid&state=invalid')).status(),
     400,
   );
+
+  // Live eligibility enforcement, outage handling and obsolete-session invalidation.
+  await login(replacement);
+  await page.waitForURL(bff + '/', { timeout: 10000 }).catch(async () => {
+    throw new Error(
+      JSON.stringify(navigation.slice(-12)) + '\n' + (await page.locator('body').innerText()),
+    );
+  });
+  const lifecycleSession = (await context.cookies(bff)).find(
+    (cookie) => cookie.name === '__Host-OurSpace.Bff',
+  );
+  assert.ok(lifecycleSession);
+  assert.equal(
+    (await page.request.post(bff + '/__test/eligibility-outage?enabled=true')).status(),
+    204,
+  );
+  assert.equal((await page.request.get(bff + '/bff/profiles/' + profile.id)).status(), 503);
+  assert.equal((await page.request.get(bff + '/bff/me')).status(), 503);
+  assert.equal(
+    (await page.request.post(bff + '/__test/eligibility-outage?enabled=false')).status(),
+    204,
+  );
+  assert.equal((await page.request.get(bff + '/bff/me')).status(), 200);
+  assert.equal((await page.request.get(bff + '/bff/profiles/' + profile.id)).status(), 200);
+
+  const accountState = (action) =>
+    page.request.post(
+      identity + '/__test/account-state?email=' + encodeURIComponent(email) + '&action=' + action,
+    );
+  assert.equal((await accountState('suspend')).status(), 204);
+  assert.equal((await page.request.get(bff + '/bff/profiles/' + profile.id)).status(), 401);
+  assert.equal(
+    (await context.cookies(bff)).some((cookie) => cookie.name === '__Host-OurSpace.Bff'),
+    false,
+  );
+  const suspendedReplay = await browser.newContext({ ignoreHTTPSErrors: true });
+  await suspendedReplay.addCookies([lifecycleSession]);
+  assert.equal((await suspendedReplay.request.get(bff + '/bff/me')).status(), 401);
+  await suspendedReplay.close();
+  await context.clearCookies();
+  await login(replacement);
+  await page.getByRole('status').filter({ hasText: 'Sign-in failed' }).waitFor();
+
+  assert.equal((await accountState('reactivate')).status(), 204);
+  const reactivatedReplay = await browser.newContext({ ignoreHTTPSErrors: true });
+  await reactivatedReplay.addCookies([lifecycleSession]);
+  assert.equal((await reactivatedReplay.request.get(bff + '/bff/me')).status(), 401);
+  await reactivatedReplay.close();
+  await login(replacement);
+  await page.waitForURL(bff + '/', { timeout: 10000 }).catch(async () => {
+    throw new Error(
+      JSON.stringify(navigation.slice(-12)) + '\n' + (await page.locator('body').innerText()),
+    );
+  });
+  assert.equal((await page.request.get(bff + '/bff/me')).status(), 200);
+  assert.equal((await page.request.get(bff + '/bff/profiles/' + profile.id)).status(), 200);
+
+  assert.equal((await accountState('delete')).status(), 204);
+  assert.equal((await page.request.get(bff + '/bff/profiles/' + profile.id)).status(), 401);
+  await context.clearCookies();
+  await login(replacement);
+  await page.getByRole('status').filter({ hasText: 'Sign-in failed' }).waitFor();
+
   process.stdout.write(JSON.stringify({ cookie: session.value }));
 } finally {
   await browser.close();

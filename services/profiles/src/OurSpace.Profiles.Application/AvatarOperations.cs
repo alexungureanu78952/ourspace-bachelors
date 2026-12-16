@@ -25,11 +25,12 @@ public sealed class AvatarMaintenanceSettings
 /// re-encoding happen in the separate asset worker, never in the API request path.
 /// </summary>
 public sealed class AvatarOperations(
-    IProfileStore profiles, IAvatarStore avatars, ICurrentUser currentUser, TimeProvider clock)
+    IProfileStore profiles, IAvatarStore avatars, ICurrentUser currentUser,
+    IAccountEligibilityService eligibility, TimeProvider clock)
 {
     public const int MaxOriginalBytes = AvatarJob.MaxOriginalBytes;
     public static readonly TimeSpan Lease = TimeSpan.FromSeconds(120);
-    private readonly ProfileAccess access = new(currentUser, profiles);
+    private readonly ProfileAccess access = new(currentUser, profiles, eligibility);
 
     public async Task<AvatarJobResponse?> UploadAsync(
         Guid profileId, byte[] bytes, CancellationToken cancellationToken)
@@ -105,6 +106,7 @@ public sealed class AvatarOperations(
     public async Task<int> CollectGarbageAsync(
         int retentionHours, CancellationToken cancellationToken)
     {
+        await access.RequireUserAsync(cancellationToken);
         if (!currentUser.IsInRole(ModerationOperations.AdministratorRole))
             throw new ModerationForbiddenException();
         if (retentionHours is < 1 or > 8760)

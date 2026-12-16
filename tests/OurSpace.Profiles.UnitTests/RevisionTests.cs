@@ -73,7 +73,7 @@ public sealed class RevisionTests
         var created = await operations.CreateManualAsync(profile.Id, null, Manifest, Tsx, Css, CancellationToken.None);
         Assert.NotNull(created);
 
-        var stranger = new RevisionOperations(revisions.Profiles, revisions, new FakeUser(Guid.NewGuid()), TimeProvider.System);
+        var stranger = new RevisionOperations(revisions.Profiles, revisions, new FakeUser(Guid.NewGuid()), new FakeAccountEligibility(), TimeProvider.System);
         Assert.Null(await stranger.CreateManualAsync(profile.Id, null, Manifest, Tsx, Css, CancellationToken.None));
         Assert.Null(await stranger.GetAsync(profile.Id, created.Id, CancellationToken.None));
         Assert.Null(await stranger.ListAsync(profile.Id, null, null, CancellationToken.None));
@@ -84,7 +84,7 @@ public sealed class RevisionTests
     public async Task AnonymousCallerIsRejectedBeforeValidation()
     {
         var (_, profile, revisions) = await SetupAsync();
-        var anonymous = new RevisionOperations(revisions.Profiles, revisions, new FakeUser(null), TimeProvider.System);
+        var anonymous = new RevisionOperations(revisions.Profiles, revisions, new FakeUser(null), new FakeAccountEligibility(), TimeProvider.System);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             anonymous.CreateManualAsync(profile.Id, null, Manifest with { SchemaVersion = "bogus" }, Tsx, Css, CancellationToken.None));
     }
@@ -96,7 +96,7 @@ public sealed class RevisionTests
         var otherOwner = Guid.NewGuid();
         var otherProfile = Profile.Create(Guid.NewGuid(), otherOwner, "Other", string.Empty, DateTimeOffset.UtcNow);
         await revisions.Profiles.AddAsync(otherProfile, CancellationToken.None);
-        var other = new RevisionOperations(revisions.Profiles, revisions, new FakeUser(otherOwner), TimeProvider.System);
+        var other = new RevisionOperations(revisions.Profiles, revisions, new FakeUser(otherOwner), new FakeAccountEligibility(), TimeProvider.System);
         var foreign = await other.CreateManualAsync(otherProfile.Id, null, Manifest, Tsx, Css, CancellationToken.None);
         Assert.NotNull(foreign);
 
@@ -149,10 +149,10 @@ public sealed class RevisionTests
         var revisions = new MemoryRevisions();
         var profile = Profile.Create(Guid.NewGuid(), owner, "Alex", string.Empty, DateTimeOffset.UtcNow);
         await revisions.Profiles.AddAsync(profile, CancellationToken.None);
-        return (new RevisionOperations(revisions.Profiles, revisions, new FakeUser(owner), TimeProvider.System), profile, revisions);
+        return (new RevisionOperations(revisions.Profiles, revisions, new FakeUser(owner), new FakeAccountEligibility(), TimeProvider.System), profile, revisions);
     }
 
-    private sealed record FakeUser(Guid? UserId) : ICurrentUser
+    private sealed record FakeUser(Guid? UserId, long? AccountVersion = 1) : ICurrentUser
     {
         public bool IsInRole(string role) => false;
     }

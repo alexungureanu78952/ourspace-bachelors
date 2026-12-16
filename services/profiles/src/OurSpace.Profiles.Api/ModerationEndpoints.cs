@@ -20,8 +20,8 @@ internal static class ModerationEndpoints
 {
     public static void MapCreatorModerationEndpoints(this RouteGroupBuilder api)
     {
-        api.MapGet("/moderation/access", (ModerationOperations operations) =>
-            Results.Ok(new { moderator = operations.IsModerator() }));
+        api.MapGet("/moderation/access", async (ModerationOperations operations, CancellationToken cancellationToken) =>
+            Results.Ok(new { moderator = await operations.IsModeratorAsync(cancellationToken) }));
 
         api.MapGet("/moderation/reviews", async (ModerationOperations operations, CancellationToken cancellationToken) =>
             await operations.ListAsync(cancellationToken) is { } reviews

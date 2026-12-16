@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -152,6 +153,45 @@ app.MapGet("/bff/assets/{assetId:guid}", async (
     return Results.Bytes(bytes, response.Content.Headers.ContentType?.MediaType ?? "image/webp");
 }).AllowAnonymous();
 var api = app.MapGroup("/bff").RequireAuthorization();
+api.AddEndpointFilter(async (context, next) =>
+{
+    var path = context.HttpContext.Request.Path;
+    if (path.Equals("/bff/csrf", StringComparison.OrdinalIgnoreCase) ||
+        path.Equals("/bff/logout", StringComparison.OrdinalIgnoreCase))
+    {
+        return await next(context);
+    }
+
+    var user = context.HttpContext.User;
+    var userIdValue = user.FindFirst("sub")?.Value;
+    var versionValue = user.FindFirst(ServiceAuthentication.AccountVersionClaim)?.Value;
+    if (!Guid.TryParse(userIdValue, out var userId) || userId == Guid.Empty ||
+        !long.TryParse(versionValue, NumberStyles.None, CultureInfo.InvariantCulture, out var accountVersion) ||
+        accountVersion < 1)
+    {
+        await RemoveBffSessionAsync(context.HttpContext);
+        return Results.Unauthorized();
+    }
+
+    var eligibility = context.HttpContext.RequestServices.GetRequiredService<IAccountEligibilityService>();
+    var outcome = await eligibility.CheckAsync(userId, accountVersion, context.HttpContext.RequestAborted);
+    if (outcome == AccountEligibilityOutcome.Unavailable)
+    {
+        // Keep the otherwise-valid session; a transient authority outage must not sign the account out.
+        return Results.Problem(
+            statusCode: StatusCodes.Status503ServiceUnavailable,
+            title: "Account eligibility unavailable",
+            detail: "Account eligibility could not be verified. Try again shortly.");
+    }
+
+    if (outcome != AccountEligibilityOutcome.Eligible)
+    {
+        await RemoveBffSessionAsync(context.HttpContext);
+        return Results.Unauthorized();
+    }
+
+    return await next(context);
+});
 api.AddEndpointFilter(async (context, next) =>
 {
     if (!HttpMethods.IsGet(context.HttpContext.Request.Method))
@@ -392,6 +432,19 @@ app.MapFallback(async (HttpContext ctx) =>
     await ctx.Response.SendFileAsync(filePath);
 }).AllowAnonymous();
 app.Run();
+
+static async Task RemoveBffSessionAsync(HttpContext context)
+{
+    var authentication = await context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+    var key = authentication.Properties?.Items.TryGetValue(PostgresTicketStore.SessionKey, out var value) == true ? value : null;
+    if (key is not null)
+    {
+        var store = context.RequestServices.GetRequiredService<ITicketStore>();
+        await store.RemoveAsync(key);
+    }
+
+    await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+}
 
 static bool SecureOrigin(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == "https" && uri.GetLeftPart(UriPartial.Authority) == value && uri.UserInfo.Length == 0;
 static bool LocalPath(string? value) => value is { Length: > 0 } && value.StartsWith('/') && !value.StartsWith("//", StringComparison.Ordinal) && !value.Contains('\\') && !value.Any(char.IsControl);

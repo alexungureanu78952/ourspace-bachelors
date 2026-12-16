@@ -33,6 +33,9 @@ internal sealed class TestAuthenticationHandler(
         }
 
         var claims = new List<Claim> { new("sub", subject), new("scope", "ourspace.profiles") };
+        var version = Request.Headers["X-Test-Account-Version"].ToString();
+        if (!string.Equals(version, "omit", StringComparison.OrdinalIgnoreCase))
+            claims.Add(new Claim("ourspace:account_version", string.IsNullOrEmpty(version) ? "1" : version));
         var role = Request.Headers["X-Test-Role"].ToString();
         if (!string.IsNullOrEmpty(role)) claims.Add(new Claim("role", role));
         var identity = new ClaimsIdentity(claims, SchemeName);

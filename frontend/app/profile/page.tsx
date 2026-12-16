@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   appealModeration,
@@ -703,6 +704,12 @@ export default function ProfilePage() {
                       </optgroup>
                     ))}
                   </select>
+                  <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
+                    <Link href="/gallery" style={{ color: 'var(--accent)' }}>
+                      {t.gallery.open}
+                    </Link>{' '}
+                    — {t.gallery.openHint}
+                  </p>
                 </div>
               )}
               <textarea

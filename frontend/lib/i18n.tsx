@@ -275,6 +275,8 @@ export type Translations = {
     subtitle: string;
     preview: string;
     customize: string;
+    open: string;
+    openHint: string;
     loadError: string;
   };
   design: {
@@ -625,6 +627,8 @@ const translations: Record<Locale, Translations> = {
         'Browse every retro, modern and seasonal preset. The large preview uses your own content; nothing is sent to AI. Choose a style to keep customizing it in the visual editor.',
       preview: 'Live preview',
       customize: 'Customize this style',
+      open: 'Open the full style gallery',
+      openHint: 'See every style with a large live preview before choosing one.',
       loadError: 'Could not load the style gallery.',
     },
     design: {
@@ -980,6 +984,8 @@ const translations: Record<Locale, Translations> = {
         'Răsfoiește toate presetările retro, moderne și sezoniere. Previzualizarea mare folosește propriul conținut; nimic nu este trimis la AI. Alege un stil pentru a-l personaliza în editorul vizual.',
       preview: 'Previzualizare live',
       customize: 'Personalizează acest stil',
+      open: 'Deschide galeria completă de stiluri',
+      openHint: 'Vezi fiecare stil cu o previzualizare mare înainte de a alege.',
       loadError: 'Galeria de stiluri nu a putut fi încărcată.',
     },
     design: {

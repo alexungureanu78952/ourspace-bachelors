@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   cancelGeneration,
@@ -603,7 +604,29 @@ function Editor({
       )}
 
       <section aria-label={t.generation.templates} style={panel}>
-        <h3 style={{ ...heading, marginBottom: 4 }}>{t.generation.templates}</h3>
+        <div
+          style={{
+            display: 'flex',
+            gap: 12,
+            alignItems: 'baseline',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+          }}
+        >
+          <h3 style={{ ...heading, marginBottom: 0 }}>{t.generation.templates}</h3>
+          <Link
+            href="/gallery"
+            style={{
+              ...ghostBtn,
+              textDecoration: 'none',
+              display: 'inline-flex',
+              alignItems: 'center',
+              fontSize: 12,
+            }}
+          >
+            {t.gallery.open} →
+          </Link>
+        </div>
         <TemplatePicker
           selectedId={null}
           onPick={applyTemplate}

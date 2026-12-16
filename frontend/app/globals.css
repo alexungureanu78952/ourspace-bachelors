@@ -264,14 +264,9 @@ textarea::placeholder {
 .os-nav {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
   max-width: 100%;
-}
-
-.os-nav::-webkit-scrollbar {
-  display: none;
 }
 
 .os-nav-link {

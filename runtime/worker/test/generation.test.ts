@@ -174,7 +174,7 @@ void test('the document target turns a valid document into profile.json', async 
   assert.equal(report.outcome, 'candidate', JSON.stringify(report.diagnostics));
   assert.equal(report.authoring, 'document');
   assert.deepEqual(Object.keys(report.files ?? {}), ['profile.json']);
-  assert.equal(report.promptVersion, 'profile-prompt-v5');
+  assert.equal(report.promptVersion, 'profile-prompt-v6');
   assert.match(provider.requests[0]?.user ?? '', /CONTENT CATALOG/);
   assert.match(provider.requests[0]?.user ?? '', /"id":"music"/);
 });

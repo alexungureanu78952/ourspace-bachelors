@@ -929,7 +929,7 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
       radius: 24,
       spacing: 'relaxed',
       shadow: 'soft',
-      hover: 'lift',
+      hover: 'none',
     }),
     composition: composition({
       headerAlign: 'center',

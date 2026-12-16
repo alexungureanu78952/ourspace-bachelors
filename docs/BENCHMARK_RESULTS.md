@@ -1,6 +1,6 @@
 # Generation benchmark results
 
-Date: 2026-12-16. Provider: `openai-compatible` / OpenCode Go, model `deepseek-v4.1-flash`, `json_object` structured output. Generation target: `document` (`profile-prompt-v5`, policy v2). Semantic rubric: `profile-semantic-rubric-v1` (`styleAccuracy`, `layoutFit`, `readability`, `briefAdherence`, each 1–5, plus notes). Scores below are `styleAccuracy/layoutFit/readability/briefAdherence (mean)`.
+Date: 2026-12-16. Provider: `openai-compatible` / OpenCode Go, model `deepseek-v4.1-flash`, `json_object` structured output. Generation target: `document` (`profile-prompt-v6`; the full 26-scenario table below was recorded on `profile-prompt-v5` before a targeted prompt-v6 recheck), policy v2. Semantic rubric: `profile-semantic-rubric-v1` (`styleAccuracy`, `layoutFit`, `readability`, `briefAdherence`, each 1–5, plus notes). Scores below are `styleAccuracy/layoutFit/readability/briefAdherence (mean)`.
 
 Command shape:
 
@@ -28,7 +28,27 @@ Raw reports remain in the ignored `.local/benchmarks/` directory (the two 13-sce
 | Brief adherence mean             |         3.85 / 5 |
 | Rubric input / output tokens     |  17,317 / 33,929 |
 
-The only repair was `winter-catalog` (`invalid_output > succeeded`, 2 calls). Edge cases requesting unsupported capabilities (hover animation, background/avatar photos, media query) still build inside the policy but score lower on brief adherence, as expected.
+The only repair was `winter-catalog` (`invalid_output > succeeded`, 2 calls). Edge cases requesting unsupported capabilities (hover animation, background/avatar photos, media query) still build inside the policy but score lower on brief adherence, as expected; excluding those three deliberately unsupported edge scenarios, the remaining 23 scenarios average 4.30/5. Named-catalog scenarios average 4.65/5 in this run.
+
+## Prompt v6 targeted recheck
+
+Prompt `profile-prompt-v6` adds a short zero-extra-call guidance block covering mood mapping (display/geometric fonts and strong shadow/hover for neon or playful briefs; `hover:none` for static/calm briefs), surface variety for playful briefs, `showMood:false` for professional/resume/terminal briefs, and the single-wrapper card limitation. The `winter-wonderland` preset now also uses `hover:none` to match its static description.
+
+Re-running the eight low-scoring or representative scenarios on the same provider/rubric:
+
+| Scenario          |       v5 |       v6 |
+| ----------------- | -------: | -------: |
+| centered-card     |     3.00 |     3.25 |
+| dark-neon         |     3.50 |     4.00 |
+| pastel-playful    |     3.50 |     3.50 |
+| corporate         |     3.50 |     4.25 |
+| hi5-catalog       |     3.75 |     4.25 |
+| winter-catalog    |     4.75 |     4.50 |
+| christmas-catalog |     5.00 |     5.00 |
+| scene-catalog     |     4.75 |     5.00 |
+| **Subset mean**   | **3.97** | **4.22** |
+
+The subset remained 8/8 successful and first-try valid with mean generation latency 21.4 s (versus 22.9 s on the full v5 run), so the improvement costs no extra model calls and no measurable speed regression. `centered-card` and `pastel-playful` remain below 4 because the document model has no single wrapper component and the rubric remains strict; a full 26-scenario v6 rerun is the next step for the final thesis table.
 
 | Scenario          | Result    | Calls | Gen tokens (in+out) | Rubric scores  |
 | ----------------- | --------- | ----: | ------------------: | -------------- |

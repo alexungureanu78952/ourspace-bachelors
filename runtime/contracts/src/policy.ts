@@ -16,6 +16,7 @@ export const VERSIONS = Object.freeze({
   promptV3: 'profile-prompt-v3',
   promptV4: 'profile-prompt-v4',
   promptV5: 'profile-prompt-v5',
+  promptV6: 'profile-prompt-v6',
 });
 export const LIMITS = Object.freeze({
   bundleBytes: 65536,

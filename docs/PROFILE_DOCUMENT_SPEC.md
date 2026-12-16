@@ -191,7 +191,7 @@ Policy v1 remains accepted for existing revisions and artifacts. New revisions u
 
 ## 9. AI generation with documents
 
-- **Target.** The generator targets the document by default (prompt `profile-prompt-v5`). Its structured-output JSON schema is generated from the same Zod definitions as the document validator, so the model's output format cannot drift from what is accepted.
+- **Target.** The generator targets the document by default (prompt `profile-prompt-v6`). Its structured-output JSON schema is generated from the same Zod definitions as the document validator, so the model's output format cannot drift from what is accepted.
 - **What the model sees.** The system prompt is generated from those same definitions rather than copied: component types and fields come from `componentSchema`, layout and theme fields/enums/ranges come from the document schemas, limits and contrast thresholds come from the shared constants, and component/theme vocabulary names and meanings come from `runtime/document/src/catalog.ts`. Every exact recipe in the [profile style catalog](PROFILE_STYLE_CATALOG.md) is included as its complete `StyleComposition` JSON and default theme, with the recipe field mapping derived from `COMPOSITION_GUIDE`, so presets such as MySpace Classic, Christmas Classic or Scene Queen can be reproduced accurately without a style hardcoded into the prompt. No CSS rules are needed: the schema constrains the output. The user message carries only the creator's description, plus the current document when the creator starts from it. Documents hold no personal content (section 5), so the provider never sees personal data unless the creator types it into the description. Avatar presence is an opaque boolean catalog entry; image metadata is never included.
 - **Guided presets.** Plan and ranked prompts use `profile-plan-v3` and `profile-ranked-plans-v3`. They receive the schema-derived component types, style vocabulary guides and full style catalog, including exact recipes and patterns. Omitting theme/layout/density reuses the selected preset exactly; a complete theme is optional for deliberate customization. Theme-only mode (`profile-theme-v3`) receives the chosen recipe, its field meanings, the vocabulary guides and starting preset.
 - **Repairs.** Repairs use `profile-repair-v3` and receive document-validator diagnostics with JSON-pointer paths and contrast warnings. Schema-constrained output should make most repairs unnecessary; the benchmark measures this.
@@ -200,17 +200,17 @@ Policy v1 remains accepted for existing revisions and artifacts. New revisions u
 
 ## 10. Versions and compatibility
 
-| Contract | New identifier        | Compatibility                                                                                                                             |
-| -------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Content  | `profile-data-v2`     | v1 data maps losslessly; builds snapshot v2                                                                                               |
-| Document | `profile-document-v1` | New                                                                                                                                       |
-| Compiler | `profile-compiler-v1` | Recorded in artifact metadata; a compiler change creates new artifacts and never rewrites old ones                                        |
-| Source   | `profile-source-v2`   | Adds `authoring: document \| code`. Document bundles carry `profile.json`; code bundles add the binding components. v1 bundles stay valid |
-| Tree     | `profile-tree-v2`     | Adds the binding nodes from section 7.1                                                                                                   |
-| Policy   | `profile-policy-v2`   | Section 8.3; v1 still accepted for existing revisions                                                                                     |
-| Runtime  | `profile-runtime-v2`  | Renders tree v2; the v1 runtime stays available for v1 artifacts                                                                          |
-| Artifact | `profile-artifact-v2` | CSP: `img-src` content origin, sandbox popups (section 8)                                                                                 |
-| Prompt   | `profile-prompt-v5`   | Document target with schema-derived component/theme guidance and exact style recipes; v4/v3/v2 remain historical, v2 for the code target  |
+| Contract | New identifier        | Compatibility                                                                                                                                                      |
+| -------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Content  | `profile-data-v2`     | v1 data maps losslessly; builds snapshot v2                                                                                                                        |
+| Document | `profile-document-v1` | New                                                                                                                                                                |
+| Compiler | `profile-compiler-v1` | Recorded in artifact metadata; a compiler change creates new artifacts and never rewrites old ones                                                                 |
+| Source   | `profile-source-v2`   | Adds `authoring: document \| code`. Document bundles carry `profile.json`; code bundles add the binding components. v1 bundles stay valid                          |
+| Tree     | `profile-tree-v2`     | Adds the binding nodes from section 7.1                                                                                                                            |
+| Policy   | `profile-policy-v2`   | Section 8.3; v1 still accepted for existing revisions                                                                                                              |
+| Runtime  | `profile-runtime-v2`  | Renders tree v2; the v1 runtime stays available for v1 artifacts                                                                                                   |
+| Artifact | `profile-artifact-v2` | CSP: `img-src` content origin, sandbox popups (section 8)                                                                                                          |
+| Prompt   | `profile-prompt-v6`   | Document target with schema-derived component/theme guidance, mood mapping guidance and exact style recipes; v5/v4/v3/v2 remain historical, v2 for the code target |
 
 Versions are explicit and never default to "latest" (RUNTIME_V1_CONTRACT.md). Unknown versions fail with diagnostics.
 

@@ -155,7 +155,7 @@ Status: implemented 2026-11-22 under ADR-013 (user-approved: generic provider in
 
 ## ADR-016: Profile document, component catalog and policy v2
 
-Status: approved 2026-11-22 with the decisions D1–D4 in [PROFILE_DOCUMENT_SPEC.md](PROFILE_DOCUMENT_SPEC.md). Phase 1 is implemented 2026-11-22: runtime core, eject round trip, worker dispatch, Profiles content storage, the content form, document revisions, v2 build snapshots and the visual editor. Phase 2 (document-target generation, schema-derived prompts v5/v3 and the semantic rubric) is implemented; the real-provider document benchmark is recorded in [BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md).
+Status: approved 2026-11-22 with the decisions D1–D4 in [PROFILE_DOCUMENT_SPEC.md](PROFILE_DOCUMENT_SPEC.md). Phase 1 is implemented 2026-11-22: runtime core, eject round trip, worker dispatch, Profiles content storage, the content form, document revisions, v2 build snapshots and the visual editor. Phase 2 (document-target generation, schema-derived prompts v6/v3 and the semantic rubric) is implemented; the real-provider document benchmark is recorded in [BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md).
 
 - Authoring: a typed profile document (components + theme) is the primary format for both the visual editor and AI generation. Hand-written JSX remains available as a one-way eject. Content (name, bio, lists, facts) is a separate record, bound at render time, and never sent to the provider.
 - MVP catalog: header, about, section(s), list, facts and divider (the text and layout group). External links and the profile picture are phases 3 and 4; the social slots only record where the trusted application places its own components outside the artifact.

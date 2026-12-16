@@ -488,9 +488,9 @@ function fenced(text: string): string {
   return `${fence}\n${text}\n${fence}`;
 }
 
-// ── profile-document-v1 target (profile-prompt-v5) ────────────────────────────
+// ── profile-document-v1 target (profile-prompt-v6) ────────────────────────────
 
-export const DOCUMENT_PROMPT_VERSION = VERSIONS.promptV5;
+export const DOCUMENT_PROMPT_VERSION = VERSIONS.promptV6;
 
 /** Derives the structured-output schema from the same Zod definitions the document validator uses. */
 export const DOCUMENT_OUTPUT_SCHEMA: ObjectSchema = {
@@ -547,6 +547,8 @@ DESIGN
 - Prefer a coherent theme over many component styles, but use local surfaces and divider types when they are part of a catalog recipe.
 - Historical looks should keep their recognizable typography, palette, borders and component treatment while preserving modern readability. Do not request animations, images, embeds or external font files.
 - Historic or retro presets should reuse their exact pattern, font, palette and component treatment from the catalog entry rather than approximating it with unrelated values.
+- Match the requested mood with supported controls: for neon, synthwave or playful briefs prefer display/geometric fonts (not serif unless a named preset requires it), strong shadow and accent hover; for playful briefs vary component surfaces (accent/card/outlined/plain) and accent colors across sections, lists and facts instead of making every block neutral; for calm/static briefs set hover:none with soft or no shadow.
+- For professional, resume or terminal briefs set showMood:false unless mood was requested, and prefer plain/outlined structured blocks over playful chips. If the brief asks for one centered card, center the header and content and use the card surface consistently; the document has no single wrapper component, so do not fake one with extra elements.
 
 STYLE CATALOG (reusable named recipes)
 - When the creator names one of these styles or describes its era, reproduce its preset theme and component recipe as closely as possible. You may adapt it when the creator explicitly asks for different colors, fonts or components.

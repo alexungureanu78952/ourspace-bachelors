@@ -9,7 +9,7 @@ The catalog gives creators a broad set of starting points without asking them to
 - a Styles tab inside the visual editor with a large live preview of the selected preset rendered from the creator's own content and an Apply this style action;
 - the searchable/filterable visual-editor catalog and theme-only selector;
 - exact no-AI template application;
-- freeform document generation (prompt `profile-prompt-v5`);
+- freeform document generation (prompt `profile-prompt-v6`);
 - guided and ranked generation (`profile-plan-v3` / `profile-ranked-plans-v3`);
 - theme-only generation (`profile-theme-v3`).
 

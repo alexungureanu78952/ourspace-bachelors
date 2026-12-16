@@ -102,6 +102,8 @@ export const WIDTHS = ['narrow', 'normal', 'wide'] as const;
 export type Width = (typeof WIDTHS)[number];
 export const SECTION_VARIANTS = ['plain', 'quote', 'highlight'] as const;
 export type SectionVariant = (typeof SECTION_VARIANTS)[number];
+export const SECTION_COLUMNS = ['1', 'auto'] as const;
+export type SectionColumns = (typeof SECTION_COLUMNS)[number];
 export const LIST_PRESENTATIONS = ['bullets', 'numbered', 'chips'] as const;
 export type ListPresentation = (typeof LIST_PRESENTATIONS)[number];
 export const FACTS_PRESENTATIONS = ['rows', 'grid'] as const;
@@ -149,6 +151,124 @@ export const COMPONENT_TYPES = [
   'divider',
 ] as const;
 export type ComponentType = (typeof COMPONENT_TYPES)[number];
+/** Components that describe one part of the page and may appear at most once. */
+export const UNIQUE_COMPONENT_TYPES = ['header', 'about', 'sections', 'facts'] as const;
+
+/** Human-readable vocabulary shared by prompts and diagnostics, keyed by the exact ids the schema accepts. */
+export const LAYOUT_GUIDE: Readonly<Record<LayoutKind, string>> = Object.freeze({
+  single: 'one column; no aside region',
+  'two-column': 'two responsive columns; an optional aside beside main',
+  'sidebar-left': 'sidebar aside on the left of main',
+  'sidebar-right': 'sidebar aside on the right of main',
+});
+export const SURFACE_GUIDE: Readonly<Record<Surface, string>> = Object.freeze({
+  plain: 'flat/transparent with no box',
+  card: 'surface colour with theme border, radius, shadow and padding',
+  outlined: 'transparent box with theme border, radius and padding',
+  accent: 'accent background with accentText colour',
+});
+export const ALIGN_GUIDE: Readonly<Record<Align, string>> = Object.freeze({
+  start: 'aligned to the start/inline-start edge',
+  center: 'centred',
+  end: 'aligned to the end/inline-end edge',
+});
+export const WIDTH_GUIDE: Readonly<Record<Width, string>> = Object.freeze({
+  narrow: 'constrained narrow measure, centred',
+  normal: 'normal component width',
+  wide: 'full available width',
+});
+export const SECTION_VARIANT_GUIDE: Readonly<Record<SectionVariant, string>> = Object.freeze({
+  plain: 'ordinary section text',
+  quote: 'emphasised quotation box with accent border',
+  highlight: 'surface panel with thick accent border',
+});
+export const SECTION_COLUMNS_GUIDE: Readonly<Record<SectionColumns, string>> = Object.freeze({
+  '1': 'single column',
+  auto: 'responsive multi-column grid when space allows',
+});
+export const LIST_PRESENTATION_GUIDE: Readonly<Record<ListPresentation, string>> = Object.freeze({
+  bullets: 'bulleted list',
+  numbered: 'numbered list',
+  chips: 'inline rounded chips',
+});
+export const FACTS_PRESENTATION_GUIDE: Readonly<Record<FactsPresentation, string>> = Object.freeze({
+  rows: 'stacked label/value rows',
+  grid: 'responsive grid of fact cards',
+});
+export const LINKS_PRESENTATION_GUIDE: Readonly<Record<LinksPresentation, string>> = Object.freeze({
+  buttons: 'inline button-like links',
+  list: 'vertical plain link list',
+});
+export const AVATAR_SHAPE_GUIDE: Readonly<Record<AvatarShape, string>> = Object.freeze({
+  none: 'no avatar image',
+  circle: 'circular avatar',
+  rounded: 'rounded-square avatar',
+  square: 'square avatar',
+});
+export const DIVIDER_STYLE_GUIDE: Readonly<Record<DividerStyle, string>> = Object.freeze({
+  line: 'thin horizontal rule; on card/outlined/accent surfaces it becomes a short band',
+  space: 'vertical breathing room',
+  dots: 'three small centred markers',
+});
+export const BACKGROUND_KIND_GUIDE: Readonly<Record<(typeof BACKGROUND_KINDS)[number], string>> =
+  Object.freeze({
+    solid: 'solid palette.background colour',
+    linear: 'angled linear gradient with 2-4 colour stops',
+    radial: 'top-centred radial glow with 2-4 colour stops',
+    pattern: 'lightweight CSS-only tiled pattern using palette.background plus ink',
+  });
+export const BACKGROUND_PATTERN_GUIDE: Readonly<Record<BackgroundPattern, string>> = Object.freeze({
+  checker: 'two-tone checkerboard tiles',
+  stars: 'four-point star sparkles',
+  pinstripe: 'thin vertical pinstripes',
+  grid: 'fine graph-paper lines',
+  dots: 'polka dots',
+  gingham: 'woven gingham plaid',
+  diagonal: 'slanted diagonal stripes',
+});
+export const PATTERN_SCALE_GUIDE: Readonly<Record<PatternScale, string>> = Object.freeze({
+  small: 'small tile spacing',
+  medium: 'medium tile spacing',
+  large: 'large tile spacing',
+});
+export const SCALE_GUIDE: Readonly<Record<(typeof SCALES)[number], string>> = Object.freeze({
+  compact: 'compact text sizes',
+  normal: 'normal text sizes',
+  large: 'large display-oriented text sizes',
+});
+export const HEADING_CASE_GUIDE: Readonly<Record<(typeof HEADING_CASES)[number], string>> =
+  Object.freeze({
+    normal: 'preserve natural letter case',
+    uppercase: 'uppercase headings',
+  });
+export const LETTER_SPACING_GUIDE: Readonly<Record<(typeof LETTER_SPACINGS)[number], string>> =
+  Object.freeze({
+    tight: 'tight letter spacing',
+    normal: 'normal letter spacing',
+    wide: 'wide letter spacing',
+  });
+export const BORDER_STYLE_GUIDE: Readonly<Record<(typeof BORDER_STYLES)[number], string>> =
+  Object.freeze({
+    solid: 'continuous border',
+    dashed: 'dashed border',
+    dotted: 'dotted border',
+    double: 'double border',
+  });
+export const SPACING_GUIDE: Readonly<Record<(typeof SPACINGS)[number], string>> = Object.freeze({
+  compact: 'tight spacing and padding',
+  normal: 'medium spacing and padding',
+  relaxed: 'generous spacing and padding',
+});
+export const SHADOW_GUIDE: Readonly<Record<(typeof SHADOWS)[number], string>> = Object.freeze({
+  none: 'no shadow',
+  soft: 'subtle soft shadow',
+  strong: 'strong prominent shadow',
+});
+export const HOVER_GUIDE: Readonly<Record<(typeof HOVERS)[number], string>> = Object.freeze({
+  none: 'no hover effect',
+  lift: 'cards/components lift with a stronger shadow on hover',
+  accent: 'cards/components gain the accent border colour on hover',
+});
 
 /** Spacing, scale and shadow tokens. Every value is fixed, so the compiler emits concrete CSS. */
 export const SPACING_TOKENS = Object.freeze({

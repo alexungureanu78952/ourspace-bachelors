@@ -59,6 +59,10 @@
       "prompt": "An early-2000s social-network look: bright blue header bar, boxed sections with borders, small bold text."
     },
     {
+      "id": "scene-catalog",
+      "prompt": "Reproduce the Scene Queen preset: black and plum checkerboard, hot pink and cyan accents, dotted borders and loud uppercase display headings."
+    },
+    {
       "id": "newspaper",
       "prompt": "Make it look like a classic newspaper front page: black on cream, serif fonts, a big masthead, two columns."
     },
@@ -112,19 +116,19 @@
     },
     {
       "id": "hi5-catalog",
-      "prompt": "Use the hi5 Sunshine catalog style: Verdana-type text, warm orange accents, light panels and dots between sections."
+      "prompt": "Use the hi5 Sunshine catalog style: orange gingham backdrop, Verdana-type text, warm orange accents, light panels and dots between sections."
     },
     {
       "id": "christmas-catalog",
-      "prompt": "Reproduce the Christmas Classic preset: evergreen and cranberry, traditional serif headings, card sections and dotted accent dividers."
+      "prompt": "Reproduce the Christmas Classic preset: cranberry red with gold stars, warm cream text, traditional serif headings, card sections and dotted accent dividers."
     },
     {
       "id": "winter-catalog",
-      "prompt": "A Winter Wonderland profile with icy gradients, snow-white cards and dotted card-surface dividers. Keep everything static and readable."
+      "prompt": "A Winter Wonderland profile with an icy blue starry backdrop, snow-white cards and dotted card-surface dividers. Keep everything static and readable."
     },
     {
       "id": "material-catalog",
-      "prompt": "Use the Material Cards recipe: mobile-era white cards, indigo accents, chips and lightweight line dividers."
+      "prompt": "Use the Material Cards recipe: mobile-era white cards on a subtle dotted backdrop, indigo accents, chips and lightweight line dividers."
     },
     {
       "id": "divider-surfaces",

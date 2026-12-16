@@ -7,9 +7,9 @@ import type { ProfileComponent, ProfileDocument, Theme } from './schema.js';
 import { STYLE_CATALOG, TEMPLATE_IDS } from './style-catalog.js';
 import type { StyleComposition, StylePreset } from './style-catalog.js';
 
-export { TEMPLATE_IDS } from './style-catalog.js';
+export { TEMPLATE_CATEGORIES, TEMPLATE_IDS } from './style-catalog.js';
 export type { TemplateCategory, TemplateId } from './style-catalog.js';
-export { STYLE_CATALOG, describeComposition } from './style-catalog.js';
+export { COMPOSITION_GUIDE, STYLE_CATALOG, describeComposition } from './style-catalog.js';
 
 /** The content a template may place. Only opaque ids and presence flags are needed. */
 export interface TemplateCatalog {

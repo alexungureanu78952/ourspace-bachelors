@@ -9,6 +9,7 @@ import type {
   LinksPresentation,
   ListPresentation,
   PatternScale,
+  SectionColumns,
   SectionVariant,
   Surface,
 } from './catalog.js';
@@ -44,7 +45,8 @@ export const TEMPLATE_IDS = [
   'new-year-spark',
 ] as const;
 export type TemplateId = (typeof TEMPLATE_IDS)[number];
-export type TemplateCategory = 'core' | 'retro' | 'modern' | 'seasonal';
+export const TEMPLATE_CATEGORIES = ['core', 'retro', 'modern', 'seasonal'] as const;
+export type TemplateCategory = (typeof TEMPLATE_CATEGORIES)[number];
 
 export interface DividerRecipe {
   type: DividerStyle;
@@ -59,7 +61,7 @@ export interface StyleComposition {
   aboutHeading: string | null;
   contentSurface: Surface;
   sectionVariant: SectionVariant;
-  sectionsColumns: '1' | 'auto';
+  sectionsColumns: SectionColumns;
   listPresentation: ListPresentation;
   factsPresentation: FactsPresentation;
   linksPresentation: LinksPresentation;
@@ -1016,19 +1018,37 @@ export const STYLE_CATALOG: readonly StylePreset[] = [
   },
 ];
 
-/** Compact, exact component vocabulary used in model prompts and template previews. */
+/** How every composition field maps to document components; shared by prompts and tests. */
+export const COMPOSITION_GUIDE: Readonly<Record<keyof StyleComposition, string>> = Object.freeze({
+  layout: 'layout.kind for the page',
+  headerSurface: 'style.surface of the header component',
+  headerAlign: 'style.align of the header component',
+  aboutSurface: 'style.surface of the about component',
+  aboutHeading: 'optional about.heading text; null omits the heading',
+  contentSurface: 'style.surface of the sections, section, list, facts and links components',
+  sectionVariant: 'variant of section and sections components',
+  sectionsColumns: 'columns of the sections component',
+  listPresentation: 'presentation of list components',
+  factsPresentation: 'presentation of the facts component',
+  linksPresentation: 'presentation of the links component',
+  avatar: 'avatar shape for the header when content has an avatar; otherwise use "none"',
+  divider: 'divider style and style.surface, or null when no divider is placed',
+  aside:
+    'when true, facts and links go in layout.regions.aside; only with a layout that has an aside',
+  factsFirst:
+    'when true, order facts and lists before sections; otherwise divider, sections, lists, facts',
+});
+
+/** Exact component recipe summary used in prompts and previews; every field is included. */
 export function describeComposition(recipe: StyleComposition): string {
-  const divider = recipe.divider ? `${recipe.divider.type}/${recipe.divider.surface}` : 'none';
-  return [
-    `layout=${recipe.layout}`,
-    `header=${recipe.headerSurface}/${recipe.headerAlign}`,
-    `about=${recipe.aboutSurface}`,
-    `content=${recipe.contentSurface}`,
-    `sections=${recipe.sectionVariant}/${recipe.sectionsColumns}`,
-    `lists=${recipe.listPresentation}`,
-    `facts=${recipe.factsPresentation}`,
-    `links=${recipe.linksPresentation}`,
-    `divider=${divider}`,
-    `avatar=${recipe.avatar}`,
-  ].join('; ');
+  return (
+    Object.entries(recipe) as [keyof StyleComposition, StyleComposition[keyof StyleComposition]][]
+  )
+    .map(([key, value]) => {
+      if (value === null) return `${key}=none`;
+      if (typeof value === 'object' && 'type' in value && 'surface' in value)
+        return `${key}=${value.type}/${value.surface}`;
+      return `${key}=${String(value)}`;
+    })
+    .join('; ');
 }

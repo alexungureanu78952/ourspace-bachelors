@@ -1,6 +1,43 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { z } from 'zod';
 import { CAPABILITIES } from '../../contracts/src/policy.js';
+import {
+  ALIGN_GUIDE,
+  AVATAR_SHAPE_GUIDE,
+  BACKGROUND_KIND_GUIDE,
+  BACKGROUND_PATTERN_GUIDE,
+  BORDER_STYLE_GUIDE,
+  COMPONENT_TYPES,
+  DIVIDER_STYLE_GUIDE,
+  FACTS_PRESENTATION_GUIDE,
+  HEADING_CASE_GUIDE,
+  HOVER_GUIDE,
+  LAYOUT_GUIDE,
+  LETTER_SPACING_GUIDE,
+  LINKS_PRESENTATION_GUIDE,
+  LIST_PRESENTATION_GUIDE,
+  PATTERN_SCALE_GUIDE,
+  SCALE_GUIDE,
+  SECTION_COLUMNS_GUIDE,
+  SECTION_VARIANT_GUIDE,
+  SHADOW_GUIDE,
+  SPACING_GUIDE,
+  SURFACE_GUIDE,
+  WIDTH_GUIDE,
+} from '../../document/src/catalog.js';
+import {
+  DOCUMENT_VOCABULARY,
+  componentSchema,
+  layoutSchema,
+  themeSchema,
+} from '../../document/src/schema.js';
+import {
+  COMPOSITION_GUIDE,
+  TEMPLATES,
+  describeComposition,
+  getTemplate,
+} from '../../document/src/templates.js';
 import { dataFixture } from '../../profile-v1/fixture.js';
 import { buildRuntime, buildRuntimeV2 } from '../../profile-v1/runtime.js';
 import { runAttempt } from '../src/attempt.js';
@@ -10,11 +47,11 @@ import {
   PLAN_OUTPUT_SCHEMA,
   documentSystemPrompt,
   planSystemPrompt,
+  rankedSystemPrompt,
   systemPrompt,
   themeSystemPrompt,
   userPrompt,
 } from '../src/generation/prompt.js';
-import { getTemplate } from '../../document/src/templates.js';
 import { AnthropicProvider } from '../src/llm/anthropic.js';
 import { generationTarget, providerFromEnvironment } from '../src/llm/config.js';
 import { OpenAiCompatibleProvider } from '../src/llm/openai-compatible.js';
@@ -137,7 +174,7 @@ void test('the document target turns a valid document into profile.json', async 
   assert.equal(report.outcome, 'candidate', JSON.stringify(report.diagnostics));
   assert.equal(report.authoring, 'document');
   assert.deepEqual(Object.keys(report.files ?? {}), ['profile.json']);
-  assert.equal(report.promptVersion, 'profile-prompt-v4');
+  assert.equal(report.promptVersion, 'profile-prompt-v5');
   assert.match(provider.requests[0]?.user ?? '', /CONTENT CATALOG/);
   assert.match(provider.requests[0]?.user ?? '', /"id":"music"/);
 });
@@ -159,12 +196,119 @@ void test('document and guided prompts expose every exact style recipe and compo
     assert.ok(schema.includes(id), `structured schema: ${id}`);
   }
   assert.match(documentPrompt, /Divider type is independent of surface/);
-  assert.match(documentPrompt, /plain means flat\/transparent/);
+  assert.match(documentPrompt, /flat\/transparent/);
   assert.match(documentPrompt, /legacy-sans/);
   assert.match(documentPrompt, /Preset theme: .*7d1423/);
   assert.match(guidedPrompt, /Omit "theme" to reproduce the selected preset exactly/);
   assert.match(themeSystemPrompt('myspace-classic'), /FIXED COMPONENT RECIPE/);
   assert.match(themeSystemPrompt('myspace-classic'), /STARTING PRESET/);
+});
+
+void test('all prompts are generated from the schema, vocabulary guides and style catalog', () => {
+  const prompts = {
+    document: documentSystemPrompt(),
+    plan: planSystemPrompt(),
+    ranked: rankedSystemPrompt(),
+    theme: themeSystemPrompt('myspace-classic'),
+  };
+  const guideValues = [
+    ...Object.values(SURFACE_GUIDE),
+    ...Object.values(ALIGN_GUIDE),
+    ...Object.values(WIDTH_GUIDE),
+    ...Object.values(LAYOUT_GUIDE),
+    ...Object.values(SECTION_VARIANT_GUIDE),
+    ...Object.values(SECTION_COLUMNS_GUIDE),
+    ...Object.values(LIST_PRESENTATION_GUIDE),
+    ...Object.values(FACTS_PRESENTATION_GUIDE),
+    ...Object.values(LINKS_PRESENTATION_GUIDE),
+    ...Object.values(AVATAR_SHAPE_GUIDE),
+    ...Object.values(DIVIDER_STYLE_GUIDE),
+    ...Object.values(BACKGROUND_KIND_GUIDE),
+    ...Object.values(BACKGROUND_PATTERN_GUIDE),
+    ...Object.values(PATTERN_SCALE_GUIDE),
+    ...Object.values(SCALE_GUIDE),
+    ...Object.values(HEADING_CASE_GUIDE),
+    ...Object.values(LETTER_SPACING_GUIDE),
+    ...Object.values(BORDER_STYLE_GUIDE),
+    ...Object.values(SPACING_GUIDE),
+    ...Object.values(SHADOW_GUIDE),
+    ...Object.values(HOVER_GUIDE),
+  ];
+
+  for (const [name, prompt] of Object.entries(prompts)) {
+    for (const [vocabulary, values] of Object.entries(DOCUMENT_VOCABULARY)) {
+      for (const value of values as readonly unknown[]) {
+        const rendered = typeof value === 'number' ? String(value) : JSON.stringify(value);
+        assert.ok(
+          prompt.includes(rendered),
+          `${name} prompt is missing ${vocabulary}=${String(value)}`,
+        );
+      }
+    }
+    for (const description of guideValues)
+      assert.ok(prompt.includes(description), `${name} prompt is missing guide "${description}"`);
+    for (const component of COMPONENT_TYPES)
+      assert.ok(
+        prompt.includes(`- ${JSON.stringify(component)}:`),
+        `${name} prompt is missing ${component}`,
+      );
+    for (const [key, description] of Object.entries(COMPOSITION_GUIDE)) {
+      assert.ok(prompt.includes(key), `${name} prompt is missing recipe field ${key}`);
+      assert.ok(prompt.includes(description), `${name} prompt is missing guide for ${key}`);
+    }
+  }
+
+  for (const [name, prompt] of Object.entries({
+    document: prompts.document,
+    plan: prompts.plan,
+    ranked: prompts.ranked,
+  })) {
+    for (const template of TEMPLATES) {
+      for (const text of [
+        template.id,
+        template.name,
+        template.description.en,
+        template.tags.join(', '),
+        JSON.stringify(template.composition),
+        JSON.stringify(template.defaultTheme),
+      ])
+        assert.ok(prompt.includes(text), `${name} prompt is missing ${template.id}: ${text}`);
+      const summary = describeComposition(template.composition);
+      for (const key of Object.keys(template.composition))
+        assert.ok(summary.includes(`${key}=`), `${template.id} summary is missing ${key}`);
+    }
+  }
+
+  for (const template of TEMPLATES) {
+    const themePrompt = themeSystemPrompt(template.id);
+    for (const text of [
+      template.name,
+      template.description.en,
+      JSON.stringify(template.composition),
+      JSON.stringify(template.defaultTheme),
+    ])
+      assert.ok(themePrompt.includes(text), `theme prompt is missing ${template.id}: ${text}`);
+  }
+
+  const componentFields =
+    (z.toJSONSchema(componentSchema) as { oneOf?: { properties?: Record<string, unknown> }[] })
+      .oneOf ?? [];
+  for (const branch of componentFields)
+    for (const field of Object.keys(branch.properties ?? {}))
+      assert.ok(
+        prompts.document.includes(field),
+        `document prompt is missing component field ${field}`,
+      );
+  const layoutFields =
+    (z.toJSONSchema(layoutSchema) as { properties?: Record<string, unknown> }).properties ?? {};
+  for (const field of Object.keys(layoutFields))
+    assert.ok(prompts.document.includes(field), `document prompt is missing layout field ${field}`);
+  const themeFields =
+    (z.toJSONSchema(themeSchema) as { properties?: Record<string, unknown> }).properties ?? {};
+  for (const field of Object.keys(themeFields)) {
+    assert.ok(prompts.document.includes(field), `document prompt is missing theme field ${field}`);
+    assert.ok(prompts.plan.includes(field), `plan prompt is missing theme field ${field}`);
+  }
 });
 
 void test('a document may only reference ids from the content catalog', async () => {
@@ -208,7 +352,7 @@ void test('theme mode keeps the chosen template and applies only the model theme
     'document',
   );
   assert.equal(report.outcome, 'candidate', JSON.stringify(report.diagnostics));
-  assert.equal(report.promptVersion, 'profile-theme-v2');
+  assert.equal(report.promptVersion, 'profile-theme-v3');
   const document = JSON.parse(report.files?.['profile.json'] ?? '{}') as {
     layout: { kind: string; regions: { main: { type: string }[]; aside?: { type: string }[] } };
     theme: { palette: { background: string } };
@@ -250,7 +394,7 @@ void test('plan mode expands a template plan into a valid document', async () =>
     'document',
   );
   assert.equal(report.outcome, 'candidate', JSON.stringify(report.diagnostics));
-  assert.equal(report.promptVersion, 'profile-plan-v2');
+  assert.equal(report.promptVersion, 'profile-plan-v3');
   const document = JSON.parse(report.files?.['profile.json'] ?? '{}') as {
     theme: { spacing: string; typography: { scale: string } };
     layout: { regions: { main: { type: string }[] } };
@@ -318,7 +462,7 @@ void test('ranked plans pick the higher-scoring valid candidate', async () => {
     'document',
   );
   assert.equal(report.outcome, 'candidate', JSON.stringify(report.diagnostics));
-  assert.equal(report.promptVersion, 'profile-ranked-plans-v2');
+  assert.equal(report.promptVersion, 'profile-ranked-plans-v3');
   assert.equal(report.alternatives?.length, 2);
   const document = JSON.parse(report.files?.['profile.json'] ?? '{}') as {
     theme: { palette: { background: string } };
@@ -350,7 +494,7 @@ void test('repair mode needs the current document and marks the prompt as a repa
     'document',
   );
   assert.equal(report.outcome, 'candidate', JSON.stringify(report.diagnostics));
-  assert.equal(report.promptVersion, 'profile-repair-v2');
+  assert.equal(report.promptVersion, 'profile-repair-v3');
   assert.match(provider.requests[0]?.system ?? '', /REPAIR MODE/);
   assert.match(provider.requests[0]?.user ?? '', /Current profile\.json/);
 });

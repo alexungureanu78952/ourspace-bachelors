@@ -9,9 +9,11 @@ The catalog gives creators a broad set of starting points without asking them to
 - an inline style gallery inside the visual editor's catalog section, with a large live preview of the selected preset rendered from the creator's own content;
 - the searchable/filterable visual-editor catalog and theme-only selector;
 - exact no-AI template application;
-- freeform document generation (prompt `profile-prompt-v4`);
-- guided and ranked generation (`profile-plan-v2` / `profile-ranked-plans-v2`);
-- theme-only generation (`profile-theme-v2`).
+- freeform document generation (prompt `profile-prompt-v5`);
+- guided and ranked generation (`profile-plan-v3` / `profile-ranked-plans-v3`);
+- theme-only generation (`profile-theme-v3`).
+
+The prompts are built from the same schema and catalog definitions: component fields, enums, limits, vocabulary descriptions and each preset's complete `StyleComposition` JSON plus default theme are injected at runtime, so newly added components, styles or pattern types reach the model without editing prompt text.
 
 A guided plan can omit `theme`, `layout` and `density` to reproduce the selected preset exactly. Supplying a theme is now an explicit customization rather than a requirement to recreate the preset token by token. Freeform and repair prompts receive the same exact recipes and must stay inside the normal document schema and build policy.
 

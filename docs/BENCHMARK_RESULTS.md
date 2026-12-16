@@ -59,6 +59,22 @@ The only repair was `winter-catalog` (`invalid_output > succeeded`, 2 calls). Ed
 | edge-images       | succeeded |     1 |      15,218 + 1,621 | 3/2/4/1 (2.50) |
 | edge-media-query  | succeeded |     1 |      15,218 + 1,803 | 3/2/4/2 (2.75) |
 
+## Code target sample
+
+A four-scenario code-target smoke run (`minimal-light,dark-neon,christmas-catalog,divider-surfaces`, `--target code --semantic --max-calls 2`) was also recorded:
+
+| Metric                                 |          Value |
+| -------------------------------------- | -------------: |
+| Scenarios                              |              4 |
+| Successful builds                      |      3/4 (75%) |
+| First-try valid                        |      3/4 (75%) |
+| Generation input / output tokens       | 2,736 / 19,193 |
+| Mean generation latency                |      52,560 ms |
+| Semantic scored (successful scenarios) |            3/3 |
+| Semantic overall mean                  |       4.25 / 5 |
+
+Per scenario: `minimal-light` 4/4/4/5 (4.25), `dark-neon` 3/4/4/4 (3.75) after one transient provider retry, `christmas-catalog` 5/4/5/5 (4.75); `divider-surfaces` hit repeated provider failures and produced no candidate. Code generation is substantially slower per scenario than document generation; the full 26-scenario code comparison remains optional for the thesis evaluation.
+
 ## Notes
 
 - The code target remains available for comparison with `--target code`; it is not the default authoring path.

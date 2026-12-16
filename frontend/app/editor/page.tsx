@@ -560,9 +560,14 @@ function Editor({
             {e.subtitle}
           </p>
         </div>
-        <button onClick={() => router.push('/profile')} style={ghostBtn}>
-          {e.back}
-        </button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button onClick={() => router.push('/profile')} style={ghostBtn}>
+            {e.back}
+          </button>
+          <button onClick={() => router.push('/design')} style={ghostBtn}>
+            {e.designCode}
+          </button>
+        </div>
       </div>
 
       <div className="os-editor-grid">

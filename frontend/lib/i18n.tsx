@@ -157,6 +157,11 @@ export type Translations = {
     moderation: string;
     theme: string;
     skipToContent: string;
+    menu: string;
+    closeMenu: string;
+    navigation: string;
+    appearance: string;
+    language: string;
   };
   editor: {
     open: string;
@@ -235,6 +240,7 @@ export type Translations = {
     fallbackError: string;
     stylePreviewNote: string;
     openBuiltPage: string;
+    designCode: string;
     tabsLabel: string;
     tabs: { styles: string; layout: string; component: string; theme: string; ai: string };
     componentTypes: {
@@ -466,7 +472,7 @@ const translations: Record<Locale, Translations> = {
       emptyTitle: 'Your page is not built yet',
       emptyBody:
         'Design it visually or describe it to AI. Every save is validated and compiled into the page shown here.',
-      openEditor: 'Open visual editor',
+      openEditor: 'Edit design',
       editContent: 'Edit content',
       aiTitle: 'Design with AI',
       aiHint:
@@ -554,6 +560,11 @@ const translations: Record<Locale, Translations> = {
       moderation: 'Moderation',
       theme: 'Toggle light and dark theme',
       skipToContent: 'Skip to content',
+      menu: 'Open menu',
+      closeMenu: 'Close menu',
+      navigation: 'Account menu',
+      appearance: 'Appearance',
+      language: 'Language',
     },
     editor: {
       open: 'Visual editor',
@@ -640,6 +651,7 @@ const translations: Record<Locale, Translations> = {
       stylePreviewNote:
         'This is how the selected style looks with your content. Apply it to keep editing.',
       openBuiltPage: 'Open built page',
+      designCode: 'Design code',
       tabsLabel: 'Editor sections',
       tabs: {
         styles: 'Styles',
@@ -771,7 +783,7 @@ const translations: Record<Locale, Translations> = {
       copy: 'Copy',
       copied: 'Copied.',
       empty: 'There is no revision yet. Build a page in the visual editor first.',
-      openEditor: 'Open visual editor',
+      openEditor: 'Edit design',
       documentSource: 'Profile document',
       saveAndBuild: 'Save and build',
       documentHint:
@@ -882,7 +894,7 @@ const translations: Record<Locale, Translations> = {
       emptyTitle: 'Pagina ta nu este încă generată',
       emptyBody:
         'Proiectează pagina vizual sau descrie-o AI-ului. Fiecare salvare este validată și compilată în pagina afișată aici.',
-      openEditor: 'Deschide editorul vizual',
+      openEditor: 'Editează designul',
       editContent: 'Editează conținutul',
       aiTitle: 'Proiectează cu AI',
       aiHint:
@@ -971,6 +983,11 @@ const translations: Record<Locale, Translations> = {
       moderation: 'Moderare',
       theme: 'Comută tema deschisă și închisă',
       skipToContent: 'Sari la conținut',
+      menu: 'Deschide meniul',
+      closeMenu: 'Închide meniul',
+      navigation: 'Meniul contului',
+      appearance: 'Aspect',
+      language: 'Limbă',
     },
     editor: {
       open: 'Editor vizual',
@@ -1057,6 +1074,7 @@ const translations: Record<Locale, Translations> = {
       stylePreviewNote:
         'Așa arată stilul selectat cu conținutul tău. Aplică-l pentru a continua editarea.',
       openBuiltPage: 'Deschide pagina compilată',
+      designCode: 'Cod design',
       tabsLabel: 'Secțiunile editorului',
       tabs: {
         styles: 'Stiluri',
@@ -1190,7 +1208,7 @@ const translations: Record<Locale, Translations> = {
       copy: 'Copiază',
       copied: 'Copiat.',
       empty: 'Încă nu există nicio revizuire. Creează mai întâi o pagină în editorul vizual.',
-      openEditor: 'Deschide editorul vizual',
+      openEditor: 'Editează designul',
       documentSource: 'Document de profil',
       saveAndBuild: 'Salvează și compilează',
       documentHint:

@@ -286,11 +286,41 @@ try {
       JSON.stringify(navigation.slice(-12)) + '\n' + (await page.locator('body').innerText()),
     );
   });
+  const deletionSession = (await context.cookies(bff)).find(
+    (cookie) => cookie.name === '__Host-OurSpace.Bff',
+  );
+  assert.ok(deletionSession);
   assert.equal((await page.request.get(bff + '/bff/me')).status(), 200);
   assert.equal((await page.request.get(bff + '/bff/profiles/' + profile.id)).status(), 200);
 
-  assert.equal((await accountState('delete')).status(), 204);
-  assert.equal((await page.request.get(bff + '/bff/profiles/' + profile.id)).status(), 401);
+  // Self-service deletion requires Identity sign-in, CSRF and password confirmation.
+  const deletePage = await page.goto(bff + '/bff/account/delete?locale=en');
+  assert.equal(deletePage.status(), 200, await page.locator('body').innerText());
+  await page.getByRole('heading', { name: 'Delete account' }).waitFor();
+  assert.equal(
+    (
+      await page.request.post(identity + '/account/delete', {
+        form: { Password: replacement },
+      })
+    ).status(),
+    400,
+  );
+  await page.getByLabel('Password', { exact: true }).fill('Wrong-password-123!');
+  await page.getByRole('button', { name: 'Request deletion', exact: true }).click();
+  await page.getByRole('status').filter({ hasText: 'Password confirmation failed' }).waitFor();
+  assert.equal((await page.request.get(bff + '/bff/me')).status(), 200);
+  await page.getByLabel('Password', { exact: true }).fill(replacement);
+  await page.getByRole('button', { name: 'Request deletion', exact: true }).click();
+  await page.getByRole('heading', { name: 'Account deletion requested' }).waitFor();
+  await page
+    .getByRole('status')
+    .filter({ hasText: 'Your account deletion has been requested' })
+    .waitFor();
+  assert.equal((await page.request.get(bff + '/bff/me')).status(), 401);
+  const deletedReplay = await browser.newContext({ ignoreHTTPSErrors: true });
+  await deletedReplay.addCookies([deletionSession]);
+  assert.equal((await deletedReplay.request.get(bff + '/bff/me')).status(), 401);
+  await deletedReplay.close();
   await context.clearCookies();
   await login(replacement);
   await page.getByRole('status').filter({ hasText: 'Sign-in failed' }).waitFor();

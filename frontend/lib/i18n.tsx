@@ -162,6 +162,7 @@ export type Translations = {
     navigation: string;
     appearance: string;
     language: string;
+    deleteAccount: string;
   };
   editor: {
     open: string;
@@ -568,6 +569,7 @@ const translations: Record<Locale, Translations> = {
       navigation: 'Account menu',
       appearance: 'Appearance',
       language: 'Language',
+      deleteAccount: 'Delete account',
     },
     editor: {
       open: 'Visual editor',
@@ -999,6 +1001,7 @@ const translations: Record<Locale, Translations> = {
       navigation: 'Meniul contului',
       appearance: 'Aspect',
       language: 'Limbă',
+      deleteAccount: 'Șterge contul',
     },
     editor: {
       open: 'Editor vizual',

@@ -32,6 +32,8 @@ public sealed class AccountLifecycleService(IdentityStoreContext database, TimeP
         }
 
         var now = clock.GetUtcNow();
+        // Rotating the security stamp invalidates existing Identity cookie sessions as well as protocol grants.
+        account.SecurityStamp = Guid.NewGuid().ToString("N");
         var subject = account.Id.ToString();
         var authorizations = await database.Set<OpenIddictEntityFrameworkCoreAuthorization>()
             .Where(authorization => authorization.Subject == subject &&

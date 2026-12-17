@@ -22,6 +22,7 @@ Tests replace email delivery through IAccountEmailSender, and use test-only HTTP
 - Password reset changes the Identity security stamp, clears any lockout and failed-attempt count, and revokes the account's protocol grants. Existing BFF sessions stop obtaining tokens at renewal. Already issued access tokens can remain valid for five minutes plus the API's 30-second clock skew; reset is not immediate global session termination.
 - Five failed sign-ins lock an account for 15 minutes. The sign-in form names the lockout on the next attempt and points to password reset, which unlocks the account immediately.
 - BFF logout removes the local server session, then asks for confirmation on Identity. Confirmation signs out the identity cookie and revokes the account's protocol grants. Other browser sessions lose renewal access; their existing access tokens retain the same bounded validity.
+- Account suspension/reactivation operator commands and self-service deletion are Identity-owned commands. They rotate the security stamp and revoke protocol grants in the same transaction as the account state/version change; self-service deletion also requires Identity sign-in, CSRF protection and password confirmation.
 - Identity and BFF forms require antiforgery tokens; BFF JSON mutations use X-CSRF-TOKEN obtained from /bff/csrf. The protocol token endpoint uses client/protocol validation rather than browser antiforgery.
 
 ## Local configuration

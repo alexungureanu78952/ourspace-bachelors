@@ -145,6 +145,106 @@ public sealed class AccountLifecyclePersistenceTests(PostgresFixture postgres) :
     }
 
     [Fact]
+    public async Task OperatorCommandsTransitionWithExpectedVersionAndReportConflicts()
+    {
+        var connection = await postgres.CreateDatabaseAsync();
+        await using (var setup = new IdentityStoreContext(new DbContextOptionsBuilder<IdentityStoreContext>()
+            .UseNpgsql(connection).Options))
+        {
+            await setup.Database.MigrateAsync();
+        }
+
+        var accountId = Guid.NewGuid();
+        var services = new ServiceCollection();
+        services.AddDbContext<IdentityStoreContext>(options => options.UseNpgsql(connection));
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<AccountLifecycleService>();
+        await using var provider = services.BuildServiceProvider();
+        string? originalStamp;
+        using (var scope = provider.CreateScope())
+        {
+            var database = scope.ServiceProvider.GetRequiredService<IdentityStoreContext>();
+            var account = Account(accountId);
+            database.Users.Add(account);
+            await database.SaveChangesAsync();
+            originalStamp = account.SecurityStamp;
+        }
+
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Assert.Equal(2, await IdentityApi::OurSpace.Identity.Api.AccountOperatorCommand.TryRunAsync(
+            ["--suspend-account", accountId.ToString(), "--expected-version", "1", "--unknown", "x"],
+            provider, output, error, CancellationToken.None));
+        Assert.Contains("Unknown or unexpected operator argument", error.ToString());
+
+        output.GetStringBuilder().Clear();
+        error.GetStringBuilder().Clear();
+        Assert.Equal(0, await IdentityApi::OurSpace.Identity.Api.AccountOperatorCommand.TryRunAsync(
+            ["--suspend-account", accountId.ToString(), "--expected-version", "1", "--correlation-id", "operator-test"],
+            provider, output, error, CancellationToken.None));
+        Assert.Contains("status=Suspended version=2 changed=true", output.ToString());
+        await using (var database = IdentityContext(connection))
+        {
+            var account = await database.Users.AsNoTracking().SingleAsync(user => user.Id == accountId);
+            Assert.Equal(AccountStatus.Suspended, account.Status);
+            Assert.Equal(2, account.AccountVersion);
+            Assert.NotEqual(originalStamp, account.SecurityStamp);
+            Assert.Single(await database.OutboxMessages.Where(item => item.AccountId == accountId).ToListAsync());
+        }
+
+        output.GetStringBuilder().Clear();
+        error.GetStringBuilder().Clear();
+        Assert.Equal(0, await IdentityApi::OurSpace.Identity.Api.AccountOperatorCommand.TryRunAsync(
+            ["--suspend-account", accountId.ToString(), "--expected-version", "1"], provider, output, error, CancellationToken.None));
+        Assert.Contains("changed=false", output.ToString());
+        Assert.Equal(1, (await CountOutboxAsync(connection, accountId)));
+
+        output.GetStringBuilder().Clear();
+        error.GetStringBuilder().Clear();
+        Assert.Equal(1, await IdentityApi::OurSpace.Identity.Api.AccountOperatorCommand.TryRunAsync(
+            ["--reactivate-account", accountId.ToString(), "--expected-version", "1"], provider, output, error, CancellationToken.None));
+        Assert.Contains("Expected account version 1", error.ToString());
+        Assert.Equal(2, (await ReadAccountAsync(connection, accountId)).AccountVersion);
+
+        output.GetStringBuilder().Clear();
+        error.GetStringBuilder().Clear();
+        Assert.Equal(0, await IdentityApi::OurSpace.Identity.Api.AccountOperatorCommand.TryRunAsync(
+            ["--reactivate-account", accountId.ToString(), "--expected-version", "2"], provider, output, error, CancellationToken.None));
+        Assert.Contains("status=Active version=3 changed=true", output.ToString());
+
+        Assert.Equal(1, await IdentityApi::OurSpace.Identity.Api.AccountOperatorCommand.TryRunAsync(
+            ["--reactivate-account", Guid.NewGuid().ToString(), "--expected-version", "1"], provider, output, error, CancellationToken.None));
+
+        using (var scope = provider.CreateScope())
+        {
+            var database = scope.ServiceProvider.GetRequiredService<IdentityStoreContext>();
+            var lifecycle = scope.ServiceProvider.GetRequiredService<AccountLifecycleService>();
+            await lifecycle.TransitionAsync(accountId, 3, AccountStatus.DeletionRequested, "operator-test", null, CancellationToken.None);
+            var terminalError = new StringWriter();
+            Assert.Equal(1, await IdentityApi::OurSpace.Identity.Api.AccountOperatorCommand.TryRunAsync(
+                ["--reactivate-account", accountId.ToString(), "--expected-version", "4"],
+                scope.ServiceProvider, new StringWriter(), terminalError, CancellationToken.None));
+            Assert.Contains("terminal", terminalError.ToString());
+            Assert.Equal(3, await CountOutboxAsync(connection, accountId));
+        }
+    }
+
+    private static IdentityStoreContext IdentityContext(string connection) =>
+        new(new DbContextOptionsBuilder<IdentityStoreContext>().UseNpgsql(connection).Options);
+
+    private static async Task<IdentityUserAccount> ReadAccountAsync(string connection, Guid accountId)
+    {
+        await using var database = IdentityContext(connection);
+        return await database.Users.AsNoTracking().SingleAsync(user => user.Id == accountId);
+    }
+
+    private static async Task<int> CountOutboxAsync(string connection, Guid accountId)
+    {
+        await using var database = IdentityContext(connection);
+        return await database.OutboxMessages.CountAsync(item => item.AccountId == accountId);
+    }
+
+    [Fact]
     public async Task OutboxDispatcherRetriesPendingRowsReplaysAndHandlesPublisherUncertainty()
     {
         var connection = await postgres.CreateDatabaseAsync();

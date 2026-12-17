@@ -31,7 +31,7 @@ public static class AccountPage
     public static string Form(HttpContext context, IAntiforgery antiforgery, string title,
         IEnumerable<(string Name, string Type, string Value)> fields,
         string? message = null, bool isError = false,
-        string? sub = null, string? linksHtml = null)
+        string? sub = null, string? linksHtml = null, string submitLabel = "Continue")
     {
         var token = antiforgery.GetAndStoreTokens(context);
         var e = HtmlEncoder.Default;
@@ -68,7 +68,7 @@ public static class AccountPage
                 .Append("\">");
         }
 
-        html.Append("<button type=\"submit\">Continue</button></form>");
+        html.Append("<button type=\"submit\">").Append(e.Encode(submitLabel)).Append("</button></form>");
         if (linksHtml is not null) html.Append("<div class=\"links\">").Append(linksHtml).Append("</div>");
         html.Append("</div></body></html>");
         return html.ToString();

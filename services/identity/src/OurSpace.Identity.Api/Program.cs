@@ -160,8 +160,22 @@ app.MapGet("/", (Microsoft.Extensions.Options.IOptions<IdentityProtocolSettings>
 app.MapGet("/health/live", () => Results.Ok(new { status = "alive" }));
 app.MapGet("/health/ready", async (IdentityStoreContext database, CancellationToken cancellationToken) =>
     await database.Database.CanConnectAsync(cancellationToken) ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503));
-if (args.Contains("--replay-outbox", StringComparer.Ordinal))
+if (AccountOperatorCommand.IsRequested(args) || args.Contains("--replay-outbox", StringComparer.Ordinal))
 {
+    if (AccountOperatorCommand.IsRequested(args) && args.Contains("--replay-outbox", StringComparer.Ordinal))
+    {
+        Console.Error.WriteLine("Use either an account operator command or --replay-outbox, not both.");
+        Environment.ExitCode = 2;
+        return;
+    }
+
+    if (AccountOperatorCommand.IsRequested(args))
+    {
+        Environment.ExitCode = await AccountOperatorCommand.TryRunAsync(
+            args, app.Services, Console.Out, Console.Error, CancellationToken.None);
+        return;
+    }
+
     await using var replayScope = app.Services.CreateAsyncScope();
     var dispatcher = replayScope.ServiceProvider.GetRequiredService<AccountOutboxDispatcher>();
     var replayed = await dispatcher.ReplayAllAsync(CancellationToken.None);

@@ -83,7 +83,7 @@ export function Shell({
   children: React.ReactNode;
   wide?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const pathname = usePathname();
   const [moderator, setModerator] = useState(false);
   const [profileName, setProfileName] = useState<string | null>(null);
@@ -231,6 +231,13 @@ export function Shell({
           </div>
         </div>
         <div className="os-drawer-footer">
+          <a
+            href={`/bff/account/delete?locale=${locale}`}
+            className="os-drawer-link os-drawer-delete"
+            onClick={() => setMenuOpen(false)}
+          >
+            {t.shell.deleteAccount}
+          </a>
           <button type="button" className="os-drawer-signout" onClick={() => void signOut()}>
             {t.shell.signOut}
           </button>

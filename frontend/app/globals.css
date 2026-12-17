@@ -455,8 +455,21 @@ textarea::placeholder {
 }
 
 .os-drawer-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   margin-top: auto;
   padding-top: 8px;
+}
+
+.os-drawer-delete {
+  color: var(--error-text);
+  text-align: center;
+}
+
+.os-drawer-delete:hover {
+  background: var(--error-bg);
+  border-color: var(--error-border);
 }
 
 .os-drawer-signout {

@@ -96,28 +96,45 @@ public sealed class AuthenticationBrowserTests(PostgresFixture postgres) : IClas
             {
                 var address = context.Request.Query["email"].ToString();
                 var action = context.Request.Query["action"].ToString();
-                using var scope = identity.Services.CreateScope();
-                var database = scope.ServiceProvider.GetRequiredService<IdentityStoreContext>();
-                var account = await database.Users.AsNoTracking()
-                    .Where(user => user.Email == address)
-                    .Select(user => new { user.Id, user.AccountVersion })
-                    .SingleAsync();
-                AccountStatus? target = action switch
+                Guid accountId;
+                long accountVersion;
+                using (var scope = identity.Services.CreateScope())
                 {
-                    "suspend" => AccountStatus.Suspended,
-                    "reactivate" => AccountStatus.Active,
-                    "delete" => AccountStatus.DeletionRequested,
-                    _ => null,
-                };
-                if (target is null)
+                    var database = scope.ServiceProvider.GetRequiredService<IdentityStoreContext>();
+                    var account = await database.Users.AsNoTracking()
+                        .Where(user => user.Email == address)
+                        .Select(user => new { user.Id, user.AccountVersion })
+                        .SingleAsync();
+                    accountId = account.Id;
+                    accountVersion = account.AccountVersion;
+                }
+
+                if (action is not ("suspend" or "reactivate"))
                 {
                     context.Response.StatusCode = 400;
                     return true;
                 }
 
-                var lifecycle = scope.ServiceProvider.GetRequiredService<AccountLifecycleService>();
-                await lifecycle.TransitionAsync(account.Id, account.AccountVersion, target.Value,
-                    "browser-test", null, CancellationToken.None);
+                var arguments = new List<string>
+                {
+                    action == "suspend" ? "--suspend-account" : "--reactivate-account",
+                    accountId.ToString("D"),
+                    "--expected-version",
+                    accountVersion.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    "--correlation-id",
+                    "browser-test",
+                };
+                using var output = new StringWriter();
+                using var error = new StringWriter();
+                var exitCode = await IdentityApi::OurSpace.Identity.Api.AccountOperatorCommand.TryRunAsync(
+                    arguments, identity.Services, output, error, CancellationToken.None);
+                if (exitCode != 0)
+                {
+                    context.Response.StatusCode = 409;
+                    await context.Response.WriteAsync(error.ToString());
+                    return true;
+                }
+
                 context.Response.StatusCode = 204;
                 return true;
             }

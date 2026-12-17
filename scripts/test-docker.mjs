@@ -75,6 +75,26 @@ const login = async (credential) => {
   await page.getByLabel('Password', { exact: true }).fill(credential);
   await submit();
 };
+const sqlScalar = (service, sql) =>
+  compose(
+    'exec',
+    '-T',
+    service + '-db',
+    'psql',
+    '-U',
+    'ourspace_' + service,
+    '-d',
+    'ourspace_' + service,
+    '-Atc',
+    sql,
+  ).trim();
+const waitForSql = async (service, sql, expected) => {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    if (sqlScalar(service, sql) === expected) return;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error('Timed out waiting for SQL result in ' + service + ': ' + expected);
+};
 const signOut = async () => {
   await page.getByRole('button', { name: 'Open menu' }).click();
   await page.locator('#os-main-menu').waitFor({ state: 'visible' });
@@ -153,6 +173,7 @@ try {
   const menuText = await menu.innerText();
   assert.ok(menuText.includes('Docker deployment profile'), 'Menu must show the profile name.');
   assert.ok(menuText.includes('Appearance') && menuText.includes('Language'));
+  assert.ok(menuText.includes('Delete account'));
   assert.ok(menuText.includes('Sign out'));
   await page.keyboard.press('Escape');
   await menu.waitFor({ state: 'hidden' });
@@ -333,6 +354,104 @@ try {
   console.log(
     'RabbitMQ TLS, least-privilege permissions, queues and live consumer projection passed.',
   );
+
+  // Real operator commands and password-confirmed self-service deletion.
+  await login(replacement);
+  await page.waitForURL(app + '/');
+  const operatorUserId = (await (await page.request.get(app + '/bff/me')).json()).userId;
+  const operatorSession = (await context.cookies(app)).find(
+    (cookie) => cookie.name === '__Host-OurSpace.Bff',
+  );
+  assert.ok(operatorSession);
+  const operatorRun = (...args) => compose('run', '--rm', '--no-deps', 'identity', ...args);
+  const suspended = operatorRun(
+    '--suspend-account',
+    operatorUserId,
+    '--expected-version',
+    '1',
+    '--correlation-id',
+    'docker-suspend',
+  );
+  assert.match(suspended, /status=Suspended version=2 changed=true/);
+  assert.equal((await page.request.get(app + '/bff/me')).status(), 401);
+  const suspendedReplay = await browser.newContext({ ignoreHTTPSErrors: true });
+  await suspendedReplay.addCookies([operatorSession]);
+  assert.equal((await suspendedReplay.request.get(app + '/bff/me')).status(), 401);
+  await suspendedReplay.close();
+  await waitForSql(
+    'profiles',
+    `SELECT "Status" || '|' || "Version" FROM "AccountStatusProjections" WHERE "AccountId" = '${operatorUserId}';`,
+    'Suspended|2',
+  );
+  await waitForSql(
+    'bff',
+    `SELECT "Status" || '|' || "Version" FROM "AccountStatusProjections" WHERE "AccountId" = '${operatorUserId}';`,
+    'Suspended|2',
+  );
+  const reactivated = operatorRun(
+    '--reactivate-account',
+    operatorUserId,
+    '--expected-version',
+    '2',
+    '--correlation-id',
+    'docker-reactivate',
+  );
+  assert.match(reactivated, /status=Active version=3 changed=true/);
+  const reactivatedReplay = await browser.newContext({ ignoreHTTPSErrors: true });
+  await reactivatedReplay.addCookies([operatorSession]);
+  assert.equal((await reactivatedReplay.request.get(app + '/bff/me')).status(), 401);
+  await reactivatedReplay.close();
+  await waitForSql(
+    'profiles',
+    `SELECT "Status" || '|' || "Version" FROM "AccountStatusProjections" WHERE "AccountId" = '${operatorUserId}';`,
+    'Active|3',
+  );
+  await waitForSql(
+    'bff',
+    `SELECT "Status" || '|' || "Version" FROM "AccountStatusProjections" WHERE "AccountId" = '${operatorUserId}';`,
+    'Active|3',
+  );
+
+  await context.clearCookies();
+  await login(replacement);
+  await page.waitForURL(app + '/');
+  const deletionSession = (await context.cookies(app)).find(
+    (cookie) => cookie.name === '__Host-OurSpace.Bff',
+  );
+  assert.ok(deletionSession);
+  await page.goto(app + '/profile');
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await menu.waitFor({ state: 'visible' });
+  await menu.getByRole('link', { name: 'Delete account' }).click();
+  await page.getByRole('heading', { name: 'Delete account' }).waitFor();
+  assert.ok(page.url().startsWith(identity + '/account/delete'), page.url());
+  await page.getByLabel('Password', { exact: true }).fill('Wrong-password-123!');
+  await page.getByRole('button', { name: 'Request deletion', exact: true }).click();
+  await page.getByRole('status').filter({ hasText: 'Password confirmation failed' }).waitFor();
+  await page.getByLabel('Password', { exact: true }).fill(replacement);
+  await page.getByRole('button', { name: 'Request deletion', exact: true }).click();
+  await page.getByRole('heading', { name: 'Account deletion requested' }).waitFor();
+  assert.equal((await page.request.get(app + '/bff/me')).status(), 401);
+  const deletedReplay = await browser.newContext({ ignoreHTTPSErrors: true });
+  await deletedReplay.addCookies([deletionSession]);
+  assert.equal((await deletedReplay.request.get(app + '/bff/me')).status(), 401);
+  await deletedReplay.close();
+  await waitForSql(
+    'profiles',
+    `SELECT "Status" || '|' || "Version" FROM "AccountStatusProjections" WHERE "AccountId" = '${operatorUserId}';`,
+    'DeletionRequested|4',
+  );
+  await waitForSql(
+    'bff',
+    `SELECT "Status" || '|' || "Version" FROM "AccountStatusProjections" WHERE "AccountId" = '${operatorUserId}';`,
+    'DeletionRequested|4',
+  );
+  await waitForSql(
+    'identity',
+    `SELECT count(*)::text FROM "IdentityOutboxMessages" WHERE "AccountId" = '${operatorUserId}' AND "ProcessedAt" IS NOT NULL;`,
+    '3',
+  );
+  console.log('Operator commands and password-confirmed self-service deletion passed.');
 
   for (const name of ['identity', 'bff']) {
     const keys = compose('exec', '-T', name, 'sh', '-c', 'cat /var/ourspace/keys/key-*.xml');

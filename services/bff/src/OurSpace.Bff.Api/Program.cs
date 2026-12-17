@@ -142,6 +142,12 @@ app.UseAntiforgery();
 app.MapGet("/health/ready", async (SessionDbContext database, CancellationToken cancellationToken) =>
     await database.Database.CanConnectAsync(cancellationToken) ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503));
 app.MapGet("/health/live", () => Results.Ok(new { status = "alive" }));
+app.MapGet("/bff/account/delete", (string? locale, IOptions<BffSettings> settings) =>
+{
+    var target = settings.Value.Authority.TrimEnd('/') + "/account/delete";
+    if (locale is "en" or "ro") target += "?locale=" + locale;
+    return Results.Redirect(target, permanent: false);
+});
 app.MapGet("/bff/login", (string? returnUrl, HttpContext context) =>
 {
     var props = new AuthenticationProperties { RedirectUri = LocalPath(returnUrl) ? returnUrl : "/" };

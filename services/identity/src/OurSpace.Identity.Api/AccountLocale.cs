@@ -29,7 +29,16 @@ internal sealed record AccountLocale(
     string ForgotPassword,
     string ResetLink,
     string Remembered,
-    string BackToSignIn)
+    string BackToSignIn,
+    string DeleteAccount,
+    string DeleteAccountSub,
+    string DeleteAccountButton,
+    string DeleteAccountPasswordError,
+    string DeleteAccountConflict,
+    string DeletionRequested,
+    string DeletionRequestedMessage,
+    string DeletionAlreadyRequested,
+    string BackToApp)
 {
     internal static readonly AccountLocale En = new(
         CreateAccount: "Create account",
@@ -62,7 +71,16 @@ internal sealed record AccountLocale(
         ForgotPassword: "Forgot your password?",
         ResetLink: "Reset it",
         Remembered: "Remembered it?",
-        BackToSignIn: "Back to");
+        BackToSignIn: "Back to",
+        DeleteAccount: "Delete account",
+        DeleteAccountSub: "This requests permanent deletion of your account. Enter your password to confirm. You will be signed out and your profile will no longer be publicly available.",
+        DeleteAccountButton: "Request deletion",
+        DeleteAccountPasswordError: "Password confirmation failed.",
+        DeleteAccountConflict: "The account changed elsewhere. Reload the page and try again.",
+        DeletionRequested: "Account deletion requested",
+        DeletionRequestedMessage: "Your account deletion has been requested. You have been signed out and your profile is hidden from public delivery.",
+        DeletionAlreadyRequested: "Account deletion has already been requested.",
+        BackToApp: "Back to OurSpace");
 
     internal static readonly AccountLocale Ro = new(
         CreateAccount: "Creează cont",
@@ -95,7 +113,16 @@ internal sealed record AccountLocale(
         ForgotPassword: "Ai uitat parola?",
         ResetLink: "Resetează-o",
         Remembered: "Ți-ai amintit-o?",
-        BackToSignIn: "Înapoi la");
+        BackToSignIn: "Înapoi la",
+        DeleteAccount: "Șterge contul",
+        DeleteAccountSub: "Aceasta solicită ștergerea permanentă a contului. Introdu parola pentru confirmare. Vei fi deconectat, iar profilul nu va mai fi disponibil public.",
+        DeleteAccountButton: "Solicită ștergerea",
+        DeleteAccountPasswordError: "Confirmarea parolei a eșuat.",
+        DeleteAccountConflict: "Contul s-a schimbat între timp. Reîncarcă pagina și încearcă din nou.",
+        DeletionRequested: "Ștergerea contului a fost solicitată",
+        DeletionRequestedMessage: "Ștergerea contului a fost solicitată. Ai fost deconectat, iar profilul tău este ascuns din livrarea publică.",
+        DeletionAlreadyRequested: "Ștergerea contului a fost deja solicitată.",
+        BackToApp: "Înapoi la OurSpace");
 
     internal static AccountLocale For(string locale) => locale == "ro" ? Ro : En;
 }

@@ -32,6 +32,12 @@ public sealed class RecoveryInput
     public string Email { get; set; } = string.Empty;
 }
 
+public sealed class DeleteAccountInput
+{
+    [Required, StringLength(128)]
+    public string Password { get; set; } = string.Empty;
+}
+
 public sealed class TokenInput
 {
     [Required]
@@ -48,7 +54,8 @@ public sealed class AccountController(
     IAccountEmailSender emailSender,
     IAntiforgery antiforgery,
     IOptions<IdentityProtocolSettings> settings,
-    IOpenIddictAuthorizationManager authorizations) : Controller
+    IOpenIddictAuthorizationManager authorizations,
+    AccountLifecycleService lifecycle) : Controller
 {
     [HttpGet("register")]
     public IActionResult Register([FromQuery] string? locale = null)
@@ -198,6 +205,75 @@ public sealed class AccountController(
             linksHtml: $"<a href=\"{BffLogin}\">{s.SignInLink}</a>");
     }
 
+    [HttpGet("delete")]
+    public async Task<IActionResult> Delete([FromQuery] string? locale = null)
+    {
+        var s = AccountLocale.For(locale ?? "en");
+        var account = User.Identity?.IsAuthenticated == true ? await users.GetUserAsync(User) : null;
+        if (account is null) return DeleteLoginRedirect(locale);
+        if (account.Status == AccountStatus.DeletionRequested)
+        {
+            return InfoPage(s.DeletionRequested, message: s.DeletionAlreadyRequested,
+                linksHtml: $"<a href=\"{settings.Value.BffOrigin}/\">{s.BackToApp}</a>");
+        }
+
+        if (account.Status != AccountStatus.Active || !account.EmailConfirmed)
+            return StatusCode(StatusCodes.Status403Forbidden);
+
+        return Page(s.DeleteAccount, [("Password", "password", "")],
+            sub: s.DeleteAccountSub,
+            submitLabel: s.DeleteAccountButton,
+            linksHtml: $"<a href=\"{settings.Value.BffOrigin}/\">{s.BackToApp}</a>");
+    }
+
+    [HttpPost("delete")]
+    public async Task<IActionResult> Delete(
+        [FromForm] DeleteAccountInput input, [FromQuery] string? locale, CancellationToken cancellationToken)
+    {
+        var s = AccountLocale.For(locale ?? "en");
+        var account = User.Identity?.IsAuthenticated == true ? await users.GetUserAsync(User) : null;
+        if (account is null) return Unauthorized();
+        if (account.Status == AccountStatus.DeletionRequested)
+        {
+            return InfoPage(s.DeletionRequested, message: s.DeletionAlreadyRequested,
+                linksHtml: $"<a href=\"{settings.Value.BffOrigin}/\">{s.BackToApp}</a>");
+        }
+
+        if (account.Status != AccountStatus.Active || !account.EmailConfirmed)
+            return StatusCode(StatusCodes.Status403Forbidden);
+        if (!ModelState.IsValid || input.Password is null || !await users.CheckPasswordAsync(account, input.Password))
+        {
+            return Page(s.DeleteAccount, [("Password", "password", "")],
+                message: s.DeleteAccountPasswordError, isError: true,
+                sub: s.DeleteAccountSub, submitLabel: s.DeleteAccountButton,
+                linksHtml: $"<a href=\"{settings.Value.BffOrigin}/\">{s.BackToApp}</a>");
+        }
+
+        try
+        {
+            await lifecycle.TransitionAsync(account.Id, account.AccountVersion, AccountStatus.DeletionRequested,
+                null, null, cancellationToken);
+        }
+        catch (AccountLifecycleConflictException)
+        {
+            return Page(s.DeleteAccount, [("Password", "password", "")],
+                message: s.DeleteAccountConflict, isError: true,
+                sub: s.DeleteAccountSub, submitLabel: s.DeleteAccountButton,
+                linksHtml: $"<a href=\"{settings.Value.BffOrigin}/\">{s.BackToApp}</a>");
+        }
+
+        await signIn.SignOutAsync();
+        return InfoPage(s.DeletionRequested, message: s.DeletionRequestedMessage,
+            linksHtml: $"<a href=\"{settings.Value.BffOrigin}/\">{s.BackToApp}</a>");
+    }
+
+    private RedirectResult DeleteLoginRedirect(string? locale)
+    {
+        var returnUrl = locale == "ro" ? "/account/delete?locale=ro" : "/account/delete";
+        return Redirect(QueryHelpers.AddQueryString("/account/login",
+            new Dictionary<string, string?> { ["returnUrl"] = returnUrl, ["locale"] = locale }));
+    }
+
     private string BffLogin => settings.Value.BffOrigin + "/bff/login";
 
     // Extracts ui_locales from a returnUrl like /connect/authorize?...&ui_locales=ro...
@@ -216,8 +292,9 @@ public sealed class AccountController(
             new Dictionary<string, string?> { ["userId"] = userId.ToString(), ["token"] = token });
 
     private ContentResult Page(string title, IEnumerable<(string Name, string Type, string Value)> fields,
-        string? message = null, bool isError = false, string? sub = null, string? linksHtml = null) =>
-        Content(AccountPage.Form(HttpContext, antiforgery, title, fields, message, isError, sub, linksHtml), "text/html; charset=utf-8");
+        string? message = null, bool isError = false, string? sub = null, string? linksHtml = null,
+        string submitLabel = "Continue") =>
+        Content(AccountPage.Form(HttpContext, antiforgery, title, fields, message, isError, sub, linksHtml, submitLabel), "text/html; charset=utf-8");
 
     private ContentResult InfoPage(string title, string? message = null, bool isError = false,
         string? sub = null, string? linksHtml = null) =>

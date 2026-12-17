@@ -9,6 +9,7 @@ namespace OurSpace.SocialGraph.Application;
 public sealed class GraphOperations(
     IGraphStore store, ICurrentUser currentUser, IIdentityAccountClient accounts, TimeProvider clock)
 {
+    public const int MaxRelationshipBatchSize = 100;
     private readonly GraphAccess access = new(currentUser, accounts);
 
     public async Task<SendFriendRequestResponse> SendFriendRequestAsync(
@@ -249,17 +250,44 @@ public sealed class GraphOperations(
 
     public async Task<RelationshipResponse> GetRelationshipAsync(Guid otherId, CancellationToken cancellationToken)
     {
-        var userId = await access.RequireUserAsync(cancellationToken);
         if (otherId == Guid.Empty) throw new GraphValidationException("Account ID is required.");
-        var isFriend = await store.FindFriendshipAsync(userId, otherId, cancellationToken) is not null;
-        var pending = await store.FindPendingRequestBetweenAsync(userId, otherId, cancellationToken);
-        var blockedByMe = await store.FindBlockAsync(userId, otherId, cancellationToken) is not null;
-        return new RelationshipResponse(
-            otherId,
-            isFriend,
-            pending?.AddresseeId == userId,
-            pending?.RequesterId == userId,
-            blockedByMe);
+        return (await GetRelationshipsAsync([otherId], cancellationToken))[0];
+    }
+
+    public async Task<IReadOnlyList<RelationshipResponse>> GetRelationshipsAsync(
+        IReadOnlyCollection<Guid> otherIds, CancellationToken cancellationToken)
+    {
+        var userId = await access.RequireUserAsync(cancellationToken);
+        if (otherIds.Count == 0) return [];
+        if (otherIds.Count > MaxRelationshipBatchSize)
+            throw new GraphValidationException($"At most {MaxRelationshipBatchSize} account IDs can be queried at once.");
+        if (otherIds.Any(id => id == Guid.Empty))
+            throw new GraphValidationException("Account IDs must be nonempty.");
+
+        var ids = otherIds.Distinct().ToArray();
+        var friendships = await store.FindFriendshipsWithAsync(userId, ids, cancellationToken);
+        var requests = await store.FindPendingRequestsWithAsync(userId, ids, cancellationToken);
+        var blocks = await store.FindBlocksByAsync(userId, ids, cancellationToken);
+        var friendIds = friendships.Select(friendship => friendship.FriendId(userId)).ToHashSet();
+        var pendingByOther = new Dictionary<Guid, FriendRequest>();
+        foreach (var request in requests)
+        {
+            var other = request.RequesterId == userId ? request.AddresseeId : request.RequesterId;
+            pendingByOther[other] = request;
+        }
+
+        var blockedIds = blocks.Select(block => block.BlockedId).ToHashSet();
+        return ids.Select(otherId =>
+        {
+            pendingByOther.TryGetValue(otherId, out var pending);
+            return new RelationshipResponse(
+                otherId,
+                friendIds.Contains(otherId),
+                pending?.AddresseeId == userId,
+                pending?.RequesterId == userId,
+                blockedIds.Contains(otherId),
+                pending?.Id);
+        }).ToList();
     }
 
     private static FriendRequestResponse ToResponse(FriendRequest request) => new(

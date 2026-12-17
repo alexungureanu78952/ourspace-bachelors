@@ -18,7 +18,8 @@ public sealed record BlockResponse(Guid BlockId, Guid BlockedId, DateTimeOffset 
 /// disclosed; actions that are blocked either way fail with the same generic forbidden response.
 /// </summary>
 public sealed record RelationshipResponse(
-    Guid UserId, bool IsFriend, bool PendingIncoming, bool PendingOutgoing, bool BlockedByMe);
+    Guid UserId, bool IsFriend, bool PendingIncoming, bool PendingOutgoing, bool BlockedByMe,
+    Guid? PendingRequestId);
 
 public static class SocialGraphEventTypes
 {

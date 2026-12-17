@@ -1,4 +1,4 @@
-# Social graph service
+﻿# Social graph service
 
 Status: implemented 2026-12-17 from the approved social-graph baseline. It precedes content ownership, feed and messaging in the social-platform roadmap.
 
@@ -42,19 +42,20 @@ All routes require a valid user token for audience `ourspace.social-graph`. The 
 | `POST /api/v1/social-graph/blocks/{blockedId}`                  | Create a block; idempotent for the blocker.                                                        |
 | `DELETE /api/v1/social-graph/blocks/{blockedId}`                | Remove the caller's block; idempotent 204.                                                         |
 | `GET /api/v1/social-graph/relationships/{otherId}`              | Caller-visible friendship/pending/blocked-by-caller flags.                                         |
+| `POST /api/v1/social-graph/relationships/batch`                 | Batch relationship flags for up to 100 search-result account IDs (`{accountIds}`).                 |
 
 ### Request/response DTO fields
 
 All JSON is camelCase, UUIDs are strings and timestamps are UTC ISO-8601. Unknown/malformed request fields return a validation/400 problem.
 
-| DTO                                        | Fields                                                                                                                                                    |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SendFriendRequestRequest`                 | `{addresseeId: uuid}` (required, nonempty). Response `SendFriendRequestResponse`: `{requestId, status: pending                                            | accepted, friendshipId?}`. Sending again while same-direction request is pending returns the same pending request; reverse pending returns `accepted` + friendship. |
-| `FriendRequestResponse` (list/item/action) | `{id, requesterId, addresseeId, status: pending                                                                                                           | accepted                                                                                                                                                            | declined | cancelled, createdAt, respondedAt?}`. Lists contain only the caller's pending incoming/outgoing requests. |
-| `AcceptFriendRequestResponse`              | `{requestId, friendshipId, friendId, since}`.                                                                                                             |
-| `FriendResponse`                           | `{friendshipId, friendId, since}` for the caller's accepted friendships.                                                                                  |
-| `BlockResponse`                            | `{blockId, blockedId, since}` for blocks created by the caller.                                                                                           |
-| `RelationshipResponse`                     | `{userId, isFriend, pendingIncoming, pendingOutgoing, blockedByMe}`. `blockedMe` is deliberately absent so a caller cannot enumerate blocks against them. |
+| DTO                                        | Fields                                                                                                                                                                                                                                                                                |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SendFriendRequestRequest`                 | `{addresseeId: uuid}` (required, nonempty). Response `SendFriendRequestResponse`: `{requestId, status: pending or accepted, friendshipId?}`. Sending again while same-direction request is pending returns the same pending request; reverse pending returns `accepted` + friendship. |
+| `FriendRequestResponse` (list/item/action) | `{id, requesterId, addresseeId, status: pending or accepted or declined or cancelled, createdAt, respondedAt?}`. Lists contain only the caller's pending incoming/outgoing requests.                                                                                                  |
+| `AcceptFriendRequestResponse`              | `{requestId, friendshipId, friendId, since}`.                                                                                                                                                                                                                                         |
+| `FriendResponse`                           | `{friendshipId, friendId, since}` for the caller's accepted friendships.                                                                                                                                                                                                              |
+| `BlockResponse`                            | `{blockId, blockedId, since}` for blocks created by the caller.                                                                                                                                                                                                                       |
+| `RelationshipResponse`                     | `{userId, isFriend, pendingIncoming, pendingOutgoing, blockedByMe, pendingRequestId?}`. `blockedMe` is deliberately absent so a caller cannot enumerate blocks against them. The batch response returns one entry per distinct nonempty account ID in request order (max 100).        |
 
 ### Error mapping and problem body
 
@@ -102,28 +103,29 @@ Publisher/broker behavior: the outbox dispatcher (`Outbox:PollIntervalMillisecon
 
 The BFF relays every public graph route under `/bff` with session authentication, live eligibility enforcement and CSRF protection on non-GET requests, using the fixed upstream table:
 
-| BFF route                                                    | Upstream                           |
-| ------------------------------------------------------------ | ---------------------------------- |
-| `GET /bff/social-graph/friend-requests/incoming`             | incoming list                      |
-| `GET /bff/social-graph/friend-requests/outgoing`             | outgoing list                      |
-| `POST /bff/social-graph/friend-requests`                     | send request (bounded JSON ≤2 KiB) |
-| `POST /bff/social-graph/friend-requests/{requestId}/accept`  | accept                             |
-| `POST /bff/social-graph/friend-requests/{requestId}/decline` | decline                            |
-| `POST /bff/social-graph/friend-requests/{requestId}/cancel`  | cancel                             |
-| `GET /bff/social-graph/friends`                              | friends list                       |
-| `DELETE /bff/social-graph/friends/{friendId}`                | remove friendship (204)            |
-| `GET /bff/social-graph/blocks`                               | blocks list                        |
-| `POST /bff/social-graph/blocks/{blockedId}`                  | block                              |
-| `DELETE /bff/social-graph/blocks/{blockedId}`                | unblock (204)                      |
-| `GET /bff/social-graph/relationships/{otherId}`              | relationship flags                 |
+| BFF route                                                    | Upstream                                 |
+| ------------------------------------------------------------ | ---------------------------------------- |
+| `GET /bff/social-graph/friend-requests/incoming`             | incoming list                            |
+| `GET /bff/social-graph/friend-requests/outgoing`             | outgoing list                            |
+| `POST /bff/social-graph/friend-requests`                     | send request (bounded JSON ≤2 KiB)       |
+| `POST /bff/social-graph/friend-requests/{requestId}/accept`  | accept                                   |
+| `POST /bff/social-graph/friend-requests/{requestId}/decline` | decline                                  |
+| `POST /bff/social-graph/friend-requests/{requestId}/cancel`  | cancel                                   |
+| `GET /bff/social-graph/friends`                              | friends list                             |
+| `DELETE /bff/social-graph/friends/{friendId}`                | remove friendship (204)                  |
+| `GET /bff/social-graph/blocks`                               | blocks list                              |
+| `POST /bff/social-graph/blocks/{blockedId}`                  | block                                    |
+| `DELETE /bff/social-graph/blocks/{blockedId}`                | unblock (204)                            |
+| `GET /bff/social-graph/relationships/{otherId}`              | relationship flags                       |
+| `POST /bff/social-graph/relationships/batch`                 | batch relationship flags (<=16 KiB JSON) |
 
-The trusted `/friends` page (see [FRONTEND.md](FRONTEND.md)), linked from the account drawer, lists incoming/outgoing requests, friends and blocks and exposes send/accept/decline/cancel/remove/block/unblock actions. It uses account IDs until a later trusted profile-lookup/name enrichment contract exists. Generated profile artifacts never receive social tokens or these APIs directly.
+The trusted `/friends` page (see [FRONTEND.md](FRONTEND.md)), linked from the account drawer, searches authenticated active profiles by display name or `@username` via Profiles directory routes (`/bff/profiles/search?q=`, `/bff/profiles/summaries`), enriches every relationship list with display name/`@handle`/avatar when available, and exposes relation-aware send/accept/decline/cancel/remove/block/unblock actions. Removing a friend and blocking require inline confirmation; blocked accounts show only Unblock. Search results exclude the caller and Suspended/DeletionRequested profiles from the local status projection; active profiles are searchable whether or not their page is published, while anonymous public profile delivery still requires approved publication. Live Identity checks remain authoritative when the action is submitted. Accounts without a profile row are not searchable but remain manageable by ID state if already in a relationship list. Generated profile artifacts never receive social tokens or these APIs directly.
 
 ## Deployment, backup and tests
 
 Local deployment adds `social-graph-db` (loopback port 15435), the `social-graph` service and gateway host `social-graph.localhost`, its own runtime database role `ourspace_social_graph_app`, generated client/broker secrets, and a least-privilege RabbitMQ publisher user that may write only `ourspace.social-graph`. Migration job provisioning applies its migrations and declares the exchange. Local backup format version 3 includes all four database dumps, key rings, secrets, and RabbitMQ state; `local:verify-backup` restores and queries each dump in scratch databases.
 
-Tests cover domain transitions, private participant-only access, decline/cancel authorization, reverse auto-accept, friendship removal, block/unblock and pending cancellation, blocked interaction denial, target status/outage fail-closed behavior, transactional rollback, concurrent reverse-request and block races, real Identity service credentials and status lookup, and real RabbitMQ retry/confirmed envelope publication. The Docker browser scenario uses `/friends` through the BFF and verifies eligibility-backed writes, outbox processing and the social-graph exchange.
+Tests cover domain transitions, private participant-only access, decline/cancel authorization, reverse auto-accept, friendship removal, block/unblock and pending cancellation, blocked interaction denial, target status/outage fail-closed behavior, transactional rollback, concurrent reverse-request and block races, relationship batch shape/validation, real Identity service credentials and status lookup, and real RabbitMQ retry/confirmed envelope publication. Profiles directory tests cover authenticated search ranking/case-insensitivity/wildcard escaping/self and inactive exclusion plus bounded minimal summaries. The Docker browser scenario searches by `@handle` and display name, adds/cancels a request, blocks with confirmation/unblocks, verifies list enrichment and checks outbox processing and the social-graph exchange.
 
 ## Configuration and operational notes
 
@@ -133,8 +135,8 @@ Current behavior on account changes: suspended/deletion-requested accounts fail 
 
 ## Remaining work and known limits
 
-- Enrich relationship lists with trusted display/profile metadata and a profile-to-account lookup path.
-- Add list pagination/limits and per-route rate-limit/idempotency policy; current list endpoints return all caller rows and no general `Idempotency-Key` handling exists.
+- Relationship lists/search now use Profiles directory enrichment; future work can add linked public profile routes/actions on result rows once public profile integration is decided.
+- Add list pagination/limits and per-route rate-limit/idempotency policy; current list endpoints return all caller rows and search is capped at 10 results (50 candidates) with no general `Idempotency-Key` handling.
 - Add outbox replay/pruning/monitoring and machine-readable event/API contract fixtures when downstream services consume the exchange.
 - Add feed/messaging consumer queues and inbox processing when those services exist.
 - Extend the combined relationship/block authorization contract for messaging/realtime consistency before implementing messaging.

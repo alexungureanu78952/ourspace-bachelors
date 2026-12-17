@@ -110,6 +110,83 @@ public sealed class SocialGraphApiTests(PostgresFixture postgres) : IClassFixtur
     }
 
     [Fact]
+    public async Task RelationshipBatchReturnsCallerVisibleStateForSearchResults()
+    {
+        var (_, factory) = await CreateHostAsync();
+        await using var host = factory;
+        var alice = Guid.NewGuid();
+        var bob = Guid.NewGuid();
+        var carol = Guid.NewGuid();
+        var dave = Guid.NewGuid();
+        var eve = Guid.NewGuid();
+        foreach (var account in new[] { alice, bob, carol, dave, eve })
+            factory.Accounts.AddActiveAccount(account);
+        using var aliceClient = factory.ClientFor(alice);
+        using var bobClient = factory.ClientFor(bob);
+        using var carolClient = factory.ClientFor(carol);
+        using var daveClient = factory.ClientFor(dave);
+
+        var outgoingId = await SendRequestAsync(aliceClient, bob);
+        var incomingId = await SendRequestAsync(carolClient, alice);
+        var daveRequest = await SendRequestAsync(aliceClient, dave);
+        using (var accept = await daveClient.PostAsync(
+            $"/api/v1/social-graph/friend-requests/{daveRequest}/accept", null))
+            Assert.Equal(HttpStatusCode.OK, accept.StatusCode);
+        using (var block = await aliceClient.PostAsync($"/api/v1/social-graph/blocks/{eve}", null))
+            Assert.Equal(HttpStatusCode.OK, block.StatusCode);
+
+        using var batch = await aliceClient.PostAsJsonAsync(
+            "/api/v1/social-graph/relationships/batch",
+            new { accountIds = new[] { bob, carol, dave, eve, bob } });
+        Assert.Equal(HttpStatusCode.OK, batch.StatusCode);
+        var body = await batch.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("blockedMe", body, StringComparison.OrdinalIgnoreCase);
+        using var json = JsonDocument.Parse(body);
+        var items = json.RootElement.EnumerateArray().ToList();
+        Assert.Equal(4, items.Count);
+
+        Assert.Equal(bob, items[0].GetProperty("userId").GetGuid());
+        Assert.True(items[0].GetProperty("pendingOutgoing").GetBoolean());
+        Assert.False(items[0].GetProperty("pendingIncoming").GetBoolean());
+        Assert.Equal(outgoingId, items[0].GetProperty("pendingRequestId").GetGuid());
+        Assert.False(items[0].GetProperty("isFriend").GetBoolean());
+        Assert.False(items[0].GetProperty("blockedByMe").GetBoolean());
+
+        Assert.Equal(carol, items[1].GetProperty("userId").GetGuid());
+        Assert.True(items[1].GetProperty("pendingIncoming").GetBoolean());
+        Assert.Equal(incomingId, items[1].GetProperty("pendingRequestId").GetGuid());
+
+        Assert.Equal(dave, items[2].GetProperty("userId").GetGuid());
+        Assert.True(items[2].GetProperty("isFriend").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, items[2].GetProperty("pendingRequestId").ValueKind);
+
+        Assert.Equal(eve, items[3].GetProperty("userId").GetGuid());
+        Assert.True(items[3].GetProperty("blockedByMe").GetBoolean());
+
+        using var empty = await aliceClient.PostAsJsonAsync(
+            "/api/v1/social-graph/relationships/batch", new { accountIds = Array.Empty<Guid>() });
+        Assert.Equal(HttpStatusCode.OK, empty.StatusCode);
+        using var emptyJson = JsonDocument.Parse(await empty.Content.ReadAsStringAsync());
+        Assert.Equal(0, emptyJson.RootElement.GetArrayLength());
+
+        using var tooMany = await aliceClient.PostAsJsonAsync(
+            "/api/v1/social-graph/relationships/batch",
+            new { accountIds = Enumerable.Range(0, 101).Select(_ => Guid.NewGuid()).ToArray() });
+        Assert.Equal(HttpStatusCode.BadRequest, tooMany.StatusCode);
+        using var emptyId = await aliceClient.PostAsJsonAsync(
+            "/api/v1/social-graph/relationships/batch", new { accountIds = new[] { Guid.Empty } });
+        Assert.Equal(HttpStatusCode.BadRequest, emptyId.StatusCode);
+        using var missing = await aliceClient.PostAsJsonAsync(
+            "/api/v1/social-graph/relationships/batch", new { });
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+
+        using var anonymous = factory.CreateClient();
+        using var unauthenticated = await anonymous.PostAsJsonAsync(
+            "/api/v1/social-graph/relationships/batch", new { accountIds = new[] { bob } });
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
+    }
+
+    [Fact]
     public async Task DeclineAndCancelRequireTheRightParticipant()
     {
         var (_, factory) = await CreateHostAsync();

@@ -237,6 +237,10 @@ try {
   // Social graph through the trusted UI, BFF, Identity live eligibility and social-graph outbox/RabbitMQ.
   const socialTarget = crypto.randomUUID();
   const targetEmail = 'social-target-' + socialTarget + '@example.test';
+  const targetProfile = crypto.randomUUID();
+  const targetShort = socialTarget.slice(0, 8);
+  const targetDisplay = 'Social Target ' + targetShort;
+  const targetHandle = 'social-' + targetShort;
   compose(
     'exec',
     '-T',
@@ -262,12 +266,49 @@ try {
       targetEmail.toUpperCase() +
       "',true,'social-target-stamp','social-target-concurrency',false,false,false,0,'Active',1);",
   );
+  compose(
+    'exec',
+    '-T',
+    'profiles-db',
+    'psql',
+    '-U',
+    'ourspace_profiles',
+    '-d',
+    'ourspace_profiles',
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-c',
+    'INSERT INTO "Profiles" ("Id","OwnerId","DisplayName","Bio","Handle","Content","ContentVersion","CreatedAt","IsArchived") VALUES ' +
+      "('" +
+      targetProfile +
+      "','" +
+      socialTarget +
+      "','" +
+      targetDisplay +
+      "','','" +
+      targetHandle +
+      "',NULL,1,now(),false);",
+  );
   await page.goto(app + '/friends');
   await page.getByRole('heading', { name: 'Friends', exact: true }).waitFor();
-  await page.locator('#friend-account-id').fill(socialTarget);
-  await page.getByRole('button', { name: 'Send request', exact: true }).click();
+  const searchInput = page.locator('#people-search');
+  await Promise.all([
+    page.waitForResponse((response) =>
+      response.url().includes('/bff/profiles/search?q=' + encodeURIComponent('@' + targetHandle)),
+    ),
+    searchInput.fill('@' + targetHandle),
+  ]);
+  await page.getByText(targetDisplay, { exact: true }).first().waitFor();
+  await Promise.all([
+    page.waitForResponse((response) =>
+      response.url().includes('/bff/profiles/search?q=' + encodeURIComponent(targetDisplay)),
+    ),
+    searchInput.fill(targetDisplay),
+  ]);
+  await page.getByText(targetDisplay, { exact: true }).first().waitFor();
+  await page.getByRole('button', { name: 'Add friend', exact: true }).click();
   await page.getByRole('status').filter({ hasText: 'Friend request sent.' }).waitFor();
-  await page.getByText(socialTarget, { exact: true }).first().waitFor();
+  await page.getByText(targetDisplay, { exact: true }).first().waitFor();
   assert.equal(
     sqlScalar(
       'social-graph',
@@ -282,14 +323,24 @@ try {
   );
   const exchanges = compose('exec', '-T', 'rabbitmq', 'rabbitmqctl', 'list_exchanges', 'name');
   assert.match(exchanges, /^ourspace\.social-graph$/m);
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  const outgoingPanel = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Outgoing requests' }) });
+  await outgoingPanel.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.getByRole('status').filter({ hasText: 'Friend request cancelled.' }).waitFor();
-  await page.locator('#block-account-id').fill(socialTarget);
-  await page
-    .locator('#block-account-id')
-    .locator('xpath=ancestor::form')
-    .getByRole('button', { name: 'Block', exact: true })
-    .click();
+  assert.equal(
+    sqlScalar(
+      'social-graph',
+      `SELECT count(*)::text FROM "FriendRequests" WHERE "AddresseeId" = '${socialTarget}' AND "Status" = 'pending';`,
+    ),
+    '0',
+  );
+  const searchPanel = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Find people' }) });
+  const targetRow = searchPanel.locator('li').filter({ hasText: targetDisplay });
+  await targetRow.getByRole('button', { name: 'Block', exact: true }).click();
+  await targetRow.getByRole('button', { name: 'Confirm', exact: true }).click();
   await page.getByRole('status').filter({ hasText: 'Account blocked.' }).waitFor();
   assert.equal(
     sqlScalar(
@@ -298,7 +349,11 @@ try {
     ),
     '1',
   );
-  await page.getByRole('button', { name: 'Unblock', exact: true }).click();
+  const blocksPanel = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Blocked accounts' }) });
+  await blocksPanel.getByText(targetDisplay, { exact: true }).waitFor();
+  await blocksPanel.getByRole('button', { name: 'Unblock', exact: true }).click();
   await page.getByRole('status').filter({ hasText: 'Account unblocked.' }).waitFor();
   assert.equal(
     sqlScalar(
@@ -307,7 +362,7 @@ try {
     ),
     '0',
   );
-  console.log('Social graph UI, BFF routes, live eligibility and outbox dispatch passed.');
+  console.log('Social graph search/UI, BFF routes, live eligibility and outbox dispatch passed.');
 
   await page.goto(identity + '/account/forgot');
   await page.getByLabel('Email', { exact: true }).fill(email);
@@ -321,7 +376,8 @@ try {
   await signOut();
   assert.equal((await page.request.get(app + '/bff/me')).status(), 401);
   await login(replacement);
-  await page.waitForURL(app + '/');
+  await page.waitForURL(app + '/profile', { timeout: 15000 });
+  await page.getByRole('button', { name: 'Open menu' }).waitFor();
   await signOut();
 
   // RabbitMQ TLS listeners, least-privilege credentials, topology and live event propagation.
@@ -449,7 +505,7 @@ try {
 
   // Real operator commands and password-confirmed self-service deletion.
   await login(replacement);
-  await page.waitForURL(app + '/');
+  await page.waitForURL(app + '/profile');
   const operatorUserId = (await (await page.request.get(app + '/bff/me')).json()).userId;
   const operatorSession = (await context.cookies(app)).find(
     (cookie) => cookie.name === '__Host-OurSpace.Bff',
@@ -506,7 +562,7 @@ try {
 
   await context.clearCookies();
   await login(replacement);
-  await page.waitForURL(app + '/');
+  await page.waitForURL(app + '/profile');
   const deletionSession = (await context.cookies(app)).find(
     (cookie) => cookie.name === '__Host-OurSpace.Bff',
   );

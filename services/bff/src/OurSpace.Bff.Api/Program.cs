@@ -251,6 +251,26 @@ api.MapPut("/profiles/me/handle", async (HttpContext context, ProfilesBackend pr
 });
 api.MapGet("/profiles/{id:guid}", async (Guid id, HttpContext context, ProfilesBackend profiles) =>
     await Forward(await profiles.GetAsync(context, id), context.RequestAborted));
+api.MapGet("/profiles/search", async (string? q, HttpContext context, ProfilesBackend profiles) =>
+{
+    if (q is { Length: > 100 })
+    {
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["q"] = ["Search query must be at most 100 characters."],
+        });
+    }
+
+    return await Forward(await profiles.SendBodylessAsync(context, HttpMethod.Get,
+        "/api/v1/profiles/search?q=" + Uri.EscapeDataString(q ?? string.Empty)), context.RequestAborted);
+});
+api.MapPost("/profiles/summaries", async (HttpContext context, ProfilesBackend profiles) =>
+{
+    var (body, error) = await ReadBoundedJsonAsync(context, 16 * 1024, context.RequestAborted);
+    if (error is not null) return error;
+    return await Forward(await profiles.SendJsonAsync(context, HttpMethod.Post,
+        "/api/v1/profiles/summaries", body!), context.RequestAborted);
+});
 api.MapGet("/profiles/{id:guid}/publication", async (Guid id, HttpContext context, ProfilesBackend profiles) =>
     await Forward(await profiles.SendBodylessAsync(context, HttpMethod.Get, $"/api/v1/profiles/{id}/publication"), context.RequestAborted));
 api.MapGet("/profiles/{id:guid}/publication/history", async (Guid id, HttpContext context, ProfilesBackend profiles) =>
@@ -468,6 +488,13 @@ api.MapDelete("/social-graph/blocks/{blockedId:guid}", async (Guid blockedId, Ht
     await Forward(await graph.SendBodylessAsync(context, HttpMethod.Delete, $"/api/v1/social-graph/blocks/{blockedId}"), context.RequestAborted));
 api.MapGet("/social-graph/relationships/{otherId:guid}", async (Guid otherId, HttpContext context, SocialGraphBackend graph) =>
     await Forward(await graph.SendBodylessAsync(context, HttpMethod.Get, $"/api/v1/social-graph/relationships/{otherId}"), context.RequestAborted));
+api.MapPost("/social-graph/relationships/batch", async (HttpContext context, SocialGraphBackend graph) =>
+{
+    var (body, error) = await ReadBoundedJsonAsync(context, 16 * 1024, context.RequestAborted);
+    if (error is not null) return error;
+    return await Forward(await graph.SendJsonAsync(context, HttpMethod.Post,
+        "/api/v1/social-graph/relationships/batch", body!), context.RequestAborted);
+});
 var webRoot = app.Environment.WebRootPath ?? string.Empty;
 app.MapFallback(async (HttpContext ctx) =>
 {

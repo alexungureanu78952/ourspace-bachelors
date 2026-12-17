@@ -701,6 +701,27 @@ export type BlockItem = {
   since: string;
 };
 
+export type ProfileSummary = {
+  ownerId: string;
+  handle: string;
+  displayName: string;
+  avatarAssetId: string | null;
+};
+
+export type RelationshipItem = {
+  userId: string;
+  isFriend: boolean;
+  pendingIncoming: boolean;
+  pendingOutgoing: boolean;
+  blockedByMe: boolean;
+  pendingRequestId: string | null;
+};
+
+export type PersonSearchResult = {
+  profile: ProfileSummary;
+  relationship: RelationshipItem;
+};
+
 async function graphError(res: Response, fallback: string): Promise<Error> {
   const err = (await res.json().catch(() => ({}))) as { detail?: string; title?: string };
   return new Error(err.detail ?? err.title ?? `${fallback} (${res.status}).`);
@@ -745,6 +766,48 @@ export function getFriends(): Promise<FriendItem[]> {
 
 export function getBlocks(): Promise<BlockItem[]> {
   return graphGet('/bff/social-graph/blocks');
+}
+
+export async function searchProfiles(query: string): Promise<ProfileSummary[]> {
+  const res = await fetch(`/bff/profiles/search?q=${encodeURIComponent(query)}`, {
+    cache: 'no-store',
+  });
+  if (!res.ok) throw await graphError(res, 'Search failed');
+  return res.json() as Promise<ProfileSummary[]>;
+}
+
+export async function getProfileSummaries(ownerIds: string[]): Promise<ProfileSummary[]> {
+  if (ownerIds.length === 0) return [];
+  return (
+    (await graphMutate<ProfileSummary[]>('/bff/profiles/summaries', 'POST', { ownerIds })) ?? []
+  );
+}
+
+export async function getRelationships(accountIds: string[]): Promise<RelationshipItem[]> {
+  if (accountIds.length === 0) return [];
+  return (
+    (await graphMutate<RelationshipItem[]>('/bff/social-graph/relationships/batch', 'POST', {
+      accountIds,
+    })) ?? []
+  );
+}
+
+export async function searchPeople(query: string): Promise<PersonSearchResult[]> {
+  const profiles = await searchProfiles(query);
+  if (profiles.length === 0) return [];
+  const relationships = await getRelationships(profiles.map((profile) => profile.ownerId));
+  const byAccount = new Map(relationships.map((item) => [item.userId, item]));
+  return profiles.map((profile) => ({
+    profile,
+    relationship: byAccount.get(profile.ownerId) ?? {
+      userId: profile.ownerId,
+      isFriend: false,
+      pendingIncoming: false,
+      pendingOutgoing: false,
+      blockedByMe: false,
+      pendingRequestId: null,
+    },
+  }));
 }
 
 export async function sendFriendRequest(addresseeId: string): Promise<void> {

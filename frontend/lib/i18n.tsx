@@ -168,10 +168,19 @@ export type Translations = {
   friends: {
     title: string;
     subtitle: string;
-    accountId: string;
-    accountIdPlaceholder: string;
-    send: string;
+    findPeople: string;
+    searchLabel: string;
+    searchPlaceholder: string;
+    searchHint: string;
+    searching: string;
+    noResults: string;
+    searchFailed: string;
+    addFriend: string;
     sending: string;
+    requested: string;
+    friendsBadge: string;
+    incomingRequest: string;
+    blockedBadge: string;
     incoming: string;
     outgoing: string;
     friendsList: string;
@@ -180,10 +189,12 @@ export type Translations = {
     accept: string;
     decline: string;
     cancel: string;
+    confirm: string;
     remove: string;
     block: string;
     unblock: string;
-    blockTitle: string;
+    confirmRemove: string;
+    confirmBlock: string;
     blockHint: string;
     requestSent: string;
     accepted: string;
@@ -192,7 +203,8 @@ export type Translations = {
     removed: string;
     blocked: string;
     unblocked: string;
-    invalidAccount: string;
+    unknownPerson: string;
+    actionFailed: string;
     since: string;
     loadError: string;
   };
@@ -606,11 +618,21 @@ const translations: Record<Locale, Translations> = {
     },
     friends: {
       title: 'Friends',
-      subtitle: 'Manage friend requests, friendships and blocked accounts.',
-      accountId: 'Account ID',
-      accountIdPlaceholder: 'Paste an account ID',
-      send: 'Send request',
+      subtitle:
+        'Find people by name or username and manage requests, friendships and blocked accounts.',
+      findPeople: 'Find people',
+      searchLabel: 'Search by name or username',
+      searchPlaceholder: 'e.g. Maria or @maria',
+      searchHint: 'Type at least 2 characters to search.',
+      searching: 'Searching…',
+      noResults: 'No people found.',
+      searchFailed: 'Search failed. Try again.',
+      addFriend: 'Add friend',
       sending: 'Sending…',
+      requested: 'Requested',
+      friendsBadge: 'Friends',
+      incomingRequest: 'Incoming request',
+      blockedBadge: 'Blocked',
       incoming: 'Incoming requests',
       outgoing: 'Outgoing requests',
       friendsList: 'Your friends',
@@ -619,10 +641,12 @@ const translations: Record<Locale, Translations> = {
       accept: 'Accept',
       decline: 'Decline',
       cancel: 'Cancel',
-      remove: 'Remove friend',
+      confirm: 'Confirm',
+      remove: 'Remove',
       block: 'Block',
       unblock: 'Unblock',
-      blockTitle: 'Block an account',
+      confirmRemove: 'Remove this friend?',
+      confirmBlock: 'Block this account? Any friendship and pending requests will be removed.',
       blockHint: 'Blocking also removes an existing friendship and cancels pending requests.',
       requestSent: 'Friend request sent.',
       accepted: 'Friend request accepted.',
@@ -631,7 +655,8 @@ const translations: Record<Locale, Translations> = {
       removed: 'Friendship removed.',
       blocked: 'Account blocked.',
       unblocked: 'Account unblocked.',
-      invalidAccount: 'Enter a valid account ID.',
+      unknownPerson: 'Unavailable user',
+      actionFailed: 'Something went wrong. Try again.',
       since: 'Since',
       loadError: 'Could not load your social graph.',
     },
@@ -1070,11 +1095,21 @@ const translations: Record<Locale, Translations> = {
     },
     friends: {
       title: 'Prieteni',
-      subtitle: 'Gestionează cererile de prietenie, prieteniile și conturile blocate.',
-      accountId: 'ID cont',
-      accountIdPlaceholder: 'Lipește un ID de cont',
-      send: 'Trimite cerere',
+      subtitle:
+        'Găsește oameni după nume sau nume de utilizator și gestionează cererile, prieteniile și conturile blocate.',
+      findPeople: 'Găsește oameni',
+      searchLabel: 'Caută după nume sau nume de utilizator',
+      searchPlaceholder: 'ex. Maria sau @maria',
+      searchHint: 'Scrie cel puțin 2 caractere pentru a căuta.',
+      searching: 'Se caută…',
+      noResults: 'Nicio persoană găsită.',
+      searchFailed: 'Căutarea nu a reușit. Încearcă din nou.',
+      addFriend: 'Adaugă prieten',
       sending: 'Se trimite…',
+      requested: 'Cerere trimisă',
+      friendsBadge: 'Prieteni',
+      incomingRequest: 'Cerere primită',
+      blockedBadge: 'Blocat',
       incoming: 'Cereri primite',
       outgoing: 'Cereri trimise',
       friendsList: 'Prietenii tăi',
@@ -1083,10 +1118,12 @@ const translations: Record<Locale, Translations> = {
       accept: 'Acceptă',
       decline: 'Refuză',
       cancel: 'Anulează',
-      remove: 'Elimină prietenul',
+      confirm: 'Confirmă',
+      remove: 'Elimină',
       block: 'Blochează',
       unblock: 'Deblochează',
-      blockTitle: 'Blochează un cont',
+      confirmRemove: 'Elimini acest prieten?',
+      confirmBlock: 'Blochezi acest cont? Prietenia și cererile în așteptare se vor elimina.',
       blockHint: 'Blocarea elimină și o prietenie existentă și anulează cererile în așteptare.',
       requestSent: 'Cerere de prietenie trimisă.',
       accepted: 'Cerere de prietenie acceptată.',
@@ -1095,7 +1132,8 @@ const translations: Record<Locale, Translations> = {
       removed: 'Prietenie eliminată.',
       blocked: 'Cont blocat.',
       unblocked: 'Cont deblocat.',
-      invalidAccount: 'Introdu un ID de cont valid.',
+      unknownPerson: 'Utilizator indisponibil',
+      actionFailed: 'Ceva nu a mers bine. Încearcă din nou.',
       since: 'Din',
       loadError: 'Nu s-a putut încărca lista de relații.',
     },

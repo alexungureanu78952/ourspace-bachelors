@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   acceptFriendRequest,
+  assetUrl,
   blockUser,
   cancelFriendRequest,
   declineFriendRequest,
@@ -10,12 +11,17 @@ import {
   getFriends,
   getIncomingFriendRequests,
   getOutgoingFriendRequests,
+  getProfileSummaries,
   removeFriend,
+  searchPeople,
   sendFriendRequest,
   unblockUser,
   type BlockItem,
   type FriendItem,
   type FriendRequestItem,
+  type PersonSearchResult,
+  type ProfileSummary,
+  type RelationshipItem,
 } from '../../lib/api';
 import {
   useAuth,
@@ -29,7 +35,7 @@ import {
 } from '../../components/shared';
 import { useTranslation, dateLocaleMap } from '../../lib/i18n';
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+type ConfirmAction = { kind: 'remove' | 'block'; accountId: string };
 
 export default function FriendsPage() {
   const auth = useAuth();
@@ -39,8 +45,14 @@ export default function FriendsPage() {
   const [outgoing, setOutgoing] = useState<FriendRequestItem[]>([]);
   const [friends, setFriends] = useState<FriendItem[]>([]);
   const [blocks, setBlocks] = useState<BlockItem[]>([]);
-  const [accountId, setAccountId] = useState('');
-  const [blockAccountId, setBlockAccountId] = useState('');
+  const [profiles, setProfiles] = useState<Record<string, ProfileSummary>>({});
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<PersonSearchResult[]>([]);
+  const [searchedTerm, setSearchedTerm] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const [searchNonce, setSearchNonce] = useState(0);
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -52,10 +64,28 @@ export default function FriendsPage() {
       getFriends(),
       getBlocks(),
     ]);
+    const ownerIds = Array.from(
+      new Set([
+        ...loadedIncoming.map((request) => request.requesterId),
+        ...loadedOutgoing.map((request) => request.addresseeId),
+        ...loadedFriends.map((friend) => friend.friendId),
+        ...loadedBlocks.map((block) => block.blockedId),
+      ]),
+    );
+    let summaries: ProfileSummary[] = [];
+    if (ownerIds.length > 0) {
+      try {
+        summaries = await getProfileSummaries(ownerIds);
+      } catch {
+        // Relationship actions remain usable even if the profile directory is temporarily unavailable.
+        summaries = [];
+      }
+    }
     setIncoming(loadedIncoming);
     setOutgoing(loadedOutgoing);
     setFriends(loadedFriends);
     setBlocks(loadedBlocks);
+    setProfiles(Object.fromEntries(summaries.map((summary) => [summary.ownerId, summary])));
   }, []);
 
   useEffect(() => {
@@ -65,48 +95,69 @@ export default function FriendsPage() {
     });
   }, [auth.kind, refresh, f.loadError]);
 
+  useEffect(() => {
+    if (auth.kind !== 'ready') return;
+    const term = query.trim();
+    const normalized = term.startsWith('@') ? term.slice(1).trim() : term;
+    if (normalized.length < 2) {
+      setResults([]);
+      setSearchedTerm('');
+      setSearching(false);
+      setSearchError('');
+      return;
+    }
+
+    let cancelled = false;
+    setSearching(true);
+    setSearchError('');
+    setSearchedTerm('');
+    setResults([]);
+    const timer = window.setTimeout(() => {
+      void searchPeople(term)
+        .then((people) => {
+          if (cancelled) return;
+          setResults(people);
+          setSearchedTerm(term);
+          setProfiles((current) => {
+            const next = { ...current };
+            for (const person of people) next[person.profile.ownerId] = person.profile;
+            return next;
+          });
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setSearchedTerm(term);
+          setSearchError(f.searchFailed);
+        })
+        .finally(() => {
+          if (!cancelled) setSearching(false);
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [query, auth.kind, searchNonce, f.searchFailed]);
+
   async function act(action: () => Promise<void>, success: string): Promise<void> {
     setBusy(true);
     setError('');
     setNotice('');
+    setConfirmAction(null);
     try {
       await action();
       await refresh();
+      setSearchNonce((value) => value + 1);
       setNotice(success);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : f.loadError);
+      setError(caught instanceof Error ? caught.message : f.actionFailed);
     } finally {
       setBusy(false);
     }
   }
 
-  function submitRequest(event: React.FormEvent): void {
-    event.preventDefault();
-    const target = accountId.trim();
-    if (!UUID_PATTERN.test(target)) {
-      setError(f.invalidAccount);
-      setNotice('');
-      return;
-    }
-    void act(async () => {
-      await sendFriendRequest(target);
-      setAccountId('');
-    }, f.requestSent);
-  }
-
-  function submitBlock(event: React.FormEvent): void {
-    event.preventDefault();
-    const target = blockAccountId.trim();
-    if (!UUID_PATTERN.test(target)) {
-      setError(f.invalidAccount);
-      setNotice('');
-      return;
-    }
-    void act(async () => {
-      await blockUser(target);
-      setBlockAccountId('');
-    }, f.blocked);
-  }
+  const confirming = (kind: ConfirmAction['kind'], accountId: string): boolean =>
+    confirmAction?.kind === kind && confirmAction.accountId === accountId;
 
   if (auth.kind === 'loading') return <Spinner />;
   if (auth.kind !== 'ready') return null;
@@ -126,34 +177,77 @@ export default function FriendsPage() {
           </p>
         )}
 
+        <section style={panel}>
+          <h2 style={heading}>{f.findPeople}</h2>
+          <label htmlFor="people-search" style={label}>
+            {f.searchLabel}
+          </label>
+          <input
+            id="people-search"
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={f.searchPlaceholder}
+            autoComplete="off"
+            spellCheck={false}
+            aria-describedby="people-search-hint"
+            style={input}
+          />
+          <p id="people-search-hint" style={hint}>
+            {f.searchHint}
+          </p>
+          {searching && (
+            <p role="status" aria-live="polite" style={emptyText}>
+              {f.searching}
+            </p>
+          )}
+          {!searching && searchError && (
+            <p role="alert" style={{ ...emptyText, color: 'var(--error-text)' }}>
+              {searchError}
+            </p>
+          )}
+          {!searching && !searchError && searchedTerm && results.length === 0 && (
+            <p role="status" aria-live="polite" style={emptyText}>
+              {f.noResults}
+            </p>
+          )}
+          {results.length > 0 && (
+            <ul style={{ ...list, marginTop: 14 }} aria-label={f.findPeople}>
+              {results.map((result) => (
+                <SearchResultRow
+                  key={result.profile.ownerId}
+                  result={result}
+                  busy={busy}
+                  t={f}
+                  confirming={confirming('block', result.profile.ownerId)}
+                  onSend={() =>
+                    void act(() => sendFriendRequest(result.profile.ownerId), f.requestSent)
+                  }
+                  onAccept={(requestId) =>
+                    void act(() => acceptFriendRequest(requestId), f.accepted)
+                  }
+                  onDecline={(requestId) =>
+                    void act(() => declineFriendRequest(requestId), f.declined)
+                  }
+                  onCancel={(requestId) =>
+                    void act(() => cancelFriendRequest(requestId), f.cancelled)
+                  }
+                  onBlock={() =>
+                    setConfirmAction({ kind: 'block', accountId: result.profile.ownerId })
+                  }
+                  onConfirmBlock={() =>
+                    void act(() => blockUser(result.profile.ownerId), f.blocked)
+                  }
+                  onUnblock={() => void act(() => unblockUser(result.profile.ownerId), f.unblocked)}
+                  onCancelConfirm={() => setConfirmAction(null)}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+
         <div className="os-dashboard-grid">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <section style={panel}>
-              <h2 style={heading}>{f.send}</h2>
-              <form
-                onSubmit={submitRequest}
-                style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}
-              >
-                <div style={{ flex: 1, minWidth: 220 }}>
-                  <label htmlFor="friend-account-id" style={label}>
-                    {f.accountId}
-                  </label>
-                  <input
-                    id="friend-account-id"
-                    value={accountId}
-                    onChange={(event) => setAccountId(event.target.value)}
-                    placeholder={f.accountIdPlaceholder}
-                    autoComplete="off"
-                    spellCheck={false}
-                    style={input}
-                  />
-                </div>
-                <button type="submit" disabled={busy} style={accentBtn}>
-                  {busy ? f.sending : f.send}
-                </button>
-              </form>
-            </section>
-
             <section style={panel}>
               <h2 style={heading}>{f.incoming}</h2>
               {incoming.length === 0 ? (
@@ -162,7 +256,10 @@ export default function FriendsPage() {
                 <ul style={list}>
                   {incoming.map((request) => (
                     <li key={request.id} style={row}>
-                      <AccountChip accountId={request.requesterId} />
+                      <PersonLine
+                        profile={profiles[request.requesterId]}
+                        unknownLabel={f.unknownPerson}
+                      />
                       <div style={actions}>
                         <button
                           type="button"
@@ -199,7 +296,10 @@ export default function FriendsPage() {
                 <ul style={list}>
                   {outgoing.map((request) => (
                     <li key={request.id} style={row}>
-                      <AccountChip accountId={request.addresseeId} />
+                      <PersonLine
+                        profile={profiles[request.addresseeId]}
+                        unknownLabel={f.unknownPerson}
+                      />
                       <button
                         type="button"
                         disabled={busy}
@@ -224,31 +324,77 @@ export default function FriendsPage() {
                 <ul style={list}>
                   {friends.map((friend) => (
                     <li key={friend.friendshipId} style={row}>
-                      <div>
-                        <AccountChip accountId={friend.friendId} />
-                        <span style={meta}>
-                          {f.since}{' '}
-                          {new Date(friend.since).toLocaleDateString(dateLocaleMap[locale])}
-                        </span>
-                      </div>
-                      <div style={actions}>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          style={ghostBtn}
-                          onClick={() => void act(() => removeFriend(friend.friendId), f.removed)}
-                        >
-                          {f.remove}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          style={ghostBtn}
-                          onClick={() => void act(() => blockUser(friend.friendId), f.blocked)}
-                        >
-                          {f.block}
-                        </button>
-                      </div>
+                      <PersonLine
+                        profile={profiles[friend.friendId]}
+                        unknownLabel={f.unknownPerson}
+                        meta={`${f.since} ${new Date(friend.since).toLocaleDateString(
+                          dateLocaleMap[locale],
+                        )}`}
+                      />
+                      {confirming('remove', friend.friendId) ? (
+                        <div style={actions}>
+                          <span style={confirmText}>{f.confirmRemove}</span>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            style={dangerBtn}
+                            onClick={() => void act(() => removeFriend(friend.friendId), f.removed)}
+                          >
+                            {f.confirm}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            style={ghostBtn}
+                            onClick={() => setConfirmAction(null)}
+                          >
+                            {f.cancel}
+                          </button>
+                        </div>
+                      ) : confirming('block', friend.friendId) ? (
+                        <div style={actions}>
+                          <span style={confirmText}>{f.confirmBlock}</span>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            style={dangerBtn}
+                            onClick={() => void act(() => blockUser(friend.friendId), f.blocked)}
+                          >
+                            {f.confirm}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            style={ghostBtn}
+                            onClick={() => setConfirmAction(null)}
+                          >
+                            {f.cancel}
+                          </button>
+                        </div>
+                      ) : (
+                        <div style={actions}>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            style={ghostBtn}
+                            onClick={() =>
+                              setConfirmAction({ kind: 'remove', accountId: friend.friendId })
+                            }
+                          >
+                            {f.remove}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            style={ghostBtn}
+                            onClick={() =>
+                              setConfirmAction({ kind: 'block', accountId: friend.friendId })
+                            }
+                          >
+                            {f.block}
+                          </button>
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -256,50 +402,21 @@ export default function FriendsPage() {
             </section>
 
             <section style={panel}>
-              <h2 style={heading}>{f.blockTitle}</h2>
-              <p style={{ ...emptyText, marginBottom: 10 }}>{f.blockHint}</p>
-              <form
-                onSubmit={submitBlock}
-                style={{
-                  display: 'flex',
-                  gap: 8,
-                  alignItems: 'flex-end',
-                  flexWrap: 'wrap',
-                  marginBottom: 14,
-                }}
-              >
-                <div style={{ flex: 1, minWidth: 180 }}>
-                  <label htmlFor="block-account-id" style={label}>
-                    {f.accountId}
-                  </label>
-                  <input
-                    id="block-account-id"
-                    value={blockAccountId}
-                    onChange={(event) => setBlockAccountId(event.target.value)}
-                    placeholder={f.accountIdPlaceholder}
-                    autoComplete="off"
-                    spellCheck={false}
-                    style={input}
-                  />
-                </div>
-                <button type="submit" disabled={busy} style={ghostBtn}>
-                  {f.block}
-                </button>
-              </form>
               <h2 style={heading}>{f.blocks}</h2>
+              <p style={{ ...emptyText, marginBottom: 10 }}>{f.blockHint}</p>
               {blocks.length === 0 ? (
                 <p style={emptyText}>{f.empty}</p>
               ) : (
                 <ul style={list}>
                   {blocks.map((block) => (
                     <li key={block.blockId} style={row}>
-                      <div>
-                        <AccountChip accountId={block.blockedId} />
-                        <span style={meta}>
-                          {f.since}{' '}
-                          {new Date(block.since).toLocaleDateString(dateLocaleMap[locale])}
-                        </span>
-                      </div>
+                      <PersonLine
+                        profile={profiles[block.blockedId]}
+                        unknownLabel={f.unknownPerson}
+                        meta={`${f.since} ${new Date(block.since).toLocaleDateString(
+                          dateLocaleMap[locale],
+                        )}`}
+                      />
                       <button
                         type="button"
                         disabled={busy}
@@ -320,18 +437,171 @@ export default function FriendsPage() {
   );
 }
 
-function AccountChip({ accountId }: { accountId: string }) {
+function SearchResultRow({
+  result,
+  busy,
+  t,
+  confirming,
+  onSend,
+  onAccept,
+  onDecline,
+  onCancel,
+  onBlock,
+  onConfirmBlock,
+  onUnblock,
+  onCancelConfirm,
+}: {
+  result: PersonSearchResult;
+  busy: boolean;
+  t: ReturnType<typeof useTranslation>['t']['friends'];
+  confirming: boolean;
+  onSend: () => void;
+  onAccept: (requestId: string) => void;
+  onDecline: (requestId: string) => void;
+  onCancel: (requestId: string) => void;
+  onBlock: () => void;
+  onConfirmBlock: () => void;
+  onUnblock: () => void;
+  onCancelConfirm: () => void;
+}) {
+  const { profile, relationship } = result;
   return (
-    <code
-      style={{
-        fontSize: 12,
-        color: 'var(--text-muted)',
-        fontFamily: 'var(--font-mono)',
-        overflowWrap: 'anywhere',
-      }}
-    >
-      {accountId}
-    </code>
+    <li style={row}>
+      <PersonLine profile={profile} unknownLabel={t.unknownPerson} />
+      {confirming && !relationship.blockedByMe ? (
+        <div style={actions}>
+          <span style={confirmText}>{t.confirmBlock}</span>
+          <button type="button" disabled={busy} style={dangerBtn} onClick={onConfirmBlock}>
+            {t.confirm}
+          </button>
+          <button type="button" disabled={busy} style={ghostBtn} onClick={onCancelConfirm}>
+            {t.cancel}
+          </button>
+        </div>
+      ) : (
+        <div style={actions}>
+          <RelationshipAction
+            relationship={relationship}
+            busy={busy}
+            t={t}
+            onSend={onSend}
+            onAccept={onAccept}
+            onDecline={onDecline}
+            onCancel={onCancel}
+            onUnblock={onUnblock}
+          />
+          {!relationship.blockedByMe && (
+            <button type="button" disabled={busy} style={ghostBtn} onClick={onBlock}>
+              {t.block}
+            </button>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function RelationshipAction({
+  relationship,
+  busy,
+  t,
+  onSend,
+  onAccept,
+  onDecline,
+  onCancel,
+  onUnblock,
+}: {
+  relationship: RelationshipItem;
+  busy: boolean;
+  t: ReturnType<typeof useTranslation>['t']['friends'];
+  onSend: () => void;
+  onAccept: (requestId: string) => void;
+  onDecline: (requestId: string) => void;
+  onCancel: (requestId: string) => void;
+  onUnblock: () => void;
+}) {
+  if (relationship.blockedByMe) {
+    return (
+      <button type="button" disabled={busy} style={ghostBtn} onClick={onUnblock}>
+        {t.unblock}
+      </button>
+    );
+  }
+  if (relationship.isFriend) {
+    return <span style={badge}>{t.friendsBadge}</span>;
+  }
+  if (relationship.pendingIncoming && relationship.pendingRequestId) {
+    return (
+      <>
+        <button
+          type="button"
+          disabled={busy}
+          style={accentBtn}
+          onClick={() => onAccept(relationship.pendingRequestId!)}
+        >
+          {t.accept}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          style={ghostBtn}
+          onClick={() => onDecline(relationship.pendingRequestId!)}
+        >
+          {t.decline}
+        </button>
+      </>
+    );
+  }
+  if (relationship.pendingOutgoing && relationship.pendingRequestId) {
+    return (
+      <>
+        <span style={badge}>{t.requested}</span>
+        <button
+          type="button"
+          disabled={busy}
+          style={ghostBtn}
+          onClick={() => onCancel(relationship.pendingRequestId!)}
+        >
+          {t.cancel}
+        </button>
+      </>
+    );
+  }
+  if (relationship.pendingIncoming) return <span style={badge}>{t.incomingRequest}</span>;
+  if (relationship.pendingOutgoing) return <span style={badge}>{t.requested}</span>;
+  return (
+    <button type="button" disabled={busy} style={accentBtn} onClick={onSend}>
+      {busy ? t.sending : t.addFriend}
+    </button>
+  );
+}
+
+function PersonLine({
+  profile,
+  unknownLabel,
+  meta,
+}: {
+  profile?: ProfileSummary;
+  unknownLabel: string;
+  meta?: string;
+}) {
+  const displayName = profile?.displayName ?? unknownLabel;
+  const initial = displayName.trim().charAt(0).toUpperCase() || '?';
+  return (
+    <div style={person}>
+      {profile?.avatarAssetId ? (
+        <img src={assetUrl(profile.avatarAssetId)} alt="" style={avatar} />
+      ) : (
+        <span style={avatarFallback} aria-hidden="true">
+          {initial}
+        </span>
+      )}
+      <div style={personText}>
+        <strong style={name}>{displayName}</strong>
+        {profile && <span style={handleText}>@{profile.handle}</span>}
+        {meta && <span style={metaText}>{meta}</span>}
+      </div>
+    </div>
   );
 }
 
@@ -350,6 +620,12 @@ const heading = {
   marginBottom: 10,
 } satisfies React.CSSProperties;
 
+const hint = {
+  color: 'var(--text-faint)',
+  fontSize: 12,
+  marginTop: 6,
+} satisfies React.CSSProperties;
+
 const list = { listStyle: 'none', display: 'grid', gap: 10 } satisfies React.CSSProperties;
 const row = {
   display: 'flex',
@@ -361,11 +637,78 @@ const row = {
   border: '1px solid var(--border)',
   borderRadius: 8,
 } satisfies React.CSSProperties;
-const actions = { display: 'flex', gap: 8, flexWrap: 'wrap' } satisfies React.CSSProperties;
+const actions = {
+  display: 'flex',
+  gap: 8,
+  flexWrap: 'wrap',
+  alignItems: 'center',
+} satisfies React.CSSProperties;
 const emptyText = { color: 'var(--text-muted)', fontSize: 13 } satisfies React.CSSProperties;
-const meta = {
-  display: 'block',
+const confirmText = {
+  color: 'var(--text-muted)',
+  fontSize: 12,
+  maxWidth: 320,
+} satisfies React.CSSProperties;
+const person = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 10,
+  minWidth: 0,
+  flex: '1 1 190px',
+} satisfies React.CSSProperties;
+const avatar = {
+  width: 36,
+  height: 36,
+  borderRadius: '50%',
+  objectFit: 'cover',
+  border: '1px solid var(--border)',
+  flex: '0 0 auto',
+} satisfies React.CSSProperties;
+const avatarFallback = {
+  width: 36,
+  height: 36,
+  borderRadius: '50%',
+  border: '1px solid var(--border)',
+  background: 'var(--surface-2)',
+  color: 'var(--text-muted)',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  fontWeight: 700,
+  fontSize: 14,
+  flex: '0 0 auto',
+} satisfies React.CSSProperties;
+const personText = { display: 'grid', minWidth: 0 } satisfies React.CSSProperties;
+const name = {
+  fontSize: 14,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+} satisfies React.CSSProperties;
+const handleText = {
+  color: 'var(--text-muted)',
+  fontSize: 12,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+} satisfies React.CSSProperties;
+const metaText = {
   color: 'var(--text-faint)',
   fontSize: 11,
-  marginTop: 3,
+  marginTop: 2,
+} satisfies React.CSSProperties;
+const badge = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  padding: '5px 10px',
+  borderRadius: 'var(--radius-pill)',
+  background: 'var(--surface-2)',
+  color: 'var(--text-muted)',
+  fontSize: 12,
+  fontWeight: 600,
+} satisfies React.CSSProperties;
+const dangerBtn = {
+  ...ghostBtn,
+  borderColor: 'var(--error-border)',
+  color: 'var(--error-text)',
 } satisfies React.CSSProperties;

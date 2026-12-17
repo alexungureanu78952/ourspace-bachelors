@@ -35,7 +35,7 @@ Use semantic tokens in new trusted UI. Avoid literal colors except inside the pr
 
 - Primary actions use `accentBtn`; secondary/tertiary actions and destructive confirmations use `ghostBtn` in contained panels (for example unpublish/restore/block confirmations).
 - Form controls use `input`/`label` with explicit labels, visible focus rings and shared spacing; error/status banners use `ErrorBanner`/`role="alert"`/`role="status"`.
-- Panels use surface, one-pixel border, `--radius-card` and `--shadow-soft`; lists of requests/friends/blocks use bordered rows with monospace account IDs and compact action buttons.
+- Panels use surface, one-pixel border, `--radius-card` and `--shadow-soft`; `/friends` rows use bordered person cards with avatar/initial, display name, `@handle`, and relation-aware compact actions (inline confirmation for remove/block). The people search field is full-width above the relationship grids with debounced loading/empty/error states.
 - Editor controls include tabs/panels (Styles, Layout, Theme), component cards, theme swatches/patterns, preview iframe, generation mode picker/template selector and inline idea comparison.
 - Drawer profile header shows avatar fallback initial, display name and profile link; public/owner image assets come from `/bff/assets/{id}` and public content origin respectively.
 - Shared styles live in `frontend/components/shared.tsx` and `frontend/app/globals.css`; keep new components semantically consistent rather than adding one-off palettes.

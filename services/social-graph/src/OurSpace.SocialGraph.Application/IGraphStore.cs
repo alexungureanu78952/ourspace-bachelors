@@ -14,6 +14,15 @@ public interface IGraphStore
 
     Task<FriendRequest?> FindRequestAsync(Guid requestId, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<Friendship>> FindFriendshipsWithAsync(
+        Guid userId, IReadOnlyCollection<Guid> otherIds, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<FriendRequest>> FindPendingRequestsWithAsync(
+        Guid userId, IReadOnlyCollection<Guid> otherIds, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<UserBlock>> FindBlocksByAsync(
+        Guid blockerId, IReadOnlyCollection<Guid> blockedIds, CancellationToken cancellationToken);
+
     Task<IGraphTransaction> BeginPairTransactionAsync(
         Guid userA, Guid userB, CancellationToken cancellationToken);
 

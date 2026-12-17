@@ -17,6 +17,8 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
 builder.Services.AddScoped<IProfileStore, EfProfileStore>();
+builder.Services.AddScoped<IProfileDirectoryStore, EfProfileDirectoryStore>();
+builder.Services.AddScoped<ProfileDirectoryOperations>();
 builder.Services.AddScoped<ProfileOperations>();
 builder.Services.AddScoped<ContentOperations>();
 builder.Services.AddScoped<IRevisionStore, EfRevisionStore>();
@@ -197,6 +199,7 @@ profiles.MapGet("/{profileId:guid}", async (Guid profileId, ProfileOperations op
     var profile = await operations.GetAsync(profileId, cancellationToken);
     return profile is null ? Results.NotFound() : Results.Ok(profile);
 });
+profiles.MapProfileDirectoryEndpoints();
 profiles.MapGet("/{profileId:guid}/content", async (Guid profileId, HttpContext context, ContentOperations operations, CancellationToken cancellationToken) =>
 {
     var content = await operations.GetAsync(profileId, cancellationToken);

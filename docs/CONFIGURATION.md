@@ -84,7 +84,7 @@ Identity behavior notes:
 
 - OpenIddict scopes: `openid`, `profile`, `offline_access`, `ourspace.profiles`, `ourspace.worker`, `ourspace.social-graph`, `ourspace.account-eligibility`. Browser client can request profile/social scopes; worker client can request only `ourspace.worker`; service clients can request only `ourspace.account-eligibility`.
 - Access/ID tokens last 5 minutes; refresh tokens and browser/Identity sessions last 30 minutes; sliding refresh/session extension is disabled.
-- Global fixed-window rate limit: 100 requests/minute per remote IP (no queue), returning 429. It is per identity process, not distributed.
+- Global fixed-window rate limit on public requests: 100 requests/minute per remote IP (no queue), returning 429. `/internal/*` authenticated service calls and `/health/*` are excluded. It is per identity process, not distributed.
 - Identity account routes: `/account/register`, `/confirm`, `/login`, `/forgot`, `/reset`, `/delete` (GET forms and POST with antiforgery); OIDC endpoints `/connect/authorize`, `/connect/token`, `/connect/logout`; health `/health/live`, `/health/ready`. Internal account endpoints are `/internal/v1/accounts/{accountId}/eligibility?accountVersion=N` and `/internal/v1/accounts/{accountId}/status`.
 
 ## BFF

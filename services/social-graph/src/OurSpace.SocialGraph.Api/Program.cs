@@ -138,6 +138,35 @@ graph.MapDelete("/blocks/{blockedId:guid}", async (
 graph.MapGet("/relationships/{otherId:guid}", async (
     Guid otherId, GraphOperations operations, CancellationToken cancellationToken) =>
     Results.Ok(await operations.GetRelationshipAsync(otherId, cancellationToken)));
+graph.MapPost("/relationships/batch", async (
+    RelationshipBatchRequest request, GraphOperations operations, CancellationToken cancellationToken) =>
+{
+    if (request.AccountIds is null)
+    {
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["accountIds"] = ["accountIds is required."],
+        });
+    }
+
+    if (request.AccountIds.Count > GraphOperations.MaxRelationshipBatchSize)
+    {
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["accountIds"] = [$"At most {GraphOperations.MaxRelationshipBatchSize} account IDs can be queried at once."],
+        });
+    }
+
+    if (request.AccountIds.Any(id => id == Guid.Empty))
+    {
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["accountIds"] = ["Account IDs must be nonempty."],
+        });
+    }
+
+    return Results.Ok(await operations.GetRelationshipsAsync(request.AccountIds, cancellationToken));
+});
 app.Run();
 
 #pragma warning disable CA1050 // Top-level entry-point hook for the ASP.NET Core test host.

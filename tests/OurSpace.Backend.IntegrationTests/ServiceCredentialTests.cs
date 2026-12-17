@@ -157,6 +157,29 @@ public sealed class ServiceCredentialTests(PostgresFixture postgres) : IClassFix
     }
 
     [Fact]
+    public async Task InternalServiceEndpointsAreExemptFromThePublicPerIpRateLimit()
+    {
+        await using var identity = IdentityFactory(postgres);
+        using var identityClient = identity.CreateClient(
+            new WebApplicationFactoryClientOptions { BaseAddress = new Uri(Issuer) });
+        var accountId = await SeedAccountAsync(
+            "internal-rate-" + Guid.NewGuid().ToString("N") + "@example.test",
+            AccountStatus.Active, emailConfirmed: true);
+        var token = await IssueTokenAsync(identityClient,
+            ServiceAuthentication.SocialGraphServiceClientId, SocialGraphServiceSecret,
+            ServiceAuthentication.EligibilityScope);
+
+        // Public traffic is limited to 100 requests/minute per remote IP; normal private UI traffic can
+        // produce more eligibility checks than that through a service identity.
+        for (var attempt = 0; attempt < 105; attempt++)
+        {
+            using var response = await identityClient.SendAsync(Request(
+                token, $"/internal/v1/accounts/{accountId}/status"));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task ProfilesAndBffEligibilityAdaptersUseTheirOwnServiceCredentials()
     {
         await using var identity = IdentityFactory(postgres);

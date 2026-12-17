@@ -41,6 +41,40 @@ public sealed class EfGraphStore(SocialGraphDbContext database) : IGraphStore
         database.FriendRequests.AsNoTracking()
             .SingleOrDefaultAsync(request => request.Id == requestId, cancellationToken);
 
+    public async Task<IReadOnlyList<Friendship>> FindFriendshipsWithAsync(
+        Guid userId, IReadOnlyCollection<Guid> otherIds, CancellationToken cancellationToken)
+    {
+        var ids = otherIds.ToArray();
+        if (ids.Length == 0) return [];
+        return await database.Friendships.AsNoTracking()
+            .Where(friendship =>
+                (friendship.UserLowId == userId && ids.Contains(friendship.UserHighId)) ||
+                (friendship.UserHighId == userId && ids.Contains(friendship.UserLowId)))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<FriendRequest>> FindPendingRequestsWithAsync(
+        Guid userId, IReadOnlyCollection<Guid> otherIds, CancellationToken cancellationToken)
+    {
+        var ids = otherIds.ToArray();
+        if (ids.Length == 0) return [];
+        return await database.FriendRequests.AsNoTracking()
+            .Where(request => request.Status == FriendRequestStatus.Pending &&
+                ((request.UserLowId == userId && ids.Contains(request.UserHighId)) ||
+                    (request.UserHighId == userId && ids.Contains(request.UserLowId))))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<UserBlock>> FindBlocksByAsync(
+        Guid blockerId, IReadOnlyCollection<Guid> blockedIds, CancellationToken cancellationToken)
+    {
+        var ids = blockedIds.ToArray();
+        if (ids.Length == 0) return [];
+        return await database.UserBlocks.AsNoTracking()
+            .Where(block => block.BlockerId == blockerId && ids.Contains(block.BlockedId))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IGraphTransaction> BeginPairTransactionAsync(
         Guid userA, Guid userB, CancellationToken cancellationToken)
     {

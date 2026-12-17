@@ -381,7 +381,6 @@ export type Translations = {
       modern: string;
       seasonal: string;
     };
-    applyTemplate: string;
     templateApplied: string;
     repairUnavailable: string;
   };
@@ -751,7 +750,7 @@ const translations: Record<Locale, Translations> = {
       },
       fallbackError: 'Something went wrong.',
       stylePreviewNote:
-        'This is how the selected style looks with your content. Apply it to keep editing.',
+        'Pick a style to apply it immediately. Fine-tune in Theme, then save and build.',
       openBuiltPage: 'Open built page',
       designCode: 'Design code',
       tabsLabel: 'Editor sections',
@@ -838,7 +837,7 @@ const translations: Record<Locale, Translations> = {
         repair: 'Fix build problems on the current page without redesigning it.',
       },
       templates: 'Style catalog',
-      templateHint: 'Pick a style to preview it with your content, then apply it.',
+      templateHint: 'Pick a style to apply it to your page with your content.',
       preview: 'Preview with your content',
       templateSearch: 'Search styles',
       templateSearchPlaceholder: 'Try MySpace, clean, Verdana, Christmas…',
@@ -853,7 +852,6 @@ const translations: Record<Locale, Translations> = {
         modern: 'Modern',
         seasonal: 'Seasonal',
       },
-      applyTemplate: 'Apply this style',
       templateApplied: 'Style applied. You can fine-tune it in Theme or save your page.',
       repairUnavailable: 'Open a page first to repair it.',
     },
@@ -1228,7 +1226,7 @@ const translations: Record<Locale, Translations> = {
       },
       fallbackError: 'Ceva nu a mers greșit.',
       stylePreviewNote:
-        'Așa arată stilul selectat cu conținutul tău. Aplică-l pentru a continua editarea.',
+        'Alege un stil pentru a-l aplica imediat. Ajustează-l în Temă, apoi salvează și compilează.',
       openBuiltPage: 'Deschide pagina compilată',
       designCode: 'Cod design',
       tabsLabel: 'Secțiunile editorului',
@@ -1317,7 +1315,7 @@ const translations: Record<Locale, Translations> = {
         repair: 'Repară problemele de compilare ale paginii curente fără a o reproiecta.',
       },
       templates: 'Catalog de stiluri',
-      templateHint: 'Alege un stil pentru a-l previzualiza cu conținutul tău, apoi aplică-l.',
+      templateHint: 'Alege un stil pentru a-l aplica paginii tale cu conținutul tău.',
       preview: 'Previzualizare cu conținutul tău',
       templateSearch: 'Caută stiluri',
       templateSearchPlaceholder: 'Încearcă MySpace, minimalist, Verdana, Crăciun…',
@@ -1332,7 +1330,6 @@ const translations: Record<Locale, Translations> = {
         modern: 'Moderne',
         seasonal: 'Sezoniere',
       },
-      applyTemplate: 'Aplică stilul',
       templateApplied: 'Stil aplicat. Îl poți ajusta în Temă sau salva pagina.',
       repairUnavailable: 'Deschide mai întâi o pagină pentru a o repara.',
     },

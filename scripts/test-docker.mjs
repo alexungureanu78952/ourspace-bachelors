@@ -206,7 +206,6 @@ try {
   await page.getByRole('heading', { name: 'Social widgets' }).waitFor();
   await page.getByRole('tab', { name: 'Styles' }).click();
   await page.getByRole('button', { name: /Scene Queen/ }).click();
-  await page.getByRole('button', { name: 'Apply this style' }).click();
   await page.getByText(/Style applied\./).waitFor();
   await page.getByRole('tab', { name: 'Theme' }).click();
   await page.getByLabel('Colours: Page background').waitFor();
@@ -232,7 +231,18 @@ try {
   await page.getByRole('button', { name: 'Save and build' }).click();
   await page.getByRole('link', { name: 'Open built page' }).waitFor({ timeout: 30000 });
   assert.equal(await page.getByRole('heading', { name: 'Build problems' }).count(), 0);
-  console.log('Editor styles, pattern build and accessibility checks passed.');
+  const latestList = await (
+    await page.request.get(app + `/bff/profiles/${profile.id}/revisions?limit=1`)
+  ).json();
+  assert.equal(latestList.items.length, 1);
+  const savedRevision = await (
+    await page.request.get(app + `/bff/profiles/${profile.id}/revisions/${latestList.items[0].id}`)
+  ).json();
+  const savedDocument = JSON.parse(savedRevision.source.files['profile.json']);
+  assert.equal(savedDocument.theme.palette.accent, '#ff2d95');
+  assert.equal(savedDocument.theme.background.kind, 'pattern');
+  assert.equal(savedDocument.theme.background.pattern, 'checker');
+  console.log('Editor styles, pattern build, persistence and accessibility checks passed.');
 
   // Social graph through the trusted UI, BFF, Identity live eligibility and social-graph outbox/RabbitMQ.
   const socialTarget = crypto.randomUUID();

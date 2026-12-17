@@ -273,7 +273,15 @@ function Editor({
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<GenerationMode>('plan');
   const [templateId, setTemplateId] = useState<string | null>(TEMPLATES[0].id);
-  const [galleryId, setGalleryId] = useState<string>(TEMPLATES[0].id);
+  const [galleryId, setGalleryId] = useState<string>(() => {
+    const catalog = catalogFromContent(content);
+    const match = TEMPLATES.find(
+      (template) =>
+        JSON.stringify(buildTemplateDocument(template, catalog, template.defaultTheme)) ===
+        JSON.stringify(initialDocument),
+    );
+    return match?.id ?? TEMPLATES[0]!.id;
+  });
   const [alternatives, setAlternatives] = useState<string[]>([]);
   const [ideaNotice, setIdeaNotice] = useState('');
   const [galleryNotice, setGalleryNotice] = useState('');
@@ -287,18 +295,9 @@ function Editor({
 
   const compiled = useMemo(() => compileSafely(document), [document]);
   const galleryTemplate = getTemplate(galleryId) ?? TEMPLATES[0]!;
-  const galleryDocument = useMemo(
-    () =>
-      buildTemplateDocument(
-        galleryTemplate,
-        catalogFromContent(content),
-        galleryTemplate.defaultTheme,
-      ),
-    [content, galleryTemplate],
-  );
-  const galleryCompiled = useMemo(() => compileSafely(galleryDocument), [galleryDocument]);
-  const shown = tab === 'styles' ? galleryCompiled : compiled;
-  const shownTheme = tab === 'styles' ? galleryTemplate.defaultTheme : document.theme;
+  // Selecting a catalog card applies the style immediately, so the main preview is always the real document.
+  const shown = compiled;
+  const shownTheme = document.theme;
 
   const warnings = useMemo(() => contrastWarnings(document), [document]);
   const preview = useMemo(
@@ -511,9 +510,10 @@ function Editor({
     }
   }
 
-  function applyTemplate(id: string): void {
+  function selectTemplate(id: string): void {
     const template = getTemplate(id);
     if (!template) return;
+    setGalleryId(id);
     setGalleryNotice(t.generation.templateApplied);
     update(buildTemplateDocument(template, catalogFromContent(content), template.defaultTheme));
   }
@@ -645,11 +645,7 @@ function Editor({
           {tab === 'styles' && (
             <>
               <h3 style={heading}>{t.generation.templates}</h3>
-              <StyleGallery
-                selectedId={galleryId}
-                onSelect={setGalleryId}
-                onApply={applyTemplate}
-              />
+              <StyleGallery selectedId={galleryId} onSelect={selectTemplate} />
               {galleryNotice && (
                 <p
                   role="status"

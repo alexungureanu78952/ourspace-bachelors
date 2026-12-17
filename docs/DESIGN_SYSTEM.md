@@ -29,7 +29,7 @@ Use semantic tokens in new trusted UI. Avoid literal colors except inside the pr
 - **Noise budget:** one primary action per area, progressive disclosure for advanced forms (validation/moderation review, restore confirmation, moderation detail), and status/notice text rather than toast spam.
 - **Dashboard/editor grids:** width-constrained readable columns; two-column dashboard/editor grids from `960px`, single column below; editor preview stays sticky on wide screens while controls scroll (`os-dashboard-grid`, `os-editor-grid`).
 - **Public profile surface:** `/p/{handle}` is a minimal top bar (brand, current profile name/avatar, create-your-own link, theme toggle) around a full-height sandboxed iframe; it does not use the authenticated drawer.
-- **Profile styles:** the visual editor's style catalog is inline with live preview (no standalone gallery tab). See [PROFILE_STYLE_CATALOG.md](PROFILE_STYLE_CATALOG.md) for the 23 recipes and typography/accessibility constraints.
+- **Profile styles:** the visual editor's style catalog is inline with live preview (no standalone gallery tab). Selecting a catalog card applies the style to the draft immediately; Save and build persists the resulting document. See [PROFILE_STYLE_CATALOG.md](PROFILE_STYLE_CATALOG.md) for the 23 recipes and typography/accessibility constraints.
 
 ## Components
 

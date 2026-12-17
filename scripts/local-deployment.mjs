@@ -11,6 +11,8 @@ const run = (command, args, options = {}) => {
   return result.stdout;
 };
 const docker = (...args) => run('docker', ['compose', '-f', 'infra/compose.yml', ...args]);
+const databaseName = (service) =>
+  'ourspace_' + (service === 'social-graph' ? 'social_graph' : service);
 if (action === 'up') {
   run('dotnet', ['run', '--project', 'tools/OurSpace.Deployment', '--', 'initialize']);
   docker('up', '-d', '--build', '--wait', '--wait-timeout', '180');
@@ -24,9 +26,9 @@ if (action === 'up') {
 } else if (action === 'backup') {
   const directory = resolve('.local/backups/' + new Date().toISOString().replaceAll(':', '-'));
   mkdirSync(directory, { recursive: true, mode: 0o700 });
-  docker('stop', 'bff', 'identity', 'profiles', 'rabbitmq');
+  docker('stop', 'bff', 'identity', 'profiles', 'social-graph', 'rabbitmq');
   try {
-    for (const service of ['profiles', 'identity', 'bff']) {
+    for (const service of ['profiles', 'identity', 'bff', 'social-graph']) {
       const data = run(
         'docker',
         [
@@ -38,9 +40,9 @@ if (action === 'up') {
           service + '-db',
           'pg_dump',
           '-U',
-          'ourspace_' + service,
+          databaseName(service),
           '-d',
-          'ourspace_' + service,
+          databaseName(service),
           '-Fc',
         ],
         { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 },
@@ -90,9 +92,9 @@ if (action === 'up') {
       directory + '/manifest.json',
       JSON.stringify(
         {
-          version: 2,
+          version: 3,
           createdAt: new Date().toISOString(),
-          services: ['profiles', 'identity', 'bff', 'rabbitmq'],
+          services: ['profiles', 'identity', 'bff', 'social-graph', 'rabbitmq'],
         },
         null,
         2,
@@ -110,6 +112,7 @@ if (action === 'up') {
       'rabbitmq',
       'identity',
       'profiles',
+      'social-graph',
       'bff',
     );
   }
@@ -119,16 +122,18 @@ if (action === 'up') {
   if (!(directory.replaceAll('\\', '/') + '/').startsWith(root.replaceAll('\\', '/')))
     throw new Error('Choose a backup under .local/backups.');
   const manifest = JSON.parse(readFileSync(directory + '/manifest.json', 'utf8'));
-  if (manifest.version !== 2) throw new Error('Unsupported backup version.');
+  if (manifest.version !== 3) throw new Error('Unsupported backup version.');
   if (!manifest.services?.includes('rabbitmq'))
     throw new Error('Backup is missing RabbitMQ state.');
+  if (!manifest.services?.includes('social-graph'))
+    throw new Error('Backup is missing social-graph state.');
   const brokerEntries = gunzipSync(readFileSync(directory + '/rabbitmq-data.tar.gz'));
   if (!brokerEntries.includes('mnesia'))
     throw new Error('RabbitMQ archive does not contain broker state.');
-  for (const service of ['profiles', 'identity', 'bff']) {
+  for (const service of ['profiles', 'identity', 'bff', 'social-graph']) {
     const name = 'ourspace_restore_' + crypto.randomUUID().replaceAll('-', '');
     if (!/^ourspace_restore_[a-f0-9]{32}$/.test(name)) throw new Error('Invalid scratch database.');
-    docker('exec', '-T', service + '-db', 'createdb', '-U', 'ourspace_' + service, name);
+    docker('exec', '-T', service + '-db', 'createdb', '-U', databaseName(service), name);
     try {
       run(
         'docker',
@@ -141,7 +146,7 @@ if (action === 'up') {
           service + '-db',
           'pg_restore',
           '-U',
-          'ourspace_' + service,
+          databaseName(service),
           '-d',
           name,
           '--no-owner',
@@ -152,14 +157,19 @@ if (action === 'up') {
           input: readFileSync(directory + '/' + service + '.dump'),
         },
       );
-      const table = { profiles: 'Profiles', identity: 'AspNetUsers', bff: 'BffSessions' }[service];
+      const table = {
+        profiles: 'Profiles',
+        identity: 'AspNetUsers',
+        bff: 'BffSessions',
+        'social-graph': 'FriendRequests',
+      }[service];
       docker(
         'exec',
         '-T',
         service + '-db',
         'psql',
         '-U',
-        'ourspace_' + service,
+        databaseName(service),
         '-d',
         name,
         '-v',
@@ -168,16 +178,18 @@ if (action === 'up') {
         'SELECT count(*) FROM "' + table + '";',
       );
     } finally {
-      docker('exec', '-T', service + '-db', 'dropdb', '-U', 'ourspace_' + service, name);
+      docker('exec', '-T', service + '-db', 'dropdb', '-U', databaseName(service), name);
     }
   }
   console.log(
-    'All three dumps restored and queried in isolated scratch databases, RabbitMQ archive verified; running databases were untouched.',
+    'All four dumps restored and queried in isolated scratch databases, RabbitMQ archive verified; running databases were untouched.',
   );
 } else if (action === 'rebuild') {
   const services = process.argv.slice(3);
   if (services.length === 0)
-    throw new Error('Specify one or more services: npm run local:rebuild bff identity profiles');
+    throw new Error(
+      'Specify one or more services: npm run local:rebuild bff identity profiles social-graph',
+    );
   docker('up', '-d', '--build', '--no-deps', '--wait', '--wait-timeout', '180', ...services);
   console.log('Rebuilt: ' + services.join(', '));
 } else throw new Error('Use up, rebuild, stop, status, backup or verify-backup.');

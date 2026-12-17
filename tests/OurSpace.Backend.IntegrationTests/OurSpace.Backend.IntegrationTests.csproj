@@ -4,6 +4,9 @@
     <ProjectReference Include="../../services/identity/src/OurSpace.Identity.Api/OurSpace.Identity.Api.csproj" Aliases="IdentityApi" />
     <ProjectReference Include="../../services/bff/src/OurSpace.Bff.Api/OurSpace.Bff.Api.csproj" Aliases="BffApi" />
     <ProjectReference Include="../../services/profiles/src/OurSpace.Profiles.Api/OurSpace.Profiles.Api.csproj" />
+    <ProjectReference Include="../../services/social-graph/src/OurSpace.SocialGraph.Api/OurSpace.SocialGraph.Api.csproj" Aliases="GraphApi" />
+    <ProjectReference Include="../../services/social-graph/src/OurSpace.SocialGraph.Application/OurSpace.SocialGraph.Application.csproj" />
+    <ProjectReference Include="../../services/social-graph/src/OurSpace.SocialGraph.Infrastructure/OurSpace.SocialGraph.Infrastructure.csproj" />
     <ProjectReference Include="../../services/identity/src/OurSpace.Identity.Infrastructure/OurSpace.Identity.Infrastructure.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />

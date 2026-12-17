@@ -163,6 +163,38 @@ export type Translations = {
     appearance: string;
     language: string;
     deleteAccount: string;
+    friends: string;
+  };
+  friends: {
+    title: string;
+    subtitle: string;
+    accountId: string;
+    accountIdPlaceholder: string;
+    send: string;
+    sending: string;
+    incoming: string;
+    outgoing: string;
+    friendsList: string;
+    blocks: string;
+    empty: string;
+    accept: string;
+    decline: string;
+    cancel: string;
+    remove: string;
+    block: string;
+    unblock: string;
+    blockTitle: string;
+    blockHint: string;
+    requestSent: string;
+    accepted: string;
+    declined: string;
+    cancelled: string;
+    removed: string;
+    blocked: string;
+    unblocked: string;
+    invalidAccount: string;
+    since: string;
+    loadError: string;
   };
   editor: {
     open: string;
@@ -570,6 +602,38 @@ const translations: Record<Locale, Translations> = {
       appearance: 'Appearance',
       language: 'Language',
       deleteAccount: 'Delete account',
+      friends: 'Friends',
+    },
+    friends: {
+      title: 'Friends',
+      subtitle: 'Manage friend requests, friendships and blocked accounts.',
+      accountId: 'Account ID',
+      accountIdPlaceholder: 'Paste an account ID',
+      send: 'Send request',
+      sending: 'Sending…',
+      incoming: 'Incoming requests',
+      outgoing: 'Outgoing requests',
+      friendsList: 'Your friends',
+      blocks: 'Blocked accounts',
+      empty: 'Nothing here yet.',
+      accept: 'Accept',
+      decline: 'Decline',
+      cancel: 'Cancel',
+      remove: 'Remove friend',
+      block: 'Block',
+      unblock: 'Unblock',
+      blockTitle: 'Block an account',
+      blockHint: 'Blocking also removes an existing friendship and cancels pending requests.',
+      requestSent: 'Friend request sent.',
+      accepted: 'Friend request accepted.',
+      declined: 'Friend request declined.',
+      cancelled: 'Friend request cancelled.',
+      removed: 'Friendship removed.',
+      blocked: 'Account blocked.',
+      unblocked: 'Account unblocked.',
+      invalidAccount: 'Enter a valid account ID.',
+      since: 'Since',
+      loadError: 'Could not load your social graph.',
     },
     editor: {
       open: 'Visual editor',
@@ -1002,6 +1066,38 @@ const translations: Record<Locale, Translations> = {
       appearance: 'Aspect',
       language: 'Limbă',
       deleteAccount: 'Șterge contul',
+      friends: 'Prieteni',
+    },
+    friends: {
+      title: 'Prieteni',
+      subtitle: 'Gestionează cererile de prietenie, prieteniile și conturile blocate.',
+      accountId: 'ID cont',
+      accountIdPlaceholder: 'Lipește un ID de cont',
+      send: 'Trimite cerere',
+      sending: 'Se trimite…',
+      incoming: 'Cereri primite',
+      outgoing: 'Cereri trimise',
+      friendsList: 'Prietenii tăi',
+      blocks: 'Conturi blocate',
+      empty: 'Nimic aici încă.',
+      accept: 'Acceptă',
+      decline: 'Refuză',
+      cancel: 'Anulează',
+      remove: 'Elimină prietenul',
+      block: 'Blochează',
+      unblock: 'Deblochează',
+      blockTitle: 'Blochează un cont',
+      blockHint: 'Blocarea elimină și o prietenie existentă și anulează cererile în așteptare.',
+      requestSent: 'Cerere de prietenie trimisă.',
+      accepted: 'Cerere de prietenie acceptată.',
+      declined: 'Cerere de prietenie refuzată.',
+      cancelled: 'Cerere de prietenie anulată.',
+      removed: 'Prietenie eliminată.',
+      blocked: 'Cont blocat.',
+      unblocked: 'Cont deblocat.',
+      invalidAccount: 'Introdu un ID de cont valid.',
+      since: 'Din',
+      loadError: 'Nu s-a putut încărca lista de relații.',
     },
     editor: {
       open: 'Editor vizual',

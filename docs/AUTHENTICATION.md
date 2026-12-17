@@ -29,13 +29,14 @@ Tests replace email delivery through IAccountEmailSender, and use test-only HTTP
 
 Use three HTTPS origins, for example Identity https://localhost:7101, BFF https://localhost:7102, Profiles https://localhost:7103. Trust the local ASP.NET development HTTPS certificate using dotnet dev-certs https --trust. Set ASPNETCORE_ENVIRONMENT=Development in each development terminal. Development signing/encryption certificates must never be production credentials.
 
-Apply each service's migrations before startup, with its ConnectionStrings__Identity, ConnectionStrings__Bff or ConnectionStrings__Profiles variable set:
+Apply each service's migrations before startup, with its ConnectionStrings__Identity, ConnectionStrings__Bff, ConnectionStrings__Profiles or ConnectionStrings__SocialGraph variable set:
 
 ```powershell
 dotnet tool restore
 dotnet ef database update --project services/identity/src/OurSpace.Identity.Infrastructure
 dotnet ef database update --project services/bff/src/OurSpace.Bff.Infrastructure
 dotnet ef database update --project services/profiles/src/OurSpace.Profiles.Infrastructure
+dotnet ef database update --project services/social-graph/src/OurSpace.SocialGraph.Infrastructure
 ```
 
 Identity configuration:
@@ -47,6 +48,7 @@ Identity configuration:
 - Identity__WorkerClientSecret: a distinct generated secret of at least 32 characters for the build worker's client-credentials client (ourspace-worker, scope ourspace.worker)
 - Identity__ProfilesServiceClientSecret: a distinct generated secret of at least 32 characters for the Profiles service client (ourspace-profiles-service, scope ourspace.account-eligibility)
 - Identity__BffServiceClientSecret: a distinct generated secret of at least 32 characters for the BFF's own service client (ourspace-bff-service, scope ourspace.account-eligibility)
+- Identity__SocialGraphServiceClientSecret: a distinct generated secret of at least 32 characters for the social-graph service client (ourspace-social-graph-service, scope ourspace.account-eligibility)
 - Email__Host, Email__Port, Email__From
 - Email__UseTls=true by default: SMTP STARTTLS is required. Optional Email__Username and Email__Password configure SMTP authentication.
 - For a local email catcher only: Email__Host=localhost, Email__Port set to its SMTP port, Email__UseTls=false. Plain SMTP is restricted to Development. Confirmation remains mandatory.
@@ -57,6 +59,7 @@ BFF configuration:
 - Bff__Authority=https://localhost:7101
 - Bff__ClientSecret: the same confidential client secret
 - Bff__ProfilesOrigin=https://localhost:7103
+- Bff__SocialGraphOrigin: the social-graph API's HTTPS origin
 - Bff__ContentOrigin: the preview content origin, the only allowed frame-src
 - Eligibility__Authority=https://localhost:7101, Eligibility__ClientId=ourspace-bff-service, Eligibility__ClientSecret: the matching BFF service secret
 
@@ -69,7 +72,15 @@ Profiles configuration:
 - Authentication__WorkerClientId (optional, default ourspace-worker)
 - Eligibility__Authority=https://localhost:7101, Eligibility__ClientId=ourspace-profiles-service, Eligibility__ClientSecret: the matching Profiles service secret
 
-Start each service in its configured terminal using dotnet run --project services/identity/src/OurSpace.Identity.Api --urls https://localhost:7101, and the corresponding BFF/profiles projects and ports. Open Identity /account/register, confirm through the local mailbox, then open BFF /bff/login. The BFF root page includes sign-in/sign-out actions; JSON profile routes are /bff/profiles and /bff/profiles/{id}.
+Social graph configuration:
+
+- ConnectionStrings__SocialGraph
+- Authentication__Authority=https://localhost:7101, Authentication__Audience=ourspace.social-graph
+- Eligibility__Authority=https://localhost:7101, Eligibility__ClientId=ourspace-social-graph-service, Eligibility__ClientSecret: the matching social-graph service secret
+- Broker connection settings (TLS CA path, credentials, exchange `ourspace.social-graph`) for outbox publishing
+- Outbox poll interval/batch size defaults
+
+Start each service in its configured terminal using dotnet run --project services/identity/src/OurSpace.Identity.Api --urls https://localhost:7101, and the corresponding BFF/profiles/social-graph projects and ports. Open Identity /account/register, confirm through the local mailbox, then open BFF /bff/login. The BFF root page includes sign-in/sign-out actions; JSON profile routes are /bff/profiles and /bff/profiles/{id}.
 
 The complete local Docker deployment now includes the HTTPS gateway, real SMTP capture, separate databases, generated credentials/certificates, encrypted persistent key rings, explicit migrations, runtime database roles, cleanup and backup/restore tooling. Follow [LOCAL_DEPLOYMENT.md](LOCAL_DEPLOYMENT.md).
 

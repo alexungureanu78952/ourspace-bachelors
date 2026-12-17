@@ -58,9 +58,10 @@ dotnet tool restore
 dotnet ef database update --project services/profiles/src/OurSpace.Profiles.Infrastructure
 dotnet ef database update --project services/identity/src/OurSpace.Identity.Infrastructure
 dotnet ef database update --project services/bff/src/OurSpace.Bff.Infrastructure
+dotnet ef database update --project services/social-graph/src/OurSpace.SocialGraph.Infrastructure
 ```
 
-These commands read the corresponding ConnectionStrings__Profiles / ConnectionStrings__Identity / ConnectionStrings__Bff variable through the design-time factories. Without it, the factories use localhost database/user names without a password; they do not connect during migration generation. Apply migrations only against the intended service-owned database, using an appropriate migration identity. Production migration review/privilege separation remains required.
+These commands read the corresponding ConnectionStrings__Profiles / ConnectionStrings__Identity / ConnectionStrings__Bff / ConnectionStrings__SocialGraph variable through the design-time factories. Without it, the factories use localhost database/user names without a password; they do not connect during migration generation. Apply migrations only against the intended service-owned database, using an appropriate migration identity. Production migration review/privilege separation remains required.
 
 ## Tests and quality
 

@@ -17,12 +17,20 @@
     <Project Path="services/profiles/src/OurSpace.Profiles.Domain/OurSpace.Profiles.Domain.csproj" />
     <Project Path="services/profiles/src/OurSpace.Profiles.Infrastructure/OurSpace.Profiles.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/services/social-graph/" />
+  <Folder Name="/services/social-graph/src/">
+    <Project Path="services/social-graph/src/OurSpace.SocialGraph.Api/OurSpace.SocialGraph.Api.csproj" />
+    <Project Path="services/social-graph/src/OurSpace.SocialGraph.Application/OurSpace.SocialGraph.Application.csproj" />
+    <Project Path="services/social-graph/src/OurSpace.SocialGraph.Domain/OurSpace.SocialGraph.Domain.csproj" />
+    <Project Path="services/social-graph/src/OurSpace.SocialGraph.Infrastructure/OurSpace.SocialGraph.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/services/shared/">
     <Project Path="services/shared/OurSpace.Hosting/OurSpace.Hosting.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/OurSpace.Backend.IntegrationTests/OurSpace.Backend.IntegrationTests.csproj" />
     <Project Path="tests/OurSpace.Profiles.UnitTests/OurSpace.Profiles.UnitTests.csproj" />
+    <Project Path="tests/OurSpace.SocialGraph.UnitTests/OurSpace.SocialGraph.UnitTests.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/OurSpace.Deployment/OurSpace.Deployment.csproj" />

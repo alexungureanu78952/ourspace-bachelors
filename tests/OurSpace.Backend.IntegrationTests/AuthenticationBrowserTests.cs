@@ -66,6 +66,7 @@ public sealed class AuthenticationBrowserTests(PostgresFixture postgres) : IClas
                 ["Identity:WorkerClientSecret"] = "test-only-worker-client-secret-not-for-deployment",
                 ["Identity:ProfilesServiceClientSecret"] = "test-only-profiles-service-secret-not-for-deployment",
                 ["Identity:BffServiceClientSecret"] = "test-only-bff-service-client-secret-not-for-deployment",
+                ["Identity:SocialGraphServiceClientSecret"] = "test-only-social-graph-service-secret-not-for-deployment",
             }.Concat(TestBrokerConfiguration.Settings)));
             builder.ConfigureTestServices(services =>
             {
@@ -172,6 +173,7 @@ public sealed class AuthenticationBrowserTests(PostgresFixture postgres) : IClas
                 ["Bff:Authority"] = identityBridge.Origin,
                 ["Bff:ClientSecret"] = secret,
                 ["Bff:ProfilesOrigin"] = profilesBridge.Origin,
+                ["Bff:SocialGraphOrigin"] = "https://graph.example.test",
                 ["Bff:ContentOrigin"] = "https://content.example.test",
                 ["Eligibility:Authority"] = identityBridge.Origin,
                 ["Eligibility:ClientId"] = ServiceAuthentication.BffClientId,

@@ -8,7 +8,18 @@ using RabbitMQ.Client.Exceptions;
 
 namespace OurSpace.Hosting;
 
-public sealed class BrokerSettings
+public interface IRabbitMqConnectionSettings
+{
+    string Host { get; set; }
+    int Port { get; set; }
+    string VirtualHost { get; set; }
+    string Username { get; set; }
+    string Password { get; set; }
+    bool Tls { get; set; }
+    string CaCertificatePath { get; set; }
+}
+
+public sealed class BrokerSettings : IRabbitMqConnectionSettings
 {
     public string Host { get; set; } = "rabbitmq";
     public int Port { get; set; } = 5671;
@@ -33,14 +44,17 @@ public static class BrokerSettingsValidation
         "queue names, 0-100 retries, retry delay 10-60000 ms, prefetch 1-1000, and TLS with a CA certificate " +
         "outside the Testing environment.";
 
-    public static bool IsValid(BrokerSettings settings, bool requireTls = true) =>
+    public static bool IsValidConnection(IRabbitMqConnectionSettings settings, bool requireTls = true) =>
         !string.IsNullOrWhiteSpace(settings.Host) &&
         settings.Port is >= 1 and <= 65535 &&
         !string.IsNullOrWhiteSpace(settings.VirtualHost) &&
         !string.IsNullOrWhiteSpace(settings.Username) &&
         !string.IsNullOrWhiteSpace(settings.Password) &&
         (!requireTls || settings.Tls) &&
-        (!settings.Tls || !string.IsNullOrWhiteSpace(settings.CaCertificatePath)) &&
+        (!settings.Tls || !string.IsNullOrWhiteSpace(settings.CaCertificatePath));
+
+    public static bool IsValid(BrokerSettings settings, bool requireTls = true) =>
+        IsValidConnection(settings, requireTls) &&
         !string.IsNullOrWhiteSpace(settings.Exchange) &&
         !string.IsNullOrWhiteSpace(settings.RoutingKey) &&
         !string.IsNullOrWhiteSpace(settings.ProfilesQueue) &&
@@ -52,7 +66,7 @@ public static class BrokerSettingsValidation
 
 public static class RabbitMqConnections
 {
-    public static ConnectionFactory CreateFactory(BrokerSettings settings, string clientName)
+    public static ConnectionFactory CreateFactory(IRabbitMqConnectionSettings settings, string clientName)
     {
         var factory = new ConnectionFactory
         {
@@ -79,7 +93,8 @@ public static class RabbitMqConnections
         return factory;
     }
 
-    public static async Task<IConnection> ConnectAsync(BrokerSettings settings, string clientName, CancellationToken cancellationToken)
+    public static async Task<IConnection> ConnectAsync(
+        IRabbitMqConnectionSettings settings, string clientName, CancellationToken cancellationToken)
     {
         var factory = CreateFactory(settings, clientName);
         return await factory.CreateConnectionAsync(clientName, cancellationToken);
@@ -110,6 +125,12 @@ public static class RabbitMqTopology
                 exclusive: false, autoDelete: false, arguments: null, passive: false, noWait: false,
                 cancellationToken: cancellationToken);
         }
+    }
+
+    public static async Task ProvisionSocialGraphAsync(IChannel channel, string exchange, CancellationToken cancellationToken)
+    {
+        await channel.ExchangeDeclareAsync(exchange, ExchangeType.Topic, durable: true, autoDelete: false,
+            arguments: null, passive: false, noWait: false, cancellationToken: cancellationToken);
     }
 
     public static async Task DeleteAccountLifecycleAsync(IChannel channel, BrokerSettings settings, CancellationToken cancellationToken)
@@ -193,6 +214,106 @@ public sealed class RabbitMqAccountLifecyclePublisher : IAccountLifecyclePublish
         if (connection is { IsOpen: true } && channel is { IsOpen: true }) return channel;
         await ResetAsync();
         connection = await RabbitMqConnections.ConnectAsync(settings, "ourspace-identity-outbox", cancellationToken);
+        channel = await connection.CreateChannelAsync(new CreateChannelOptions(
+            publisherConfirmationsEnabled: true,
+            publisherConfirmationTrackingEnabled: true), cancellationToken);
+        return channel;
+    }
+
+    private async Task ResetAsync()
+    {
+        if (channel is not null)
+        {
+            try { await channel.DisposeAsync(); }
+            catch (Exception) when (!System.Diagnostics.Debugger.IsAttached) { }
+            channel = null;
+        }
+
+        if (connection is not null)
+        {
+            try { await connection.DisposeAsync(); }
+            catch (Exception) when (!System.Diagnostics.Debugger.IsAttached) { }
+            connection = null;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await gate.WaitAsync();
+        try
+        {
+            await ResetAsync();
+        }
+        finally
+        {
+            gate.Release();
+            gate.Dispose();
+        }
+    }
+}
+
+/// <summary>Generic publisher-confirm JSON event publisher for service-owned exchanges.</summary>
+public sealed class RabbitMqEventPublisher : IAsyncDisposable
+{
+    private readonly IRabbitMqConnectionSettings settings;
+    private readonly string exchange;
+    private readonly string clientName;
+    private readonly string appId;
+    private readonly SemaphoreSlim gate = new(1, 1);
+    private IConnection? connection;
+    private IChannel? channel;
+
+    public RabbitMqEventPublisher(IRabbitMqConnectionSettings settings, string exchange, string clientName, string appId)
+    {
+        this.settings = settings;
+        this.exchange = exchange;
+        this.clientName = clientName;
+        this.appId = appId;
+    }
+
+    public async Task PublishAsync(
+        string routingKey, Guid messageId, string eventType, string correlationId, DateTimeOffset occurredAt,
+        ReadOnlyMemory<byte> body, CancellationToken cancellationToken)
+    {
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            var current = await EnsureChannelAsync(cancellationToken);
+            var properties = new BasicProperties
+            {
+                ContentType = "application/json",
+                DeliveryMode = DeliveryModes.Persistent,
+                MessageId = messageId.ToString("D"),
+                CorrelationId = correlationId,
+                Type = eventType,
+                AppId = appId,
+                Timestamp = new AmqpTimestamp(occurredAt.ToUnixTimeSeconds()),
+            };
+            try
+            {
+                // Consumers bind later for this service exchange; an unroutable publish is still a confirmed
+                // exchange-level event and must not poison the publisher channel before queues exist.
+                await current.BasicPublishAsync(
+                    exchange, routingKey, mandatory: false, basicProperties: properties, body: body,
+                    cancellationToken: cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                await ResetAsync();
+                throw;
+            }
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<IChannel> EnsureChannelAsync(CancellationToken cancellationToken)
+    {
+        if (connection is { IsOpen: true } && channel is { IsOpen: true }) return channel;
+        await ResetAsync();
+        connection = await RabbitMqConnections.ConnectAsync(settings, clientName, cancellationToken);
         channel = await connection.CreateChannelAsync(new CreateChannelOptions(
             publisherConfirmationsEnabled: true,
             publisherConfirmationTrackingEnabled: true), cancellationToken);

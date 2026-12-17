@@ -15,6 +15,8 @@ using Microsoft.Extensions.DependencyInjection;
 using OurSpace.Hosting;
 using OurSpace.Identity.Infrastructure;
 using OurSpace.Profiles.Application;
+using OurSpace.SocialGraph.Application;
+using OurSpace.SocialGraph.Infrastructure;
 using Xunit;
 
 namespace OurSpace.Backend.IntegrationTests;
@@ -27,6 +29,7 @@ public sealed class ServiceCredentialTests(PostgresFixture postgres) : IClassFix
     private const string WorkerSecret = "test-only-worker-client-secret-not-for-deployment";
     private const string ProfilesServiceSecret = "test-only-profiles-service-secret-not-for-deployment";
     private const string BffServiceSecret = "test-only-bff-service-client-secret-not-for-deployment";
+    private const string SocialGraphServiceSecret = "test-only-social-graph-service-secret-not-for-deployment";
 
     [Fact]
     public async Task ServiceTokensAreScopedAndEligibilityEndpointIsAuthoritative()
@@ -52,9 +55,20 @@ public sealed class ServiceCredentialTests(PostgresFixture postgres) : IClassFix
         Assert.NotEqual(HttpStatusCode.OK, bffServiceWorker.StatusCode);
         using var wrongServiceSecret = await TokenAsync(identityClient, ServiceAuthentication.ProfilesClientId, BffServiceSecret, ServiceAuthentication.EligibilityScope);
         Assert.NotEqual(HttpStatusCode.OK, wrongServiceSecret.StatusCode);
+        using var socialGraphWorker = await TokenAsync(identityClient,
+            ServiceAuthentication.SocialGraphServiceClientId, SocialGraphServiceSecret, "ourspace.worker");
+        Assert.NotEqual(HttpStatusCode.OK, socialGraphWorker.StatusCode);
+        using var socialGraphProfiles = await TokenAsync(identityClient,
+            ServiceAuthentication.SocialGraphServiceClientId, SocialGraphServiceSecret, "ourspace.profiles");
+        Assert.NotEqual(HttpStatusCode.OK, socialGraphProfiles.StatusCode);
+        using var socialGraphWrongSecret = await TokenAsync(identityClient,
+            ServiceAuthentication.SocialGraphServiceClientId, BffServiceSecret, ServiceAuthentication.EligibilityScope);
+        Assert.NotEqual(HttpStatusCode.OK, socialGraphWrongSecret.StatusCode);
 
         var profilesToken = await IssueTokenAsync(identityClient, ServiceAuthentication.ProfilesClientId, ProfilesServiceSecret, ServiceAuthentication.EligibilityScope);
         var bffToken = await IssueTokenAsync(identityClient, ServiceAuthentication.BffClientId, BffServiceSecret, ServiceAuthentication.EligibilityScope);
+        var socialGraphToken = await IssueTokenAsync(identityClient,
+            ServiceAuthentication.SocialGraphServiceClientId, SocialGraphServiceSecret, ServiceAuthentication.EligibilityScope);
         var workerToken = await IssueTokenAsync(identityClient, "ourspace-worker", WorkerSecret, "ourspace.worker");
 
         var email = "eligibility-" + Guid.NewGuid().ToString("N") + "@example.test";
@@ -85,6 +99,22 @@ public sealed class ServiceCredentialTests(PostgresFixture postgres) : IClassFix
             Assert.Equal(HttpStatusCode.NotFound, missingAccount.StatusCode);
         using (var workerOnEligibility = await identityClient.SendAsync(Request(workerToken, $"/internal/v1/accounts/{accountId}/eligibility?accountVersion=1")))
             Assert.Contains(workerOnEligibility.StatusCode, new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden });
+        using (var status = await identityClient.SendAsync(Request(socialGraphToken, $"/internal/v1/accounts/{accountId}/status")))
+        {
+            Assert.Equal(HttpStatusCode.OK, status.StatusCode);
+            var body = await status.Content.ReadAsStringAsync();
+            Assert.DoesNotContain(email, body, StringComparison.OrdinalIgnoreCase);
+            using var json = JsonDocument.Parse(body);
+            Assert.Equal(accountId, json.RootElement.GetProperty("accountId").GetGuid());
+            Assert.Equal("Active", json.RootElement.GetProperty("status").GetString());
+            Assert.Equal(1, json.RootElement.GetProperty("version").GetInt64());
+            Assert.True(json.RootElement.GetProperty("eligible").GetBoolean());
+        }
+
+        using (var missingStatus = await identityClient.SendAsync(Request(socialGraphToken, $"/internal/v1/accounts/{Guid.NewGuid()}/status")))
+            Assert.Equal(HttpStatusCode.NotFound, missingStatus.StatusCode);
+        using (var workerOnStatus = await identityClient.SendAsync(Request(workerToken, $"/internal/v1/accounts/{accountId}/status")))
+            Assert.Contains(workerOnStatus.StatusCode, new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden });
 
         await SetStatusAsync(accountId, AccountStatus.Suspended, 1);
         using (var suspended = await identityClient.SendAsync(Request(bffToken, $"/internal/v1/accounts/{accountId}/eligibility?accountVersion=2")))
@@ -152,9 +182,9 @@ public sealed class ServiceCredentialTests(PostgresFixture postgres) : IClassFix
         using (var scope = profilesHost.Services.CreateScope())
         {
             var eligibility = scope.ServiceProvider.GetRequiredService<IAccountEligibilityService>();
-            Assert.Equal(AccountEligibilityOutcome.Eligible, await eligibility.CheckAsync(accountId, 1, CancellationToken.None));
-            Assert.Equal(AccountEligibilityOutcome.Ineligible, await eligibility.CheckAsync(accountId, 2, CancellationToken.None));
-            Assert.Equal(AccountEligibilityOutcome.Missing, await eligibility.CheckAsync(Guid.NewGuid(), 1, CancellationToken.None));
+            Assert.Equal(Profiles.Application.AccountEligibilityOutcome.Eligible, await eligibility.CheckAsync(accountId, 1, CancellationToken.None));
+            Assert.Equal(Profiles.Application.AccountEligibilityOutcome.Ineligible, await eligibility.CheckAsync(accountId, 2, CancellationToken.None));
+            Assert.Equal(Profiles.Application.AccountEligibilityOutcome.Missing, await eligibility.CheckAsync(Guid.NewGuid(), 1, CancellationToken.None));
         }
 
         await using var bff = new WebApplicationFactory<BffApi::Program>().WithWebHostBuilder(builder =>
@@ -166,6 +196,7 @@ public sealed class ServiceCredentialTests(PostgresFixture postgres) : IClassFix
                 ["Bff:Authority"] = Issuer,
                 ["Bff:ClientSecret"] = BffSecret,
                 ["Bff:ProfilesOrigin"] = "https://profiles.example.test",
+                ["Bff:SocialGraphOrigin"] = "https://graph.example.test",
                 ["Bff:ContentOrigin"] = "https://content.example.test",
                 ["Eligibility:Authority"] = Issuer,
                 ["Eligibility:ClientId"] = ServiceAuthentication.BffClientId,
@@ -187,6 +218,41 @@ public sealed class ServiceCredentialTests(PostgresFixture postgres) : IClassFix
             Assert.Equal(BffApi::OurSpace.Bff.Api.AccountEligibilityOutcome.Ineligible,
                 await eligibility.CheckAsync(accountId, 2, CancellationToken.None));
         }
+
+        var graphConnection = Pg.Test(await postgres.CreateDatabaseAsync());
+        await using (var database = new SocialGraphDbContext(new DbContextOptionsBuilder<SocialGraphDbContext>()
+            .UseNpgsql(graphConnection).Options))
+        {
+            await database.Database.MigrateAsync();
+        }
+
+        await using var graph = new SocialGraphApiFactory(graphConnection, fakeAuthentication: false, fakeEligibility: false);
+        await using var graphHost = graph.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Authentication:Authority"] = Issuer,
+                ["Eligibility:Authority"] = Issuer,
+            }));
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddHttpClient("eligibility", client => client.Timeout = TimeSpan.FromSeconds(60))
+                    .ConfigurePrimaryHttpMessageHandler(identity.Server.CreateHandler);
+            });
+        });
+        using (var scope = graphHost.Services.CreateScope())
+        {
+            var accounts = scope.ServiceProvider.GetRequiredService<IIdentityAccountClient>();
+            Assert.Equal(SocialGraph.Application.AccountEligibilityOutcome.Eligible,
+                await accounts.CheckAsync(accountId, 1, CancellationToken.None));
+            Assert.Equal(SocialGraph.Application.AccountEligibilityOutcome.Ineligible,
+                await accounts.CheckAsync(accountId, 2, CancellationToken.None));
+            Assert.Equal(SocialGraph.Application.AccountEligibilityOutcome.Missing,
+                await accounts.CheckAsync(Guid.NewGuid(), 1, CancellationToken.None));
+            var status = await accounts.GetStatusAsync(accountId, CancellationToken.None);
+            Assert.Equal(RemoteAccountLookupOutcome.Found, status.Outcome);
+            Assert.True(status.Account!.Eligible);
+        }
     }
 
     private static WebApplicationFactory<IdentityApi::Program> IdentityFactory(PostgresFixture postgres) =>
@@ -202,6 +268,7 @@ public sealed class ServiceCredentialTests(PostgresFixture postgres) : IClassFix
                 ["Identity:WorkerClientSecret"] = WorkerSecret,
                 ["Identity:ProfilesServiceClientSecret"] = ProfilesServiceSecret,
                 ["Identity:BffServiceClientSecret"] = BffServiceSecret,
+                ["Identity:SocialGraphServiceClientSecret"] = SocialGraphServiceSecret,
             }.Concat(TestBrokerConfiguration.Settings)));
             builder.ConfigureTestServices(services =>
             {

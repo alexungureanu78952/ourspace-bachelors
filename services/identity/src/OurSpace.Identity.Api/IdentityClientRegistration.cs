@@ -27,6 +27,7 @@ public sealed class IdentityClientRegistration(IServiceProvider services) : IHos
             Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken,
             Permissions.ResponseTypes.Code, Permissions.Scopes.Profile,
             Permissions.Prefixes.Scope + IdentityProtocolSettings.ProfilesScope,
+            Permissions.Prefixes.Scope + ServiceAuthentication.SocialGraphScope,
         ]);
         descriptor.Requirements.Add(Requirements.Features.ProofKeyForCodeExchange);
         await UpsertAsync(manager, descriptor, cancellationToken);
@@ -55,6 +56,10 @@ public sealed class IdentityClientRegistration(IServiceProvider services) : IHos
             ServiceAuthentication.BffClientId,
             settings.BffServiceClientSecret,
             "OurSpace BFF service"), cancellationToken);
+        await UpsertAsync(manager, EligibilityClient(
+            ServiceAuthentication.SocialGraphServiceClientId,
+            settings.SocialGraphServiceClientSecret,
+            "OurSpace social-graph service"), cancellationToken);
     }
 
     private static OpenIddictApplicationDescriptor EligibilityClient(string clientId, string secret, string displayName)

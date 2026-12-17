@@ -233,6 +233,7 @@ public sealed class AccountLifecycleEnforcementTests(PostgresFixture postgres) :
                 ["Identity:WorkerClientSecret"] = WorkerSecret,
                 ["Identity:ProfilesServiceClientSecret"] = ProfilesServiceSecret,
                 ["Identity:BffServiceClientSecret"] = BffServiceSecret,
+                ["Identity:SocialGraphServiceClientSecret"] = "test-only-social-graph-service-secret-not-for-deployment",
             }.Concat(TestBrokerConfiguration.Settings)));
             builder.ConfigureTestServices(services =>
             {

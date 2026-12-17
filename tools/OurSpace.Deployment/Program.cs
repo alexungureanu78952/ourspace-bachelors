@@ -13,6 +13,8 @@ using OurSpace.Deployment;
 using OurSpace.Hosting;
 using OurSpace.Identity.Infrastructure;
 using OurSpace.Profiles.Infrastructure;
+using OurSpace.SocialGraph.Application;
+using OurSpace.SocialGraph.Infrastructure;
 
 if (args.Length == 0) throw new ArgumentException("Use initialize or migrate.");
 if (args[0] == "initialize")
@@ -46,22 +48,34 @@ if (args[0] == "initialize")
     }
     var clientSecret = Secret();
     var migrations = new Dictionary<string, object>(StringComparer.Ordinal);
-    foreach (var name in new[] { "profiles", "identity", "bff" })
+    foreach (var name in new[] { "profiles", "identity", "bff", "social-graph" })
     {
         var ownerPassword = Secret();
         var runtimePassword = Secret();
-        var owner = "ourspace_" + name;
+        var databaseSuffix = name == "social-graph" ? "social_graph" : name;
+        var owner = "ourspace_" + databaseSuffix;
         var runtime = owner + "_app";
+        var database = "ourspace_" + databaseSuffix;
         File.WriteAllText(Path.Combine(directory, name + "-db-password"), ownerPassword);
-        migrations[name] = new { OwnerConnection = Connection(name, owner, ownerPassword), RuntimeRole = runtime, RuntimePassword = runtimePassword };
+        migrations[name] = new
+        {
+            OwnerConnection = Connection(name, database, owner, ownerPassword),
+            Database = database,
+            RuntimeRole = runtime,
+            RuntimePassword = runtimePassword,
+        };
         var settings = new Dictionary<string, object>(StringComparer.Ordinal)
         {
-            ["ConnectionStrings"] = new Dictionary<string, string>(StringComparer.Ordinal) { [name == "bff" ? "Bff" : char.ToUpperInvariant(name[0]) + name[1..]] = Connection(name, runtime, runtimePassword) },
+            ["ConnectionStrings"] = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [name switch { "bff" => "Bff", "social-graph" => "SocialGraph", _ => char.ToUpperInvariant(name[0]) + name[1..] }] =
+                    Connection(name, database, runtime, runtimePassword),
+            },
             ["AllowedHosts"] = name + ".localhost;localhost",
             ["Logging"] = new { LogLevel = new Dictionary<string, string>(StringComparer.Ordinal) { ["Default"] = "Warning", ["Microsoft.Hosting.Lifetime"] = "Information" } },
             ["Proxy"] = new { KnownProxies = new[] { "172.29.249.10" }, AllowedHosts = new[] { name + ".localhost" } },
         };
-        if (name != "profiles")
+        if (name is not ("profiles" or "social-graph"))
             settings["DataProtection"] = new { KeyPath = "/var/ourspace/keys", Certificate = "/run/secrets/" + name + "-protection.pfx", CertificatePassword = password };
         if (name == "identity")
         {
@@ -81,9 +95,15 @@ if (args[0] == "initialize")
         {
             settings["AllowedHosts"] = "app.localhost;localhost";
             settings["Proxy"] = new { KnownProxies = new[] { "172.29.249.10" }, AllowedHosts = new[] { "app.localhost" } };
-            settings["Bff"] = new { Authority = "https://identity.localhost:7443", ClientSecret = clientSecret, ProfilesOrigin = "https://profiles.localhost:7443" };
+            settings["Bff"] = new
+            {
+                Authority = "https://identity.localhost:7443",
+                ClientSecret = clientSecret,
+                ProfilesOrigin = "https://profiles.localhost:7443",
+                SocialGraphOrigin = "https://social-graph.localhost:7443",
+            };
         }
-        else settings["Authentication"] = new { Authority = "https://identity.localhost:7443", Audience = "ourspace.profiles" };
+        else if (name == "profiles") settings["Authentication"] = new { Authority = "https://identity.localhost:7443", Audience = "ourspace.profiles" };
         WriteJson(Path.Combine(directory, name + ".json"), settings);
     }
     WriteJson(Path.Combine(directory, "migrations.json"), migrations);
@@ -97,6 +117,10 @@ else if (args[0] == "migrate")
     foreach (var item in settings.RootElement.EnumerateObject())
     {
         var connection = item.Value.GetProperty("OwnerConnection").GetString()!;
+        var databaseName = item.Name == "social-graph" ? "ourspace_social_graph" : "ourspace_" + item.Name;
+        if (item.Value.TryGetProperty("Database", out var configuredDatabase) &&
+            configuredDatabase.GetString() != databaseName)
+            throw new InvalidOperationException("Unexpected database name for " + item.Name + ".");
         if (item.Name == "identity")
         {
             await using var database = new IdentityStoreContext(new DbContextOptionsBuilder<IdentityStoreContext>().UseNpgsql(connection).Options);
@@ -107,6 +131,11 @@ else if (args[0] == "migrate")
             await using var database = new SessionDbContext(new DbContextOptionsBuilder<SessionDbContext>().UseNpgsql(connection).Options);
             await database.Database.MigrateAsync();
         }
+        else if (item.Name == "social-graph")
+        {
+            await using var database = new SocialGraphDbContext(new DbContextOptionsBuilder<SocialGraphDbContext>().UseNpgsql(connection).Options);
+            await database.Database.MigrateAsync();
+        }
         else
         {
             await using var database = new ProfilesDbContext(new DbContextOptionsBuilder<ProfilesDbContext>().UseNpgsql(connection).Options);
@@ -114,7 +143,7 @@ else if (args[0] == "migrate")
         }
         var role = item.Value.GetProperty("RuntimeRole").GetString()!;
         var password = item.Value.GetProperty("RuntimePassword").GetString()!;
-        if (!System.Text.RegularExpressions.Regex.IsMatch(role, "^ourspace_(identity|profiles|bff)_app$") ||
+        if (!System.Text.RegularExpressions.Regex.IsMatch(role, @"^ourspace_(identity|profiles|bff|social_graph)_app$") ||
             !System.Text.RegularExpressions.Regex.IsMatch(password, "^[A-F0-9]{64}$")) throw new InvalidOperationException("Unexpected runtime-role credentials.");
         await using var admin = new NpgsqlConnection(connection);
         await admin.OpenAsync();
@@ -124,7 +153,7 @@ else if (args[0] == "migrate")
             END $$;
             ALTER ROLE "{role}" PASSWORD '{password}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
             REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-            GRANT CONNECT ON DATABASE "ourspace_{item.Name}" TO "{role}";
+            GRANT CONNECT ON DATABASE "{databaseName}" TO "{role}";
             GRANT USAGE ON SCHEMA public TO "{role}";
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "{role}";
             REVOKE INSERT, UPDATE, DELETE ON TABLE "__EFMigrationsHistory" FROM "{role}";
@@ -151,10 +180,12 @@ static void Upgrade(string directory)
     var workerSecret = GetOrCreateSecret(directory, "worker-client-secret");
     var profilesServiceSecret = GetOrCreateSecret(directory, "profiles-service-client-secret");
     var bffServiceSecret = GetOrCreateSecret(directory, "bff-service-client-secret");
+    var socialGraphServiceSecret = GetOrCreateSecret(directory, "social-graph-service-client-secret");
     var rabbitAdminSecret = GetOrCreateSecret(directory, "rabbitmq-admin-password");
     var rabbitIdentitySecret = GetOrCreateSecret(directory, "rabbitmq-identity-password");
     var rabbitProfilesSecret = GetOrCreateSecret(directory, "rabbitmq-profiles-password");
     var rabbitBffSecret = GetOrCreateSecret(directory, "rabbitmq-bff-password");
+    var rabbitSocialGraphSecret = GetOrCreateSecret(directory, "rabbitmq-social-graph-password");
     var rabbitConfig = string.Join('\n',
     [
         "listeners.tcp = none",
@@ -186,6 +217,8 @@ static void Upgrade(string directory)
         IdentityPublisher = new { Username = "ourspace_identity_pub", Password = rabbitIdentitySecret },
         ProfilesConsumer = new { Username = "ourspace_profiles_consumer", Password = rabbitProfilesSecret },
         BffConsumer = new { Username = "ourspace_bff_consumer", Password = rabbitBffSecret },
+        SocialGraphExchange = SocialGraphEventTypes.Exchange,
+        SocialGraphPublisher = new { Username = "ourspace_social_graph_pub", Password = rabbitSocialGraphSecret },
     });
 
     // AI generation is disabled until the operator adds a provider key and selects a provider in llm.env.
@@ -230,6 +263,7 @@ static void Upgrade(string directory)
     identity["Identity"]!["WorkerClientSecret"] = workerSecret;
     identity["Identity"]!["ProfilesServiceClientSecret"] = profilesServiceSecret;
     identity["Identity"]!["BffServiceClientSecret"] = bffServiceSecret;
+    identity["Identity"]!["SocialGraphServiceClientSecret"] = socialGraphServiceSecret;
     identity["Broker"] = BrokerSettingsNode("ourspace_identity_pub", rabbitIdentitySecret);
     if (identity["Admin"] is null)
     {
@@ -257,6 +291,7 @@ static void Upgrade(string directory)
     var bffPath = Path.Combine(directory, "bff.json");
     var bff = JsonNode.Parse(File.ReadAllText(bffPath))!.AsObject();
     bff["Bff"]!["ContentOrigin"] = contentOrigin;
+    bff["Bff"]!["SocialGraphOrigin"] = "https://social-graph.localhost:7443";
     bff["Eligibility"] = new JsonObject
     {
         ["Authority"] = identityOrigin,
@@ -266,14 +301,81 @@ static void Upgrade(string directory)
     bff["Broker"] = BrokerSettingsNode("ourspace_bff_consumer", rabbitBffSecret);
     WriteNode(bffPath, bff);
 
+    var migrationsPath = Path.Combine(directory, "migrations.json");
+    var migrations = JsonNode.Parse(File.ReadAllText(migrationsPath))!.AsObject();
+    if (migrations["social-graph"] is null)
+    {
+        var ownerPassword = GetOrCreateSecret(directory, "social-graph-db-password");
+        migrations["social-graph"] = new JsonObject
+        {
+            ["OwnerConnection"] = Connection(
+                "social-graph", "ourspace_social_graph", "ourspace_social_graph", ownerPassword),
+            ["Database"] = "ourspace_social_graph",
+            ["RuntimeRole"] = "ourspace_social_graph_app",
+            ["RuntimePassword"] = Secret(),
+        };
+        WriteNode(migrationsPath, migrations);
+    }
+
+    var socialGraphPath = Path.Combine(directory, "social-graph.json");
+    if (!File.Exists(socialGraphPath))
+    {
+        WriteJson(socialGraphPath, new Dictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["ConnectionStrings"] = new Dictionary<string, string>(StringComparer.Ordinal) { ["SocialGraph"] = string.Empty },
+            ["AllowedHosts"] = "social-graph.localhost;localhost",
+            ["Logging"] = new { LogLevel = new Dictionary<string, string>(StringComparer.Ordinal) { ["Default"] = "Warning", ["Microsoft.Hosting.Lifetime"] = "Information" } },
+            ["Proxy"] = new JsonObject
+            {
+                ["KnownProxies"] = new JsonArray("172.29.249.10"),
+                ["AllowedHosts"] = new JsonArray("social-graph.localhost"),
+            },
+        });
+    }
+
+    var socialGraphRuntimePassword = migrations["social-graph"]!["RuntimePassword"]!.GetValue<string>();
+    var socialGraph = JsonNode.Parse(File.ReadAllText(socialGraphPath))!.AsObject();
+    socialGraph["ConnectionStrings"]!["SocialGraph"] = Connection(
+        "social-graph", "ourspace_social_graph", "ourspace_social_graph_app", socialGraphRuntimePassword);
+    socialGraph["AllowedHosts"] = "social-graph.localhost;localhost";
+    socialGraph["Proxy"] = new JsonObject
+    {
+        ["KnownProxies"] = new JsonArray("172.29.249.10"),
+        ["AllowedHosts"] = new JsonArray("social-graph.localhost"),
+    };
+    socialGraph["Authentication"] = new JsonObject
+    {
+        ["Authority"] = identityOrigin,
+        ["Audience"] = ServiceAuthentication.SocialGraphScope,
+    };
+    socialGraph["Eligibility"] = new JsonObject
+    {
+        ["Authority"] = identityOrigin,
+        ["ClientId"] = ServiceAuthentication.SocialGraphServiceClientId,
+        ["ClientSecret"] = socialGraphServiceSecret,
+    };
+    socialGraph["Broker"] = new JsonObject
+    {
+        ["Host"] = "rabbitmq",
+        ["Port"] = 5671,
+        ["VirtualHost"] = "/",
+        ["Username"] = "ourspace_social_graph_pub",
+        ["Password"] = rabbitSocialGraphSecret,
+        ["Tls"] = true,
+        ["CaCertificatePath"] = "/run/secrets/ca.crt",
+        ["Exchange"] = SocialGraphEventTypes.Exchange,
+    };
+    WriteNode(socialGraphPath, socialGraph);
+
     var tlsPath = Path.Combine(directory, "tls.crt");
     using var current = X509Certificate2.CreateFromPem(File.ReadAllText(tlsPath));
-    if (!current.MatchesHostname("content.localhost") || !current.MatchesHostname("rabbitmq"))
+    if (!current.MatchesHostname("content.localhost") || !current.MatchesHostname("rabbitmq") ||
+        !current.MatchesHostname("social-graph.localhost"))
     {
         var password = identity["Identity"]!["SigningCertificatePassword"]!.GetValue<string>();
         using var ca = X509CertificateLoader.LoadPkcs12FromFile(Path.Combine(directory, "ca.pfx"), password, X509KeyStorageFlags.Exportable);
         IssueTls(directory, ca);
-        Console.WriteLine("TLS certificate reissued by the existing local CA to add content.localhost and rabbitmq.");
+        Console.WriteLine("TLS certificate reissued by the existing local CA to add content.localhost, rabbitmq and social-graph.localhost.");
     }
 }
 
@@ -348,11 +450,16 @@ static async Task ProvisionBrokerAsync()
         read: "^$");
     await ProvisionConsumerAsync(http, admin.VirtualHost, admin.ProfilesConsumer, admin.ProfilesQueue);
     await ProvisionConsumerAsync(http, admin.VirtualHost, admin.BffConsumer, admin.BffQueue);
+    await ProvisionBrokerUserAsync(http, admin.VirtualHost, admin.SocialGraphPublisher,
+        configure: "^$",
+        write: "^" + Regex.Escape(admin.SocialGraphExchange) + "$",
+        read: "^$");
 
     await using var connection = await RabbitMqConnections.ConnectAsync(broker, "ourspace-deployment", CancellationToken.None);
     await using var channel = await connection.CreateChannelAsync(cancellationToken: CancellationToken.None);
     await RabbitMqTopology.ProvisionAccountLifecycleAsync(channel, broker, CancellationToken.None);
-    Console.WriteLine("RabbitMQ users, permissions and account-lifecycle topology provisioned.");
+    await RabbitMqTopology.ProvisionSocialGraphAsync(channel, admin.SocialGraphExchange, CancellationToken.None);
+    Console.WriteLine("RabbitMQ users, permissions and account-lifecycle/social-graph topology provisioned.");
 }
 
 static async Task ProvisionConsumerAsync(HttpClient http, string virtualHost, BrokerUser user, string queue)
@@ -386,7 +493,7 @@ static void IssueTls(string directory, X509Certificate2 ca)
     using var tlsKey = RSA.Create(3072);
     var tlsRequest = new CertificateRequest("CN=app.localhost", tlsKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
     var names = new SubjectAlternativeNameBuilder();
-    foreach (var name in new[] { "app.localhost", "identity.localhost", "profiles.localhost", "content.localhost", "rabbitmq", "mailpit", "localhost" }) names.AddDnsName(name);
+    foreach (var name in new[] { "app.localhost", "identity.localhost", "profiles.localhost", "social-graph.localhost", "content.localhost", "rabbitmq", "mailpit", "localhost" }) names.AddDnsName(name);
     tlsRequest.CertificateExtensions.Add(names.Build());
     tlsRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
     tlsRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, true));
@@ -398,8 +505,8 @@ static void IssueTls(string directory, X509Certificate2 ca)
 
 static void WriteNode(string path, JsonNode node) =>
     File.WriteAllText(path, node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-static string Connection(string service, string username, string password) =>
-    new NpgsqlConnectionStringBuilder { Host = service + "-db", Database = "ourspace_" + service, Username = username, Password = password }.ConnectionString;
+static string Connection(string service, string database, string username, string password) =>
+    new NpgsqlConnectionStringBuilder { Host = service + "-db", Database = database, Username = username, Password = password }.ConnectionString;
 static void WriteJson(string file, object value) => File.WriteAllText(file, JsonSerializer.Serialize(value, new JsonSerializerOptions { WriteIndented = true }) + "\n");
 
 namespace OurSpace.Deployment
@@ -417,9 +524,11 @@ namespace OurSpace.Deployment
         public string RoutingKey { get; set; } = AccountLifecycleProtocol.RoutingKey;
         public string ProfilesQueue { get; set; } = AccountLifecycleProtocol.ProfilesQueue;
         public string BffQueue { get; set; } = AccountLifecycleProtocol.BffQueue;
+        public string SocialGraphExchange { get; set; } = SocialGraphEventTypes.Exchange;
         public BrokerUser IdentityPublisher { get; set; } = new();
         public BrokerUser ProfilesConsumer { get; set; } = new();
         public BrokerUser BffConsumer { get; set; } = new();
+        public BrokerUser SocialGraphPublisher { get; set; } = new();
     }
 
     public sealed class BrokerUser

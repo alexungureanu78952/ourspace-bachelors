@@ -961,6 +961,32 @@
           "OurSpace.Profiles.Application": "[1.0.0, )"
         }
       },
+      "ourspace.socialgraph.api": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.AspNetCore.Authentication.JwtBearer": "[10.0.16, )",
+          "OurSpace.Hosting": "[1.0.0, )",
+          "OurSpace.SocialGraph.Application": "[1.0.0, )",
+          "OurSpace.SocialGraph.Infrastructure": "[1.0.0, )"
+        }
+      },
+      "ourspace.socialgraph.application": {
+        "type": "Project",
+        "dependencies": {
+          "OurSpace.SocialGraph.Domain": "[1.0.0, )"
+        }
+      },
+      "ourspace.socialgraph.domain": {
+        "type": "Project"
+      },
+      "ourspace.socialgraph.infrastructure": {
+        "type": "Project",
+        "dependencies": {
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.3, )",
+          "OurSpace.Hosting": "[1.0.0, )",
+          "OurSpace.SocialGraph.Application": "[1.0.0, )"
+        }
+      },
       "MailKit": {
         "type": "CentralTransitive",
         "requested": "[4.18.1, )",

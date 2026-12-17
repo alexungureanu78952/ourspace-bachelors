@@ -12,6 +12,7 @@ using Xunit;
 
 namespace OurSpace.Backend.IntegrationTests;
 
+[Collection("RabbitMq")]
 public sealed class AccountLifecycleBrokerTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     [Fact]

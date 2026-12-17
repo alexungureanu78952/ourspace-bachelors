@@ -7,7 +7,12 @@ import { chromium } from 'playwright';
 
 // Test-process DNS adapter: browsers resolve .localhost automatically, Node may not.
 const nativeLookup = dns.promises.lookup.bind(dns.promises);
-const localNames = new Set(['app.localhost', 'identity.localhost', 'profiles.localhost']);
+const localNames = new Set([
+  'app.localhost',
+  'identity.localhost',
+  'profiles.localhost',
+  'social-graph.localhost',
+]);
 dns.promises.lookup = (hostname, ...args) =>
   nativeLookup(localNames.has(hostname) ? '127.0.0.1' : hostname, ...args);
 const identity = 'https://identity.localhost:7443';
@@ -38,7 +43,12 @@ const waitReady = async () => {
     try {
       if (
         (await page.request.get(app + '/health/ready', { timeout: 3000 })).status() === 200 &&
-        (await page.request.get(identity + '/health/ready', { timeout: 3000 })).status() === 200
+        (await page.request.get(identity + '/health/ready', { timeout: 3000 })).status() === 200 &&
+        (
+          await page.request.get('https://social-graph.localhost:7443/health/ready', {
+            timeout: 3000,
+          })
+        ).status() === 200
       )
         return;
     } catch {
@@ -75,19 +85,21 @@ const login = async (credential) => {
   await page.getByLabel('Password', { exact: true }).fill(credential);
   await submit();
 };
-const sqlScalar = (service, sql) =>
-  compose(
+const sqlScalar = (service, sql) => {
+  const database = 'ourspace_' + (service === 'social-graph' ? 'social_graph' : service);
+  return compose(
     'exec',
     '-T',
     service + '-db',
     'psql',
     '-U',
-    'ourspace_' + service,
+    database,
     '-d',
-    'ourspace_' + service,
+    database,
     '-Atc',
     sql,
   ).trim();
+};
 const waitForSql = async (service, sql, expected) => {
   for (let attempt = 0; attempt < 60; attempt++) {
     if (sqlScalar(service, sql) === expected) return;
@@ -173,6 +185,7 @@ try {
   const menuText = await menu.innerText();
   assert.ok(menuText.includes('Docker deployment profile'), 'Menu must show the profile name.');
   assert.ok(menuText.includes('Appearance') && menuText.includes('Language'));
+  assert.ok(menuText.includes('Friends'));
   assert.ok(menuText.includes('Delete account'));
   assert.ok(menuText.includes('Sign out'));
   await page.keyboard.press('Escape');
@@ -220,6 +233,81 @@ try {
   await page.getByRole('link', { name: 'Open built page' }).waitFor({ timeout: 30000 });
   assert.equal(await page.getByRole('heading', { name: 'Build problems' }).count(), 0);
   console.log('Editor styles, pattern build and accessibility checks passed.');
+
+  // Social graph through the trusted UI, BFF, Identity live eligibility and social-graph outbox/RabbitMQ.
+  const socialTarget = crypto.randomUUID();
+  const targetEmail = 'social-target-' + socialTarget + '@example.test';
+  compose(
+    'exec',
+    '-T',
+    'identity-db',
+    'psql',
+    '-U',
+    'ourspace_identity',
+    '-d',
+    'ourspace_identity',
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-c',
+    'INSERT INTO "AspNetUsers" ("Id","UserName","NormalizedUserName","Email","NormalizedEmail","EmailConfirmed","SecurityStamp","ConcurrencyStamp","PhoneNumberConfirmed","TwoFactorEnabled","LockoutEnabled","AccessFailedCount","Status","AccountVersion") VALUES ' +
+      "('" +
+      socialTarget +
+      "','" +
+      targetEmail +
+      "','" +
+      targetEmail.toUpperCase() +
+      "','" +
+      targetEmail +
+      "','" +
+      targetEmail.toUpperCase() +
+      "',true,'social-target-stamp','social-target-concurrency',false,false,false,0,'Active',1);",
+  );
+  await page.goto(app + '/friends');
+  await page.getByRole('heading', { name: 'Friends', exact: true }).waitFor();
+  await page.locator('#friend-account-id').fill(socialTarget);
+  await page.getByRole('button', { name: 'Send request', exact: true }).click();
+  await page.getByRole('status').filter({ hasText: 'Friend request sent.' }).waitFor();
+  await page.getByText(socialTarget, { exact: true }).first().waitFor();
+  assert.equal(
+    sqlScalar(
+      'social-graph',
+      `SELECT count(*)::text FROM "FriendRequests" WHERE "AddresseeId" = '${socialTarget}';`,
+    ),
+    '1',
+  );
+  await waitForSql(
+    'social-graph',
+    `SELECT "ProcessedAt" IS NOT NULL FROM "GraphOutboxMessages" WHERE "EventType" = 'social-graph.friend-request-created.v1' AND ("Payload"->>'addresseeId') = '${socialTarget}';`,
+    't',
+  );
+  const exchanges = compose('exec', '-T', 'rabbitmq', 'rabbitmqctl', 'list_exchanges', 'name');
+  assert.match(exchanges, /^ourspace\.social-graph$/m);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('status').filter({ hasText: 'Friend request cancelled.' }).waitFor();
+  await page.locator('#block-account-id').fill(socialTarget);
+  await page
+    .locator('#block-account-id')
+    .locator('xpath=ancestor::form')
+    .getByRole('button', { name: 'Block', exact: true })
+    .click();
+  await page.getByRole('status').filter({ hasText: 'Account blocked.' }).waitFor();
+  assert.equal(
+    sqlScalar(
+      'social-graph',
+      `SELECT count(*)::text FROM "UserBlocks" WHERE "BlockedId" = '${socialTarget}';`,
+    ),
+    '1',
+  );
+  await page.getByRole('button', { name: 'Unblock', exact: true }).click();
+  await page.getByRole('status').filter({ hasText: 'Account unblocked.' }).waitFor();
+  assert.equal(
+    sqlScalar(
+      'social-graph',
+      `SELECT count(*)::text FROM "UserBlocks" WHERE "BlockedId" = '${socialTarget}';`,
+    ),
+    '0',
+  );
+  console.log('Social graph UI, BFF routes, live eligibility and outbox dispatch passed.');
 
   await page.goto(identity + '/account/forgot');
   await page.getByLabel('Email', { exact: true }).fill(email);
@@ -271,8 +359,12 @@ try {
       consumer + ' must not be able to configure resources',
     );
   }
+  assert.ok(
+    permissions.includes('ourspace_social_graph_pub\t^$\t^ourspace\\.social-graph$\t^$'),
+    'Social-graph publisher must only write the social-graph exchange',
+  );
   const brokerAdmin = JSON.parse(readFileSync('.local/deployment/broker-admin.json', 'utf8'));
-  for (const file of ['identity.json', 'profiles.json', 'bff.json']) {
+  for (const file of ['identity.json', 'profiles.json', 'bff.json', 'social-graph.json']) {
     const settings = readFileSync('.local/deployment/' + file, 'utf8');
     assert.ok(
       !settings.includes(brokerAdmin.Password),
@@ -458,19 +550,24 @@ try {
     assert.ok(keys.includes('encryptedSecret'), 'Persisted key rings must be encrypted.');
     assert.ok(!keys.includes('<masterKey'), 'Plaintext master keys must not be persisted.');
   }
-  for (const service of ['profiles', 'identity', 'bff']) {
+  for (const [service, roleSuffix] of [
+    ['profiles', 'profiles'],
+    ['identity', 'identity'],
+    ['bff', 'bff'],
+    ['social-graph', 'social_graph'],
+  ]) {
     const result = compose(
       'exec',
       '-T',
       service + '-db',
       'psql',
       '-U',
-      'ourspace_' + service,
+      'ourspace_' + roleSuffix,
       '-d',
-      'ourspace_' + service,
+      'ourspace_' + roleSuffix,
       '-Atc',
       "SELECT rolsuper OR rolcreatedb OR rolcreaterole FROM pg_roles WHERE rolname='ourspace_" +
-        service +
+        roleSuffix +
         "_app'",
     );
     assert.equal(result.trim(), 'f');

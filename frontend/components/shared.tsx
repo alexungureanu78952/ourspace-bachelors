@@ -210,6 +210,14 @@ export function Shell({
             <span>{t.shell.profile}</span>
           </span>
         </Link>
+        <Link
+          href="/friends"
+          className="os-drawer-link"
+          aria-current={pathname === '/friends' ? 'page' : undefined}
+          onClick={() => setMenuOpen(false)}
+        >
+          {t.shell.friends}
+        </Link>
         {moderator && (
           <Link
             href="/moderation"

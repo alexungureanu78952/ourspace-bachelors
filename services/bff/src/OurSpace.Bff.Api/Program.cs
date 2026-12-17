@@ -20,6 +20,7 @@ builder.Services.AddDataProtection().SetApplicationName("OurSpace.Bff");
 builder.Services.AddOptions<BffSettings>().BindConfiguration("Bff")
     .Validate(settings => SecureOrigin(settings.Authority), "Bff:Authority must be an HTTPS origin.")
     .Validate(settings => SecureOrigin(settings.ProfilesOrigin), "Bff:ProfilesOrigin must be an HTTPS origin.")
+    .Validate(settings => SecureOrigin(settings.SocialGraphOrigin), "Bff:SocialGraphOrigin must be an HTTPS origin.")
     .Validate(settings => SecureOrigin(settings.ContentOrigin), "Bff:ContentOrigin must be an HTTPS origin.")
     .Validate(settings => settings.ClientSecret.Length >= 32, "Bff:ClientSecret must contain at least 32 characters.").ValidateOnStart();
 builder.Services.AddOptions<AccountEligibilitySettings>()
@@ -42,11 +43,14 @@ builder.Services.AddSingleton<PostgresTicketStore>();
 builder.Services.AddSingleton<ITicketStore>(services => services.GetRequiredService<PostgresTicketStore>());
 builder.Services.AddScoped<BackendTokens>();
 builder.Services.AddScoped<ProfilesBackend>();
+builder.Services.AddScoped<SocialGraphBackend>();
 builder.Services.AddScoped<BffAccountLifecycleHandler>();
 builder.Services.AddHostedService<SessionMaintenance>();
 builder.Services.AddHttpClient("identity", client => client.Timeout = TimeSpan.FromSeconds(10))
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient("profiles", client => client.Timeout = TimeSpan.FromSeconds(10))
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient("socialgraph", client => client.Timeout = TimeSpan.FromSeconds(10))
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient("eligibility", client => client.Timeout = TimeSpan.FromSeconds(5))
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
@@ -94,6 +98,7 @@ builder.Services.AddOptions<OpenIdConnectOptions>(OpenIdConnectDefaults.Authenti
         options.Scope.Add("profile");
         options.Scope.Add("offline_access");
         options.Scope.Add("ourspace.profiles");
+        options.Scope.Add(ServiceAuthentication.SocialGraphScope);
         options.Events.OnRedirectToIdentityProvider = context =>
         {
             // AuthenticationProperties.Parameters are not forwarded to the OIDC redirect
@@ -433,6 +438,36 @@ api.MapPost("/artifacts/{artifactId:guid}/revocation", async (Guid artifactId, H
 });
 api.MapPost("/artifacts/{artifactId:guid}/preview-sessions", async (Guid artifactId, HttpContext context, ProfilesBackend profiles) =>
     await Forward(await profiles.SendBodylessAsync(context, HttpMethod.Post, $"/api/v1/artifacts/{artifactId}/preview-sessions"), context.RequestAborted));
+
+api.MapGet("/social-graph/friend-requests/incoming", async (HttpContext context, SocialGraphBackend graph) =>
+    await Forward(await graph.SendBodylessAsync(context, HttpMethod.Get, "/api/v1/social-graph/friend-requests/incoming"), context.RequestAborted));
+api.MapGet("/social-graph/friend-requests/outgoing", async (HttpContext context, SocialGraphBackend graph) =>
+    await Forward(await graph.SendBodylessAsync(context, HttpMethod.Get, "/api/v1/social-graph/friend-requests/outgoing"), context.RequestAborted));
+api.MapPost("/social-graph/friend-requests", async (HttpContext context, SocialGraphBackend graph) =>
+{
+    var (body, error) = await ReadBoundedJsonAsync(context, 2 * 1024, context.RequestAborted);
+    if (error is not null) return error;
+    return await Forward(await graph.SendJsonAsync(context, HttpMethod.Post,
+        "/api/v1/social-graph/friend-requests", body!), context.RequestAborted);
+});
+api.MapPost("/social-graph/friend-requests/{requestId:guid}/accept", async (Guid requestId, HttpContext context, SocialGraphBackend graph) =>
+    await Forward(await graph.SendBodylessAsync(context, HttpMethod.Post, $"/api/v1/social-graph/friend-requests/{requestId}/accept"), context.RequestAborted));
+api.MapPost("/social-graph/friend-requests/{requestId:guid}/decline", async (Guid requestId, HttpContext context, SocialGraphBackend graph) =>
+    await Forward(await graph.SendBodylessAsync(context, HttpMethod.Post, $"/api/v1/social-graph/friend-requests/{requestId}/decline"), context.RequestAborted));
+api.MapPost("/social-graph/friend-requests/{requestId:guid}/cancel", async (Guid requestId, HttpContext context, SocialGraphBackend graph) =>
+    await Forward(await graph.SendBodylessAsync(context, HttpMethod.Post, $"/api/v1/social-graph/friend-requests/{requestId}/cancel"), context.RequestAborted));
+api.MapGet("/social-graph/friends", async (HttpContext context, SocialGraphBackend graph) =>
+    await Forward(await graph.SendBodylessAsync(context, HttpMethod.Get, "/api/v1/social-graph/friends"), context.RequestAborted));
+api.MapDelete("/social-graph/friends/{friendId:guid}", async (Guid friendId, HttpContext context, SocialGraphBackend graph) =>
+    await Forward(await graph.SendBodylessAsync(context, HttpMethod.Delete, $"/api/v1/social-graph/friends/{friendId}"), context.RequestAborted));
+api.MapGet("/social-graph/blocks", async (HttpContext context, SocialGraphBackend graph) =>
+    await Forward(await graph.SendBodylessAsync(context, HttpMethod.Get, "/api/v1/social-graph/blocks"), context.RequestAborted));
+api.MapPost("/social-graph/blocks/{blockedId:guid}", async (Guid blockedId, HttpContext context, SocialGraphBackend graph) =>
+    await Forward(await graph.SendBodylessAsync(context, HttpMethod.Post, $"/api/v1/social-graph/blocks/{blockedId}"), context.RequestAborted));
+api.MapDelete("/social-graph/blocks/{blockedId:guid}", async (Guid blockedId, HttpContext context, SocialGraphBackend graph) =>
+    await Forward(await graph.SendBodylessAsync(context, HttpMethod.Delete, $"/api/v1/social-graph/blocks/{blockedId}"), context.RequestAborted));
+api.MapGet("/social-graph/relationships/{otherId:guid}", async (Guid otherId, HttpContext context, SocialGraphBackend graph) =>
+    await Forward(await graph.SendBodylessAsync(context, HttpMethod.Get, $"/api/v1/social-graph/relationships/{otherId}"), context.RequestAborted));
 var webRoot = app.Environment.WebRootPath ?? string.Empty;
 app.MapFallback(async (HttpContext ctx) =>
 {
@@ -445,6 +480,23 @@ app.MapFallback(async (HttpContext ctx) =>
     await ctx.Response.SendFileAsync(filePath);
 }).AllowAnonymous();
 app.Run();
+
+static async Task<(byte[]? Body, IResult? Error)> ReadBoundedJsonAsync(
+    HttpContext context, int maxBytes, CancellationToken cancellationToken)
+{
+    if (!context.Request.HasJsonContentType()) return (null, Results.StatusCode(StatusCodes.Status415UnsupportedMediaType));
+    if (context.Request.ContentLength > maxBytes) return (null, Results.StatusCode(StatusCodes.Status413PayloadTooLarge));
+    using var buffer = new MemoryStream();
+    var chunk = new byte[Math.Min(4096, maxBytes)];
+    int read;
+    while ((read = await context.Request.Body.ReadAsync(chunk, cancellationToken)) > 0)
+    {
+        if (buffer.Length + read > maxBytes) return (null, Results.StatusCode(StatusCodes.Status413PayloadTooLarge));
+        buffer.Write(chunk, 0, read);
+    }
+
+    return (buffer.ToArray(), null);
+}
 
 static async Task RemoveBffSessionAsync(HttpContext context)
 {
@@ -466,6 +518,7 @@ static async Task<IResult> Forward(HttpResponseMessage? response, CancellationTo
     if (response is null) return Results.Unauthorized();
     using (response)
     {
+        if (response.StatusCode == System.Net.HttpStatusCode.NoContent) return Results.NoContent();
         var content = await response.Content.ReadAsByteArrayAsync(cancellationToken);
         return Results.Content(System.Text.Encoding.UTF8.GetString(content), "application/json", statusCode: (int)response.StatusCode);
     }

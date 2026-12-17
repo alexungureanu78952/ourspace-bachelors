@@ -269,6 +269,23 @@
           "OurSpace.Profiles.Application": "[1.0.0, )"
         }
       },
+      "ourspace.socialgraph.application": {
+        "type": "Project",
+        "dependencies": {
+          "OurSpace.SocialGraph.Domain": "[1.0.0, )"
+        }
+      },
+      "ourspace.socialgraph.domain": {
+        "type": "Project"
+      },
+      "ourspace.socialgraph.infrastructure": {
+        "type": "Project",
+        "dependencies": {
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.3, )",
+          "OurSpace.Hosting": "[1.0.0, )",
+          "OurSpace.SocialGraph.Application": "[1.0.0, )"
+        }
+      },
       "Microsoft.AspNetCore.Identity.EntityFrameworkCore": {
         "type": "CentralTransitive",
         "requested": "[10.0.16, )",

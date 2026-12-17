@@ -52,8 +52,15 @@ public sealed class ProtocolController(
             principal.Identities.Single().AddClaim(new Claim(Claims.Role, role));
         }
 
-        principal.SetScopes(request.GetScopes());
-        principal.SetResources(IdentityProtocolSettings.ProfilesScope);
+        var requestedScopes = request.GetScopes();
+        var resources = new List<string>();
+        if (requestedScopes.Contains(IdentityProtocolSettings.ProfilesScope, StringComparer.Ordinal))
+            resources.Add(IdentityProtocolSettings.ProfilesScope);
+        if (requestedScopes.Contains(ServiceAuthentication.SocialGraphScope, StringComparer.Ordinal))
+            resources.Add(ServiceAuthentication.SocialGraphScope);
+        if (resources.Count == 0) resources.Add(IdentityProtocolSettings.ProfilesScope);
+        principal.SetScopes(requestedScopes);
+        principal.SetResources(resources.ToArray());
         foreach (var claim in principal.Claims)
         {
             claim.SetDestinations(claim.Type is Claims.Subject or Claims.Name or Claims.Role or AccountVersion
@@ -83,7 +90,8 @@ public sealed class ProtocolController(
                 allowedScopes = [IdentityProtocolSettings.WorkerScope];
                 audience = IdentityProtocolSettings.ProfilesScope;
             }
-            else if (request.ClientId is ServiceAuthentication.ProfilesClientId or ServiceAuthentication.BffClientId)
+            else if (request.ClientId is ServiceAuthentication.ProfilesClientId or ServiceAuthentication.BffClientId
+                     or ServiceAuthentication.SocialGraphServiceClientId)
             {
                 allowedScopes = [ServiceAuthentication.EligibilityScope];
                 audience = ServiceAuthentication.EligibilityAudience;

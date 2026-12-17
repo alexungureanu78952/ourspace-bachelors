@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup><ProjectReference Include="../OurSpace.SocialGraph.Domain/OurSpace.SocialGraph.Domain.csproj" /></ItemGroup>
+</Project>

@@ -32,7 +32,13 @@ internal sealed class TestAuthenticationHandler(
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        var claims = new List<Claim> { new("sub", subject), new("scope", "ourspace.profiles") };
+        var claims = new List<Claim>
+        {
+            new("sub", subject),
+            new("scope", Request.Headers["X-Test-Scope"].ToString() is { Length: > 0 } scope
+                ? scope
+                : "ourspace.profiles ourspace.social-graph"),
+        };
         var version = Request.Headers["X-Test-Account-Version"].ToString();
         if (!string.Equals(version, "omit", StringComparison.OrdinalIgnoreCase))
             claims.Add(new Claim("ourspace:account_version", string.IsNullOrEmpty(version) ? "1" : version));

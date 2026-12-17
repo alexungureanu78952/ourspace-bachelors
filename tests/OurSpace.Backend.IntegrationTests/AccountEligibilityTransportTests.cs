@@ -151,6 +151,9 @@ public sealed class AccountEligibilityTransportTests
             Unavailable
                 ? Task.FromException<AccountEligibilitySnapshot?>(new AccountEligibilityUnavailableException("unavailable"))
                 : Task.FromResult(Snapshot);
+
+        public Task<AccountEligibilitySnapshot?> GetStatusAsync(Guid accountId, CancellationToken cancellationToken) =>
+            GetAsync(accountId, 1, cancellationToken);
     }
 
     private sealed class ScriptedHandler : HttpMessageHandler

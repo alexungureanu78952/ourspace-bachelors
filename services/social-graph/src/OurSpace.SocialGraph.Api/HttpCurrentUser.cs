@@ -1,0 +1,21 @@
+using System.Globalization;
+using OurSpace.Hosting;
+using OurSpace.SocialGraph.Application;
+
+namespace OurSpace.SocialGraph.Api;
+
+public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUser
+{
+    public Guid? UserId =>
+        accessor.HttpContext?.User is { Identity.IsAuthenticated: true } principal &&
+        Guid.TryParse(principal.FindFirst("sub")?.Value, out var id) && id != Guid.Empty
+            ? id
+            : null;
+
+    public long? AccountVersion =>
+        accessor.HttpContext?.User is { Identity.IsAuthenticated: true } principal &&
+        long.TryParse(principal.FindFirst(ServiceAuthentication.AccountVersionClaim)?.Value,
+            NumberStyles.None, CultureInfo.InvariantCulture, out var version) && version > 0
+            ? version
+            : null;
+}

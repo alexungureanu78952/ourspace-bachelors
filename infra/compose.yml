@@ -79,6 +79,25 @@ services:
       retries: 20
     restart: unless-stopped
 
+  social-graph-db:
+    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    environment:
+      POSTGRES_USER: ourspace_social_graph
+      POSTGRES_DB: ourspace_social_graph
+      POSTGRES_PASSWORD_FILE: /run/secrets/social-graph-db-password
+    secrets:
+      - social-graph-db-password
+    ports:
+      - '127.0.0.1:15435:5432'
+    volumes:
+      - social-graph-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ourspace_social_graph -d ourspace_social_graph']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
   rabbitmq:
     image: rabbitmq:4.2-management-alpine@sha256:3c183621981f7b5535650833a7bb7abf79fcce7dec753bf31ff7d1d221fce2c2
     hostname: rabbitmq
@@ -117,6 +136,8 @@ services:
       identity-db:
         condition: service_healthy
       bff-db:
+        condition: service_healthy
+      social-graph-db:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
@@ -177,6 +198,28 @@ services:
       retries: 12
       start_period: 20s
 
+  social-graph:
+    <<: *service
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+      args:
+        PROJECT: services/social-graph/src/OurSpace.SocialGraph.Api/OurSpace.SocialGraph.Api.csproj
+    entrypoint: ['dotnet', 'OurSpace.SocialGraph.Api.dll']
+    secrets:
+      - source: social-graph.json
+        target: settings.json
+      - ca.crt
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ['CMD', 'dotnet', 'OurSpace.SocialGraph.Api.dll', '--health-check']
+      interval: 10s
+      timeout: 8s
+      retries: 12
+      start_period: 20s
+
   bff:
     <<: *service
     build:
@@ -194,6 +237,8 @@ services:
       identity:
         condition: service_healthy
       profiles:
+        condition: service_healthy
+      social-graph:
         condition: service_healthy
     healthcheck:
       test: ['CMD', 'dotnet', 'OurSpace.Bff.Api.dll', '--health-check']
@@ -361,11 +406,13 @@ services:
           - app.localhost
           - identity.localhost
           - profiles.localhost
+          - social-graph.localhost
           - content.localhost
       worker:
         aliases:
           - identity.localhost
           - profiles.localhost
+          - social-graph.localhost
     read_only: true
     tmpfs:
       - /data
@@ -422,6 +469,8 @@ networks:
     ipam:
       config:
         - subnet: 172.29.249.0/24
+          # Keep dynamic addresses away from the gateway's fixed .10 trusted-proxy address.
+          ip_range: 172.29.249.128/25
   worker:
     internal: true
 
@@ -429,6 +478,7 @@ volumes:
   profiles-data:
   identity-data:
   bff-data:
+  social-graph-data:
   identity-keys:
   bff-keys:
   mail-data:
@@ -441,6 +491,8 @@ secrets:
     file: ../.local/deployment/identity-db-password
   bff-db-password:
     file: ../.local/deployment/bff-db-password
+  social-graph-db-password:
+    file: ../.local/deployment/social-graph-db-password
   migrations.json:
     file: ../.local/deployment/migrations.json
   broker-admin.json:
@@ -453,6 +505,8 @@ secrets:
     file: ../.local/deployment/profiles.json
   bff.json:
     file: ../.local/deployment/bff.json
+  social-graph.json:
+    file: ../.local/deployment/social-graph.json
   ca.crt:
     file: ../.local/deployment/ca.crt
   signing.pfx:

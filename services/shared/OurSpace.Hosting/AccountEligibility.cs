@@ -14,6 +14,8 @@ public static class ServiceAuthentication
     public const string EligibilityScope = "ourspace.account-eligibility";
     public const string ProfilesClientId = "ourspace-profiles-service";
     public const string BffClientId = "ourspace-bff-service";
+    public const string SocialGraphServiceClientId = "ourspace-social-graph-service";
+    public const string SocialGraphScope = "ourspace.social-graph";
     public const string AccountVersionClaim = "ourspace:account_version";
 }
 
@@ -38,6 +40,12 @@ public interface IAccountEligibilityTransport
     /// <see cref="AccountEligibilityUnavailableException"/> when the authority is unavailable.
     /// </summary>
     Task<AccountEligibilitySnapshot?> GetAsync(Guid accountId, long accountVersion, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Fetches the current account status snapshot without checking a caller version. Returns null for an unknown
+    /// account; throws <see cref="AccountEligibilityUnavailableException"/> when the authority is unavailable.
+    /// </summary>
+    Task<AccountEligibilitySnapshot?> GetStatusAsync(Guid accountId, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -53,13 +61,23 @@ public sealed class AccountEligibilityTransport(
     private string? accessToken;
     private DateTimeOffset accessTokenExpiresAt;
 
-    public async Task<AccountEligibilitySnapshot?> GetAsync(
-        Guid accountId, long accountVersion, CancellationToken cancellationToken)
+    public Task<AccountEligibilitySnapshot?> GetAsync(
+        Guid accountId, long accountVersion, CancellationToken cancellationToken) =>
+        GetSnapshotAsync(accountId,
+            "/internal/v1/accounts/" + accountId.ToString("D", CultureInfo.InvariantCulture) +
+            "/eligibility?accountVersion=" + accountVersion.ToString(CultureInfo.InvariantCulture),
+            cancellationToken);
+
+    public Task<AccountEligibilitySnapshot?> GetStatusAsync(Guid accountId, CancellationToken cancellationToken) =>
+        GetSnapshotAsync(accountId,
+            "/internal/v1/accounts/" + accountId.ToString("D", CultureInfo.InvariantCulture) + "/status",
+            cancellationToken);
+
+    private async Task<AccountEligibilitySnapshot?> GetSnapshotAsync(
+        Guid accountId, string path, CancellationToken cancellationToken)
     {
         var token = await GetAccessTokenAsync(cancellationToken);
-        var url = settings.Value.Authority.TrimEnd('/') +
-            "/internal/v1/accounts/" + accountId.ToString("D", CultureInfo.InvariantCulture) +
-            "/eligibility?accountVersion=" + accountVersion.ToString(CultureInfo.InvariantCulture);
+        var url = settings.Value.Authority.TrimEnd('/') + path;
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         using var response = await SendAsync(

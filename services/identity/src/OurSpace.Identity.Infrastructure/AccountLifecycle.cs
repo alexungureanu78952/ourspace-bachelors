@@ -53,12 +53,15 @@ public static class AccountLifecycle
         return new AccountTransition(account.Status, account.AccountVersion, true);
     }
 
+    public static bool IsActive(AccountStatus status, bool emailConfirmed) =>
+        emailConfirmed && status == AccountStatus.Active;
+
     /// <summary>
     /// Authoritative eligibility rule: the account must have a confirmed email, be Active and match the
     /// caller's captured account version.
     /// </summary>
     public static bool IsEligible(AccountStatus status, bool emailConfirmed, long version, long capturedVersion) =>
-        emailConfirmed && status == AccountStatus.Active && version == capturedVersion;
+        IsActive(status, emailConfirmed) && version == capturedVersion;
 
     /// <summary>
     /// Authoritative eligibility rule shared by Identity endpoints and service callers: the account must exist,

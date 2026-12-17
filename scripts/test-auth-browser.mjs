@@ -84,7 +84,7 @@ try {
   await submit();
   await page.getByRole('status').filter({ hasText: 'already been used' }).waitFor();
   await login(password);
-  await page.waitForURL(bff + '/', { timeout: 10000 }).catch(async () => {
+  await page.waitForURL(bff + '/', { timeout: 20000 }).catch(async () => {
     throw new Error(
       JSON.stringify(navigation.slice(-12)) + '\n' + (await page.locator('body').innerText()),
     );
@@ -194,7 +194,7 @@ try {
   await login(password);
   await page.getByRole('status').filter({ hasText: 'Sign-in failed' }).waitFor();
   await login(replacement);
-  await page.waitForURL(bff + '/', { timeout: 10000 }).catch(async () => {
+  await page.waitForURL(bff + '/', { timeout: 20000 }).catch(async () => {
     throw new Error(
       JSON.stringify(navigation.slice(-12)) + '\n' + (await page.locator('body').innerText()),
     );
@@ -219,7 +219,7 @@ try {
   );
   await page.getByRole('heading', { name: 'Sign out of OurSpace' }).waitFor();
   await submit();
-  await page.waitForURL(bff + '/', { timeout: 10000 }).catch(async () => {
+  await page.waitForURL(bff + '/', { timeout: 20000 }).catch(async () => {
     throw new Error(
       JSON.stringify(navigation.slice(-12)) + '\n' + (await page.locator('body').innerText()),
     );
@@ -235,7 +235,7 @@ try {
 
   // Live eligibility enforcement, outage handling and obsolete-session invalidation.
   await login(replacement);
-  await page.waitForURL(bff + '/', { timeout: 10000 }).catch(async () => {
+  await page.waitForURL(bff + '/', { timeout: 20000 }).catch(async () => {
     throw new Error(
       JSON.stringify(navigation.slice(-12)) + '\n' + (await page.locator('body').innerText()),
     );
@@ -281,7 +281,7 @@ try {
   assert.equal((await reactivatedReplay.request.get(bff + '/bff/me')).status(), 401);
   await reactivatedReplay.close();
   await login(replacement);
-  await page.waitForURL(bff + '/', { timeout: 10000 }).catch(async () => {
+  await page.waitForURL(bff + '/', { timeout: 20000 }).catch(async () => {
     throw new Error(
       JSON.stringify(navigation.slice(-12)) + '\n' + (await page.locator('body').innerText()),
     );

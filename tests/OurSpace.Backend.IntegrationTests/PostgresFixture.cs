@@ -9,7 +9,8 @@ namespace OurSpace.Backend.IntegrationTests;
 
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    // Dropping a database forces a checkpoint; parallel test-class cleanup can otherwise time out under that load.
+    // Creating and dropping databases acquire template locks/checkpoints; parallel test classes can otherwise time out.
+    private static readonly SemaphoreSlim CreationGate = new(1, 1);
     private static readonly SemaphoreSlim CleanupGate = new(1, 1);
     private readonly List<string> databases = [];
     private string adminConnection = string.Empty;
@@ -63,12 +64,23 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     internal async Task<string> CreateDatabaseAsync()
     {
-        var name = "ourspace_test_" + Guid.NewGuid().ToString("N");
-        await using var connection = new NpgsqlConnection(adminConnection);
-        await connection.OpenAsync();
-        await using var command = new NpgsqlCommand($"CREATE DATABASE \"{name}\"", connection);
-        await command.ExecuteNonQueryAsync();
-        databases.Add(name);
-        return new NpgsqlConnectionStringBuilder(adminConnection) { Database = name }.ConnectionString;
+        await CreationGate.WaitAsync();
+        try
+        {
+            var name = "ourspace_test_" + Guid.NewGuid().ToString("N");
+            await using var connection = new NpgsqlConnection(adminConnection);
+            await connection.OpenAsync();
+            await using var command = new NpgsqlCommand($"CREATE DATABASE \"{name}\"", connection)
+            {
+                CommandTimeout = 120,
+            };
+            await command.ExecuteNonQueryAsync();
+            databases.Add(name);
+            return new NpgsqlConnectionStringBuilder(adminConnection) { Database = name }.ConnectionString;
+        }
+        finally
+        {
+            CreationGate.Release();
+        }
     }
 }

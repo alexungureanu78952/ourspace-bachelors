@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync, cpSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 
 const action = process.argv[2] ?? 'up';
 const run = (command, args, options = {}) => {
@@ -23,7 +24,7 @@ if (action === 'up') {
 } else if (action === 'backup') {
   const directory = resolve('.local/backups/' + new Date().toISOString().replaceAll(':', '-'));
   mkdirSync(directory, { recursive: true, mode: 0o700 });
-  docker('stop', 'bff', 'identity', 'profiles');
+  docker('stop', 'bff', 'identity', 'profiles', 'rabbitmq');
   try {
     for (const service of ['profiles', 'identity', 'bff']) {
       const data = run(
@@ -66,14 +67,32 @@ if (action === 'up') {
       );
       writeFileSync(directory + '/' + service + '-keys.tar.gz', data);
     }
+    const brokeredData = run(
+      'docker',
+      [
+        'run',
+        '--rm',
+        '--mount',
+        'type=volume,src=ourspace-local_rabbitmq-data,dst=/data,readonly',
+        'mcr.microsoft.com/dotnet/aspnet:10.0.13@sha256:d5633778c754e89a386882eddf8dbee6942447a8a4b8267c19cf1e1158d0b0ac',
+        'tar',
+        '-C',
+        '/data',
+        '-czf',
+        '-',
+        '.',
+      ],
+      { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 },
+    );
+    writeFileSync(directory + '/rabbitmq-data.tar.gz', brokeredData);
     cpSync('.local/deployment', directory + '/secrets', { recursive: true, errorOnExist: true });
     writeFileSync(
       directory + '/manifest.json',
       JSON.stringify(
         {
-          version: 1,
+          version: 2,
           createdAt: new Date().toISOString(),
-          services: ['profiles', 'identity', 'bff'],
+          services: ['profiles', 'identity', 'bff', 'rabbitmq'],
         },
         null,
         2,
@@ -81,7 +100,18 @@ if (action === 'up') {
     );
     console.log('Sensitive local backup created: ' + directory);
   } finally {
-    docker('up', '-d', '--no-deps', '--wait', 'identity', 'profiles', 'bff');
+    docker(
+      'up',
+      '-d',
+      '--no-deps',
+      '--wait',
+      '--wait-timeout',
+      '180',
+      'rabbitmq',
+      'identity',
+      'profiles',
+      'bff',
+    );
   }
 } else if (action === 'verify-backup') {
   const directory = resolve(process.argv[3] ?? '');
@@ -89,7 +119,12 @@ if (action === 'up') {
   if (!(directory.replaceAll('\\', '/') + '/').startsWith(root.replaceAll('\\', '/')))
     throw new Error('Choose a backup under .local/backups.');
   const manifest = JSON.parse(readFileSync(directory + '/manifest.json', 'utf8'));
-  if (manifest.version !== 1) throw new Error('Unsupported backup version.');
+  if (manifest.version !== 2) throw new Error('Unsupported backup version.');
+  if (!manifest.services?.includes('rabbitmq'))
+    throw new Error('Backup is missing RabbitMQ state.');
+  const brokerEntries = gunzipSync(readFileSync(directory + '/rabbitmq-data.tar.gz'));
+  if (!brokerEntries.includes('mnesia'))
+    throw new Error('RabbitMQ archive does not contain broker state.');
   for (const service of ['profiles', 'identity', 'bff']) {
     const name = 'ourspace_restore_' + crypto.randomUUID().replaceAll('-', '');
     if (!/^ourspace_restore_[a-f0-9]{32}$/.test(name)) throw new Error('Invalid scratch database.');
@@ -137,7 +172,7 @@ if (action === 'up') {
     }
   }
   console.log(
-    'All three dumps restored and queried in isolated scratch databases; running databases were untouched.',
+    'All three dumps restored and queried in isolated scratch databases, RabbitMQ archive verified; running databases were untouched.',
   );
 } else if (action === 'rebuild') {
   const services = process.argv.slice(3);

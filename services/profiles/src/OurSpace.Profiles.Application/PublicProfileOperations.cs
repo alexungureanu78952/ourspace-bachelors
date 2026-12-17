@@ -14,13 +14,14 @@ public sealed record PublicArtifactResponse(string Html, IReadOnlyDictionary<str
 /// </summary>
 public sealed class PublicProfileOperations(
     IProfileStore profiles, IBuildStore builds, IPublicationStore publications, IModerationStore moderation,
-    IArtifactRevocationStore revocations)
+    IArtifactRevocationStore revocations, IAccountStatusLookup accountStatuses)
 {
     public async Task<PublicProfileResponse?> GetAsync(string handle, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(handle) || handle.Length > 30) return null;
         var profile = await profiles.FindByHandleAsync(handle, cancellationToken);
         if (profile is null) return null;
+        if (!await accountStatuses.IsPubliclyVisibleAsync(profile.OwnerId, cancellationToken)) return null;
         var publication = await publications.FindAsync(profile.Id, cancellationToken);
         if (publication?.ArtifactId is not { } artifactId) return null;
         var review = await moderation.FindByArtifactAsync(profile.Id, artifactId, cancellationToken);
@@ -34,6 +35,7 @@ public sealed class PublicProfileOperations(
     {
         var profile = await profiles.FindAsync(profileId, cancellationToken);
         if (profile is null) return null;
+        if (!await accountStatuses.IsPubliclyVisibleAsync(profile.OwnerId, cancellationToken)) return null;
         var publication = await publications.FindAsync(profile.Id, cancellationToken);
         if (publication?.ArtifactId is not { } artifactId) return null;
         var review = await moderation.FindByArtifactAsync(profile.Id, artifactId, cancellationToken);

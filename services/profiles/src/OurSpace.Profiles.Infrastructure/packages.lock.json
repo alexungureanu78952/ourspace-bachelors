@@ -275,6 +275,17 @@
           "System.Composition.Runtime": "9.0.0"
         }
       },
+      "System.Threading.RateLimiting": {
+        "type": "Transitive",
+        "resolved": "8.0.0",
+        "contentHash": "7mu9v0QDv66ar3DpGSZHg9NuNcxDaaAcnMULuZlaTpP9+hwXhrxNGsF5GmLkSHxFdb5bBc1TzeujsRgTrPWi+Q=="
+      },
+      "ourspace.hosting": {
+        "type": "Project",
+        "dependencies": {
+          "RabbitMQ.Client": "[7.3.1, )"
+        }
+      },
       "ourspace.profiles.application": {
         "type": "Project",
         "dependencies": {
@@ -306,6 +317,15 @@
           "Microsoft.Extensions.Caching.Memory": "10.0.16",
           "Microsoft.Extensions.Configuration.Abstractions": "10.0.16",
           "Microsoft.Extensions.Logging": "10.0.16"
+        }
+      },
+      "RabbitMQ.Client": {
+        "type": "CentralTransitive",
+        "requested": "[7.3.1, )",
+        "resolved": "7.3.1",
+        "contentHash": "7T1rw7ufRTmQlnGMDDo94P9FkHuGID3h8M5s/slOgRQPc0XMnh5fSxl/epAwT31fFJ2G5wFCD+1P8KkhWQO2FA==",
+        "dependencies": {
+          "System.Threading.RateLimiting": "8.0.0"
         }
       }
     }

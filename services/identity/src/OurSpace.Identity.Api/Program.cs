@@ -122,6 +122,19 @@ builder.Services.AddOptions<OpenIddictServerOptions>().Configure<IConfiguration>
         options.EncryptionCredentials.Add(new EncryptingCredentials(new X509SecurityKey(certificate), SecurityAlgorithms.RsaOAEP, SecurityAlgorithms.Aes256CbcHmacSha512));
     }
 }).Validate(options => options.SigningCredentials.Count > 0 && options.EncryptionCredentials.Count > 0, "Configure signing/encryption certificates outside Development.").ValidateOnStart();
+builder.Services.AddSingleton(TimeProvider.System);
+var requireBrokerTls = !builder.Environment.IsEnvironment("Testing");
+builder.Services.AddOptions<BrokerSettings>().BindConfiguration("Broker")
+    .Validate(settings => BrokerSettingsValidation.IsValid(settings, requireBrokerTls), BrokerSettingsValidation.Description)
+    .ValidateOnStart();
+builder.Services.AddOptions<OutboxDispatchSettings>().BindConfiguration("Outbox")
+    .Validate(settings => settings.PollIntervalMilliseconds is >= 10 and <= 600000 && settings.BatchSize is >= 1 and <= 1000,
+        "Outbox poll interval must be 10-600000 ms and batch size 1-1000.")
+    .ValidateOnStart();
+builder.Services.AddSingleton<IAccountLifecyclePublisher, RabbitMqAccountLifecyclePublisher>();
+builder.Services.AddScoped<AccountOutboxDispatcher>();
+builder.Services.AddHostedService<AccountOutboxDispatcherService>();
+builder.Services.AddScoped<AccountLifecycleService>();
 builder.Services.AddHostedService<IdentityClientRegistration>();
 builder.Services.AddHostedService<AdminRoleBootstrap>();
 builder.Services.AddHostedService<ProtocolMaintenance>();
@@ -147,6 +160,15 @@ app.MapGet("/", (Microsoft.Extensions.Options.IOptions<IdentityProtocolSettings>
 app.MapGet("/health/live", () => Results.Ok(new { status = "alive" }));
 app.MapGet("/health/ready", async (IdentityStoreContext database, CancellationToken cancellationToken) =>
     await database.Database.CanConnectAsync(cancellationToken) ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503));
+if (args.Contains("--replay-outbox", StringComparer.Ordinal))
+{
+    await using var replayScope = app.Services.CreateAsyncScope();
+    var dispatcher = replayScope.ServiceProvider.GetRequiredService<AccountOutboxDispatcher>();
+    var replayed = await dispatcher.ReplayAllAsync(CancellationToken.None);
+    Console.WriteLine($"Replayed {replayed} account lifecycle outbox event(s).");
+    return;
+}
+
 app.Run();
 
 #pragma warning disable CA1050 // ASP.NET Core test-host entry point.

@@ -17,7 +17,7 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -999,6 +999,54 @@ namespace OurSpace.Profiles.Infrastructure.Migrations
                     b.ToTable("PublicationValidations", null, t =>
                         {
                             t.HasCheckConstraint("CK_PublicationValidations_Status", "\"Status\" IN ('accepted')");
+                        });
+                });
+
+            modelBuilder.Entity("OurSpace.Profiles.Infrastructure.AccountLifecycleInboxMessage", b =>
+                {
+                    b.Property<Guid>("EventId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("AccountVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("EventId");
+
+                    b.HasIndex("AccountId");
+
+                    b.ToTable("AccountLifecycleInboxMessages", (string)null);
+                });
+
+            modelBuilder.Entity("OurSpace.Profiles.Infrastructure.AccountStatusProjection", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("AccountId");
+
+                    b.ToTable("AccountStatusProjections", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AccountStatusProjections_Status", "\"Status\" IN ('Active','Suspended','DeletionRequested')");
                         });
                 });
 

@@ -85,11 +85,15 @@
       "ourspace.bff.infrastructure": {
         "type": "Project",
         "dependencies": {
-          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.3, )"
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.3, )",
+          "OurSpace.Hosting": "[1.0.0, )"
         }
       },
       "ourspace.hosting": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "RabbitMQ.Client": "[7.3.1, )"
+        }
       },
       "Microsoft.Bcl.Cryptography": {
         "type": "CentralTransitive",
@@ -126,6 +130,12 @@
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.4, 11.0.0)",
           "Npgsql": "10.0.3"
         }
+      },
+      "RabbitMQ.Client": {
+        "type": "CentralTransitive",
+        "requested": "[7.3.1, )",
+        "resolved": "7.3.1",
+        "contentHash": "7T1rw7ufRTmQlnGMDDo94P9FkHuGID3h8M5s/slOgRQPc0XMnh5fSxl/epAwT31fFJ2G5wFCD+1P8KkhWQO2FA=="
       }
     }
   }

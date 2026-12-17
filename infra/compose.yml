@@ -79,6 +79,27 @@ services:
       retries: 20
     restart: unless-stopped
 
+  rabbitmq:
+    image: rabbitmq:4.2-management-alpine@sha256:3c183621981f7b5535650833a7bb7abf79fcce7dec753bf31ff7d1d221fce2c2
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_NODENAME: rabbit@rabbitmq
+    secrets:
+      - source: rabbitmq.conf
+        target: /etc/rabbitmq/rabbitmq.conf
+      - ca.crt
+      - tls.crt
+      - tls.key
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 45s
+    restart: unless-stopped
+
   migrate:
     build:
       context: ..
@@ -88,12 +109,16 @@ services:
     entrypoint: ['dotnet', 'OurSpace.Deployment.dll', 'migrate']
     secrets:
       - migrations.json
+      - broker-admin.json
+      - ca.crt
     depends_on:
       profiles-db:
         condition: service_healthy
       identity-db:
         condition: service_healthy
       bff-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     read_only: true
     tmpfs:
@@ -407,6 +432,7 @@ volumes:
   identity-keys:
   bff-keys:
   mail-data:
+  rabbitmq-data:
 
 secrets:
   profiles-db-password:
@@ -417,6 +443,10 @@ secrets:
     file: ../.local/deployment/bff-db-password
   migrations.json:
     file: ../.local/deployment/migrations.json
+  broker-admin.json:
+    file: ../.local/deployment/broker-admin.json
+  rabbitmq.conf:
+    file: ../.local/deployment/rabbitmq.conf
   identity.json:
     file: ../.local/deployment/identity.json
   profiles.json:

@@ -10,6 +10,8 @@ jobs:
     timeout-minutes: 15
     env:
       OURSPACE_TEST_POSTGRES: Host=127.0.0.1;Port=5432;Database=ourspace_test_admin;Username=ourspace_test;Password=ci-test-only-password
+      OURSPACE_TEST_RABBITMQ: amqp://ourspace_test:ci-test-only-password@127.0.0.1:5672/
+      OURSPACE_TEST_RABBITMQ_CONTAINER: ourspace-rabbitmq
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -44,8 +46,30 @@ jobs:
           done
           docker logs ourspace-postgres
           exit 1
+      - name: Start RabbitMQ
+        run: |
+          image=''
+          for candidate in 'mirror.gcr.io/library/rabbitmq:4.2-alpine@sha256:260a1a45e055e8481ca5665bc4468e94b094200f6a58f11e3be0839adf702011' 'rabbitmq:4.2-alpine@sha256:260a1a45e055e8481ca5665bc4468e94b094200f6a58f11e3be0839adf702011'; do
+            for attempt in 1 2 3; do
+              if docker pull "$candidate"; then image="$candidate"; break 2; fi
+              if [ "$attempt" != 3 ]; then sleep $((attempt * 5)); fi
+            done
+          done
+          if [ -z "$image" ]; then echo 'Unable to pull RabbitMQ image'; exit 1; fi
+          docker run -d --name ourspace-rabbitmq \
+            -e RABBITMQ_DEFAULT_USER=ourspace_test \
+            -e RABBITMQ_DEFAULT_PASS=ci-test-only-password \
+            -p 5672:5672 "$image"
+          for attempt in $(seq 1 60); do
+            if (echo > /dev/tcp/127.0.0.1/5672) >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs ourspace-rabbitmq
+          exit 1
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
       - run: node scripts/check-backend.mjs
       - if: always()
-        run: docker rm -f ourspace-postgres || true
+        run: docker rm -f ourspace-postgres ourspace-rabbitmq || true

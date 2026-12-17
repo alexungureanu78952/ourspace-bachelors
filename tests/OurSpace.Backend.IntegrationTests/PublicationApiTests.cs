@@ -635,6 +635,68 @@ public sealed class PublicationApiTests(PostgresFixture postgres)
         Assert.Empty(await database.PublicationAudits.Where(item => item.ProfileId == profileId).ToListAsync());
     }
 
+    [Fact]
+    public async Task PublicDeliveryFollowsLocalAccountStatusProjection()
+    {
+        var (factory, connection) = await FreshFactoryAsync();
+        await using var _ = factory;
+        using var owner = User(factory);
+        using var worker = Worker(factory);
+        var (profileId, artifactId) = await BuildArtifactAsync(owner, worker);
+        using (var published = await PutAsync(owner, profileId, 1, artifactId))
+            Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+        await ApproveWithAiAsync(worker);
+        var profile = (await owner.GetFromJsonAsync<ProfileResponse>($"/api/v1/profiles/{profileId}"))!;
+        using var anonymous = factory.CreateClient();
+        using (var visible = await anonymous.GetAsync($"/api/v1/public/profiles/{profile.Handle}"))
+            Assert.Equal(HttpStatusCode.OK, visible.StatusCode);
+        using (var artifact = await anonymous.GetAsync($"/public/profiles/{profileId}"))
+            Assert.Equal(HttpStatusCode.OK, artifact.StatusCode);
+
+        await using (var database = Database(connection))
+        {
+            database.AccountStatusProjections.Add(new AccountStatusProjection
+            {
+                AccountId = profile.OwnerId,
+                Status = "Suspended",
+                Version = 2,
+                UpdatedAt = DateTimeOffset.UtcNow,
+            });
+            await database.SaveChangesAsync();
+        }
+
+        using (var hiddenMetadata = await anonymous.GetAsync($"/api/v1/public/profiles/{profile.Handle}"))
+            Assert.Equal(HttpStatusCode.NotFound, hiddenMetadata.StatusCode);
+        using (var hiddenArtifact = await anonymous.GetAsync($"/public/profiles/{profileId}"))
+            Assert.Equal(HttpStatusCode.NotFound, hiddenArtifact.StatusCode);
+
+        await using (var database = Database(connection))
+        {
+            var projection = await database.AccountStatusProjections.SingleAsync(item => item.AccountId == profile.OwnerId);
+            projection.Status = "Active";
+            projection.Version = 3;
+            await database.SaveChangesAsync();
+        }
+
+        using (var restored = await anonymous.GetAsync($"/api/v1/public/profiles/{profile.Handle}"))
+            Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
+        using (var restoredArtifact = await anonymous.GetAsync($"/public/profiles/{profileId}"))
+            Assert.Equal(HttpStatusCode.OK, restoredArtifact.StatusCode);
+
+        await using (var database = Database(connection))
+        {
+            var projection = await database.AccountStatusProjections.SingleAsync(item => item.AccountId == profile.OwnerId);
+            projection.Status = "DeletionRequested";
+            projection.Version = 4;
+            await database.SaveChangesAsync();
+        }
+
+        using (var deletionHidden = await anonymous.GetAsync($"/api/v1/public/profiles/{profile.Handle}"))
+            Assert.Equal(HttpStatusCode.NotFound, deletionHidden.StatusCode);
+        using (var deletionArtifact = await anonymous.GetAsync($"/public/profiles/{profileId}"))
+            Assert.Equal(HttpStatusCode.NotFound, deletionArtifact.StatusCode);
+    }
+
     private static async Task<(Guid ProfileId, Guid ArtifactId)> BuildArtifactAsync(
         HttpClient owner, HttpClient worker, string? handle = null, string bio = "")
     {

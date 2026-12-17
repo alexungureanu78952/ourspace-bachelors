@@ -42,6 +42,7 @@ builder.Services.AddSingleton<PostgresTicketStore>();
 builder.Services.AddSingleton<ITicketStore>(services => services.GetRequiredService<PostgresTicketStore>());
 builder.Services.AddScoped<BackendTokens>();
 builder.Services.AddScoped<ProfilesBackend>();
+builder.Services.AddScoped<BffAccountLifecycleHandler>();
 builder.Services.AddHostedService<SessionMaintenance>();
 builder.Services.AddHttpClient("identity", client => client.Timeout = TimeSpan.FromSeconds(10))
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
@@ -51,6 +52,12 @@ builder.Services.AddHttpClient("eligibility", client => client.Timeout = TimeSpa
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<IAccountEligibilityTransport, AccountEligibilityTransport>();
 builder.Services.AddScoped<IAccountEligibilityService, IdentityAccountEligibilityService>();
+var requireBrokerTls = !builder.Environment.IsEnvironment("Testing");
+builder.Services.AddOptions<BrokerSettings>().BindConfiguration("Broker")
+    .Validate(settings => BrokerSettingsValidation.IsValid(settings, requireBrokerTls), BrokerSettingsValidation.Description)
+    .ValidateOnStart();
+builder.Services.AddSingleton<IAccountLifecycleQueueConsumer, RabbitMqAccountLifecycleQueueConsumer>();
+builder.Services.AddHostedService<BffAccountLifecycleConsumer>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {

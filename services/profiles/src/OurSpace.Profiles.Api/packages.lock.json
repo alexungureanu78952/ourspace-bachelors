@@ -83,7 +83,10 @@
         }
       },
       "ourspace.hosting": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "RabbitMQ.Client": "[7.3.1, )"
+        }
       },
       "ourspace.profiles.application": {
         "type": "Project",
@@ -98,6 +101,7 @@
         "type": "Project",
         "dependencies": {
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.3, )",
+          "OurSpace.Hosting": "[1.0.0, )",
           "OurSpace.Profiles.Application": "[1.0.0, )"
         }
       },
@@ -136,6 +140,12 @@
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.4, 11.0.0)",
           "Npgsql": "10.0.3"
         }
+      },
+      "RabbitMQ.Client": {
+        "type": "CentralTransitive",
+        "requested": "[7.3.1, )",
+        "resolved": "7.3.1",
+        "contentHash": "7T1rw7ufRTmQlnGMDDo94P9FkHuGID3h8M5s/slOgRQPc0XMnh5fSxl/epAwT31fFJ2G5wFCD+1P8KkhWQO2FA=="
       }
     }
   }

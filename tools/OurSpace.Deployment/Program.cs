@@ -1,10 +1,15 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using OurSpace.Bff.Infrastructure;
+using OurSpace.Deployment;
 using OurSpace.Hosting;
 using OurSpace.Identity.Infrastructure;
 using OurSpace.Profiles.Infrastructure;
@@ -130,6 +135,8 @@ else if (args[0] == "migrate")
         await command.ExecuteNonQueryAsync();
         Console.WriteLine(item.Name + " migrations and runtime-role grants complete.");
     }
+
+    await ProvisionBrokerAsync();
 }
 else throw new ArgumentException("Unknown deployment command.");
 
@@ -144,6 +151,42 @@ static void Upgrade(string directory)
     var workerSecret = GetOrCreateSecret(directory, "worker-client-secret");
     var profilesServiceSecret = GetOrCreateSecret(directory, "profiles-service-client-secret");
     var bffServiceSecret = GetOrCreateSecret(directory, "bff-service-client-secret");
+    var rabbitAdminSecret = GetOrCreateSecret(directory, "rabbitmq-admin-password");
+    var rabbitIdentitySecret = GetOrCreateSecret(directory, "rabbitmq-identity-password");
+    var rabbitProfilesSecret = GetOrCreateSecret(directory, "rabbitmq-profiles-password");
+    var rabbitBffSecret = GetOrCreateSecret(directory, "rabbitmq-bff-password");
+    var rabbitConfig = string.Join('\n',
+    [
+        "listeners.tcp = none",
+        "listeners.ssl.default = 5671",
+        "ssl_options.cacertfile = /run/secrets/ca.crt",
+        "ssl_options.certfile = /run/secrets/tls.crt",
+        "ssl_options.keyfile = /run/secrets/tls.key",
+        "ssl_options.verify = verify_none",
+        "ssl_options.fail_if_no_peer_cert = false",
+        "management.tcp.ip = 0.0.0.0",
+        "management.tcp.port = 15672",
+        "default_user = ourspace_admin",
+        "default_pass = " + rabbitAdminSecret,
+    ]) + "\n";
+    File.WriteAllText(Path.Combine(directory, "rabbitmq.conf"), rabbitConfig);
+    WriteJson(Path.Combine(directory, "broker-admin.json"), new
+    {
+        Host = "rabbitmq",
+        Port = 5671,
+        VirtualHost = "/",
+        Username = "ourspace_admin",
+        Password = rabbitAdminSecret,
+        Tls = true,
+        CaCertificatePath = "/run/secrets/ca.crt",
+        Exchange = AccountLifecycleProtocol.Exchange,
+        RoutingKey = AccountLifecycleProtocol.RoutingKey,
+        ProfilesQueue = AccountLifecycleProtocol.ProfilesQueue,
+        BffQueue = AccountLifecycleProtocol.BffQueue,
+        IdentityPublisher = new { Username = "ourspace_identity_pub", Password = rabbitIdentitySecret },
+        ProfilesConsumer = new { Username = "ourspace_profiles_consumer", Password = rabbitProfilesSecret },
+        BffConsumer = new { Username = "ourspace_bff_consumer", Password = rabbitBffSecret },
+    });
 
     // AI generation is disabled until the operator adds a provider key and selects a provider in llm.env.
     var llmKeyPath = Path.Combine(directory, "llm-api-key");
@@ -187,6 +230,7 @@ static void Upgrade(string directory)
     identity["Identity"]!["WorkerClientSecret"] = workerSecret;
     identity["Identity"]!["ProfilesServiceClientSecret"] = profilesServiceSecret;
     identity["Identity"]!["BffServiceClientSecret"] = bffServiceSecret;
+    identity["Broker"] = BrokerSettingsNode("ourspace_identity_pub", rabbitIdentitySecret);
     if (identity["Admin"] is null)
     {
         // Accounts that may decide appealed moderation reviews. Empty by default.
@@ -207,6 +251,7 @@ static void Upgrade(string directory)
         ["ClientSecret"] = profilesServiceSecret,
     };
     profiles["Preview"] = new JsonObject { ["ContentOrigin"] = contentOrigin };
+    profiles["Broker"] = BrokerSettingsNode("ourspace_profiles_consumer", rabbitProfilesSecret);
     WriteNode(profilesPath, profiles);
 
     var bffPath = Path.Combine(directory, "bff.json");
@@ -218,17 +263,115 @@ static void Upgrade(string directory)
         ["ClientId"] = ServiceAuthentication.BffClientId,
         ["ClientSecret"] = bffServiceSecret,
     };
+    bff["Broker"] = BrokerSettingsNode("ourspace_bff_consumer", rabbitBffSecret);
     WriteNode(bffPath, bff);
 
     var tlsPath = Path.Combine(directory, "tls.crt");
     using var current = X509Certificate2.CreateFromPem(File.ReadAllText(tlsPath));
-    if (!current.MatchesHostname("content.localhost"))
+    if (!current.MatchesHostname("content.localhost") || !current.MatchesHostname("rabbitmq"))
     {
         var password = identity["Identity"]!["SigningCertificatePassword"]!.GetValue<string>();
         using var ca = X509CertificateLoader.LoadPkcs12FromFile(Path.Combine(directory, "ca.pfx"), password, X509KeyStorageFlags.Exportable);
         IssueTls(directory, ca);
-        Console.WriteLine("TLS certificate reissued by the existing local CA to add content.localhost.");
+        Console.WriteLine("TLS certificate reissued by the existing local CA to add content.localhost and rabbitmq.");
     }
+}
+
+static JsonObject BrokerSettingsNode(string username, string password) => new()
+{
+    ["Host"] = "rabbitmq",
+    ["Port"] = 5671,
+    ["VirtualHost"] = "/",
+    ["Username"] = username,
+    ["Password"] = password,
+    ["Tls"] = true,
+    ["CaCertificatePath"] = "/run/secrets/ca.crt",
+    ["Exchange"] = AccountLifecycleProtocol.Exchange,
+    ["RoutingKey"] = AccountLifecycleProtocol.RoutingKey,
+    ["ProfilesQueue"] = AccountLifecycleProtocol.ProfilesQueue,
+    ["BffQueue"] = AccountLifecycleProtocol.BffQueue,
+    ["MaxRetries"] = 5,
+    ["RetryDelayMilliseconds"] = 1000,
+    ["PrefetchCount"] = 10,
+};
+
+static async Task ProvisionBrokerAsync()
+{
+    const string path = "/run/secrets/broker-admin.json";
+    if (!File.Exists(path)) return;
+    var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    var admin = JsonSerializer.Deserialize<BrokerAdminSettings>(File.ReadAllText(path), options)
+        ?? throw new InvalidOperationException("broker-admin.json is empty.");
+    var broker = new BrokerSettings
+    {
+        Host = admin.Host,
+        Port = admin.Port,
+        VirtualHost = admin.VirtualHost,
+        Username = admin.Username,
+        Password = admin.Password,
+        Tls = admin.Tls,
+        CaCertificatePath = admin.CaCertificatePath,
+        Exchange = admin.Exchange,
+        RoutingKey = admin.RoutingKey,
+        ProfilesQueue = admin.ProfilesQueue,
+        BffQueue = admin.BffQueue,
+    };
+    using var http = new HttpClient { BaseAddress = new Uri($"http://{admin.Host}:15672"), Timeout = TimeSpan.FromSeconds(10) };
+    http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic",
+        Convert.ToBase64String(Encoding.UTF8.GetBytes(admin.Username + ":" + admin.Password)));
+    var ready = false;
+    for (var attempt = 0; attempt < 60; attempt++)
+    {
+        try
+        {
+            using var overview = await http.GetAsync("/api/overview");
+            if (overview.IsSuccessStatusCode)
+            {
+                ready = true;
+                break;
+            }
+        }
+        catch (HttpRequestException)
+        {
+        }
+        catch (TaskCanceledException)
+        {
+        }
+
+        await Task.Delay(TimeSpan.FromSeconds(1));
+    }
+
+    if (!ready) throw new InvalidOperationException("RabbitMQ management API did not become ready.");
+    await ProvisionBrokerUserAsync(http, admin.VirtualHost, admin.IdentityPublisher,
+        configure: "^$",
+        write: "^" + Regex.Escape(admin.Exchange) + "$",
+        read: "^$");
+    await ProvisionConsumerAsync(http, admin.VirtualHost, admin.ProfilesConsumer, admin.ProfilesQueue);
+    await ProvisionConsumerAsync(http, admin.VirtualHost, admin.BffConsumer, admin.BffQueue);
+
+    await using var connection = await RabbitMqConnections.ConnectAsync(broker, "ourspace-deployment", CancellationToken.None);
+    await using var channel = await connection.CreateChannelAsync(cancellationToken: CancellationToken.None);
+    await RabbitMqTopology.ProvisionAccountLifecycleAsync(channel, broker, CancellationToken.None);
+    Console.WriteLine("RabbitMQ users, permissions and account-lifecycle topology provisioned.");
+}
+
+static async Task ProvisionConsumerAsync(HttpClient http, string virtualHost, BrokerUser user, string queue)
+{
+    var ownResources = "^(?:" + Regex.Escape(queue) + "|" + Regex.Escape(queue + AccountLifecycleProtocol.RetrySuffix) + "|" +
+        Regex.Escape(queue + AccountLifecycleProtocol.DeadLetterSuffix) + ")$";
+    await ProvisionBrokerUserAsync(http, virtualHost, user, configure: "^$", write: ownResources, read: ownResources);
+}
+
+static async Task ProvisionBrokerUserAsync(
+    HttpClient http, string virtualHost, BrokerUser user, string configure, string write, string read)
+{
+    using var createUser = await http.PutAsJsonAsync("/api/users/" + Uri.EscapeDataString(user.Username),
+        new { password = user.Password, tags = string.Empty });
+    createUser.EnsureSuccessStatusCode();
+    using var permissions = await http.PutAsJsonAsync(
+        "/api/permissions/" + Uri.EscapeDataString(virtualHost) + "/" + Uri.EscapeDataString(user.Username),
+        new { configure, write, read });
+    permissions.EnsureSuccessStatusCode();
 }
 
 static string GetOrCreateSecret(string directory, string name)
@@ -243,7 +386,7 @@ static void IssueTls(string directory, X509Certificate2 ca)
     using var tlsKey = RSA.Create(3072);
     var tlsRequest = new CertificateRequest("CN=app.localhost", tlsKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
     var names = new SubjectAlternativeNameBuilder();
-    foreach (var name in new[] { "app.localhost", "identity.localhost", "profiles.localhost", "content.localhost", "mailpit", "localhost" }) names.AddDnsName(name);
+    foreach (var name in new[] { "app.localhost", "identity.localhost", "profiles.localhost", "content.localhost", "rabbitmq", "mailpit", "localhost" }) names.AddDnsName(name);
     tlsRequest.CertificateExtensions.Add(names.Build());
     tlsRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
     tlsRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, true));
@@ -258,3 +401,30 @@ static void WriteNode(string path, JsonNode node) =>
 static string Connection(string service, string username, string password) =>
     new NpgsqlConnectionStringBuilder { Host = service + "-db", Database = "ourspace_" + service, Username = username, Password = password }.ConnectionString;
 static void WriteJson(string file, object value) => File.WriteAllText(file, JsonSerializer.Serialize(value, new JsonSerializerOptions { WriteIndented = true }) + "\n");
+
+namespace OurSpace.Deployment
+{
+    public sealed class BrokerAdminSettings
+    {
+        public string Host { get; set; } = string.Empty;
+        public int Port { get; set; }
+        public string VirtualHost { get; set; } = "/";
+        public string Username { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+        public bool Tls { get; set; } = true;
+        public string CaCertificatePath { get; set; } = string.Empty;
+        public string Exchange { get; set; } = AccountLifecycleProtocol.Exchange;
+        public string RoutingKey { get; set; } = AccountLifecycleProtocol.RoutingKey;
+        public string ProfilesQueue { get; set; } = AccountLifecycleProtocol.ProfilesQueue;
+        public string BffQueue { get; set; } = AccountLifecycleProtocol.BffQueue;
+        public BrokerUser IdentityPublisher { get; set; } = new();
+        public BrokerUser ProfilesConsumer { get; set; } = new();
+        public BrokerUser BffConsumer { get; set; } = new();
+    }
+
+    public sealed class BrokerUser
+    {
+        public string Username { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+    }
+}

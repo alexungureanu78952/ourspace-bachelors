@@ -907,11 +907,15 @@
       "ourspace.bff.infrastructure": {
         "type": "Project",
         "dependencies": {
-          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.3, )"
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.3, )",
+          "OurSpace.Hosting": "[1.0.0, )"
         }
       },
       "ourspace.hosting": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "RabbitMQ.Client": "[7.3.1, )"
+        }
       },
       "ourspace.identity.api": {
         "type": "Project",
@@ -927,7 +931,8 @@
         "dependencies": {
           "Microsoft.AspNetCore.Identity.EntityFrameworkCore": "[10.0.16, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.3, )",
-          "OpenIddict.EntityFrameworkCore": "[7.7.2, )"
+          "OpenIddict.EntityFrameworkCore": "[7.7.2, )",
+          "OurSpace.Hosting": "[1.0.0, )"
         }
       },
       "ourspace.profiles.api": {
@@ -952,6 +957,7 @@
         "type": "Project",
         "dependencies": {
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.3, )",
+          "OurSpace.Hosting": "[1.0.0, )",
           "OurSpace.Profiles.Application": "[1.0.0, )"
         }
       },
@@ -1057,6 +1063,15 @@
           "Microsoft.EntityFrameworkCore.Relational": "10.0.11",
           "OpenIddict.Core": "7.7.2",
           "OpenIddict.EntityFrameworkCore.Models": "7.7.2"
+        }
+      },
+      "RabbitMQ.Client": {
+        "type": "CentralTransitive",
+        "requested": "[7.3.1, )",
+        "resolved": "7.3.1",
+        "contentHash": "7T1rw7ufRTmQlnGMDDo94P9FkHuGID3h8M5s/slOgRQPc0XMnh5fSxl/epAwT31fFJ2G5wFCD+1P8KkhWQO2FA==",
+        "dependencies": {
+          "System.Threading.RateLimiting": "8.0.0"
         }
       },
       "System.Security.Cryptography.Pkcs": {

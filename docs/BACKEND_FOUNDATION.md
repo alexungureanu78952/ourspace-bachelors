@@ -31,7 +31,7 @@ Endpoints:
 
 The profiles API rejects missing/insecure issuer configuration at startup. JWT validation requires the configured issuer/audience, a trusted signature, lifetime and HTTPS metadata. A 30-second clock skew is configured. No test header, development bypass or fake authentication switch exists in production code.
 
-Profile creation and a minimal outbox record commit atomically. The record includes event ID/type/schema, producer, aggregate ID/version, correlation ID, optional causation ID and a minimal profile/owner payload. Root commands have no event causation ID yet. This is an internal foundation record, not a public feed signal. Dispatch, consumer inboxes, event replay and complete wire-contract review are not implemented.
+Profile creation and a minimal outbox record commit atomically. The record includes event ID/type/schema, producer, aggregate ID/version, correlation ID, optional causation ID and a minimal profile/owner payload. Root commands have no event causation ID yet. This is an internal foundation record, not a public feed signal; profile-event dispatch remains unimplemented. Identity account-lifecycle events now use their own transactional outbox, RabbitMQ dispatcher, durable consumer queues, inboxes/projections and replay support described in [ACCOUNT_LIFECYCLE.md](ACCOUNT_LIFECYCLE.md).
 
 ## Configuration and running
 

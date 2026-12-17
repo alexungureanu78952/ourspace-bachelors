@@ -1,7 +1,9 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using OurSpace.Hosting;
 
 namespace OurSpace.Bff.Infrastructure;
 
@@ -14,18 +16,43 @@ public sealed class PostgresTicketStore(IDbContextFactory<SessionDbContext> fact
     {
         var key = Guid.NewGuid().ToString("N");
         ticket.Properties.Items[SessionKey] = key;
+        var (accountId, accountVersion) = AccountIdentity(ticket);
         await using var database = await factory.CreateDbContextAsync();
-        database.Sessions.Add(new SessionRecord { Id = key, Payload = Encode(ticket), ExpiresAt = Expiry(ticket) });
+        database.Sessions.Add(new SessionRecord
+        {
+            Id = key,
+            Payload = Encode(ticket),
+            ExpiresAt = Expiry(ticket),
+            AccountId = accountId,
+            AccountVersion = accountVersion,
+        });
         await database.SaveChangesAsync();
         return key;
     }
 
     public async Task RenewAsync(string key, AuthenticationTicket ticket)
     {
+        var (accountId, accountVersion) = AccountIdentity(ticket);
         await using var database = await factory.CreateDbContextAsync();
         // Renewal must not resurrect a concurrently logged-out session.
         await database.Sessions.Where(record => record.Id == key)
-            .ExecuteUpdateAsync(update => update.SetProperty(record => record.Payload, Encode(ticket)).SetProperty(record => record.ExpiresAt, Expiry(ticket)));
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(record => record.Payload, Encode(ticket))
+                .SetProperty(record => record.ExpiresAt, Expiry(ticket))
+                .SetProperty(record => record.AccountId, accountId)
+                .SetProperty(record => record.AccountVersion, accountVersion));
+    }
+
+    private static (Guid? AccountId, long? AccountVersion) AccountIdentity(AuthenticationTicket ticket)
+    {
+        var subject = ticket.Principal.FindFirst("sub")?.Value;
+        var accountId = Guid.TryParse(subject, out var parsed) && parsed != Guid.Empty ? parsed : (Guid?)null;
+        var versionClaim = ticket.Principal.FindFirst(ServiceAuthentication.AccountVersionClaim)?.Value;
+        var accountVersion = long.TryParse(versionClaim, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedVersion) &&
+            parsedVersion > 0
+            ? parsedVersion
+            : (long?)null;
+        return (accountId, accountVersion);
     }
 
     public async Task<AuthenticationTicket?> RetrieveAsync(string key)

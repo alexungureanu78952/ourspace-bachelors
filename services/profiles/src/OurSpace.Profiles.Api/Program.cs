@@ -31,6 +31,8 @@ builder.Services.AddScoped<IArtifactRevocationStore, EfArtifactRevocationStore>(
 builder.Services.AddScoped<IAvatarStore, EfAvatarStore>();
 builder.Services.AddScoped<IArtifactRetentionStore, EfArtifactRetentionStore>();
 builder.Services.AddScoped<ArtifactRenditionPlanner>();
+builder.Services.AddScoped<IAccountStatusLookup, EfAccountStatusLookup>();
+builder.Services.AddScoped<ProfilesAccountLifecycleHandler>();
 builder.Services.AddScoped<PublicationOperations>();
 builder.Services.AddScoped<PublicProfileOperations>();
 builder.Services.AddScoped<ModerationOperations>();
@@ -103,6 +105,12 @@ builder.Services.AddHttpClient("eligibility", client => client.Timeout = TimeSpa
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<IAccountEligibilityTransport, AccountEligibilityTransport>();
 builder.Services.AddScoped<IAccountEligibilityService, IdentityAccountEligibilityService>();
+var requireBrokerTls = !builder.Environment.IsEnvironment("Testing");
+builder.Services.AddOptions<BrokerSettings>().BindConfiguration("Broker")
+    .Validate(settings => BrokerSettingsValidation.IsValid(settings, requireBrokerTls), BrokerSettingsValidation.Description)
+    .ValidateOnStart();
+builder.Services.AddSingleton<IAccountLifecycleQueueConsumer, RabbitMqAccountLifecycleQueueConsumer>();
+builder.Services.AddHostedService<ProfilesAccountLifecycleConsumer>();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
 builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
     .Configure<IOptions<AuthenticationSettings>>((options, settings) =>

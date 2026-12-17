@@ -170,10 +170,11 @@ public sealed class ServiceCredentialTests(PostgresFixture postgres) : IClassFix
                 ["Eligibility:Authority"] = Issuer,
                 ["Eligibility:ClientId"] = ServiceAuthentication.BffClientId,
                 ["Eligibility:ClientSecret"] = BffServiceSecret,
-            }));
+            }.Concat(TestBrokerConfiguration.Settings)));
             builder.ConfigureTestServices(services =>
             {
                 services.AddDataProtection().UseEphemeralDataProtectionProvider();
+                services.AddSingleton<IAccountLifecycleQueueConsumer, TestAccountLifecycleQueueConsumer>();
                 services.AddHttpClient("eligibility", client => client.Timeout = TimeSpan.FromSeconds(60))
                     .ConfigurePrimaryHttpMessageHandler(identity.Server.CreateHandler);
             });
@@ -201,10 +202,11 @@ public sealed class ServiceCredentialTests(PostgresFixture postgres) : IClassFix
                 ["Identity:WorkerClientSecret"] = WorkerSecret,
                 ["Identity:ProfilesServiceClientSecret"] = ProfilesServiceSecret,
                 ["Identity:BffServiceClientSecret"] = BffServiceSecret,
-            }));
+            }.Concat(TestBrokerConfiguration.Settings)));
             builder.ConfigureTestServices(services =>
             {
                 services.AddDataProtection().UseEphemeralDataProtectionProvider();
+                services.AddSingleton<IAccountLifecyclePublisher, TestAccountLifecyclePublisher>();
                 services.AddOpenIddict().AddServer(options => options.AddEphemeralSigningKey().AddEphemeralEncryptionKey());
             });
         });

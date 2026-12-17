@@ -17,6 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
+using OurSpace.Hosting;
 using OurSpace.Identity.Infrastructure;
 using OurSpace.Profiles.Application;
 using Xunit;
@@ -232,10 +233,11 @@ public sealed class AccountLifecycleEnforcementTests(PostgresFixture postgres) :
                 ["Identity:WorkerClientSecret"] = WorkerSecret,
                 ["Identity:ProfilesServiceClientSecret"] = ProfilesServiceSecret,
                 ["Identity:BffServiceClientSecret"] = BffServiceSecret,
-            }));
+            }.Concat(TestBrokerConfiguration.Settings)));
             builder.ConfigureTestServices(services =>
             {
                 services.AddDataProtection().UseEphemeralDataProtectionProvider();
+                services.AddSingleton<IAccountLifecyclePublisher, TestAccountLifecyclePublisher>();
                 services.AddOpenIddict().AddServer(options => options.AddEphemeralSigningKey().AddEphemeralEncryptionKey());
             });
         });

@@ -66,10 +66,11 @@ public sealed class AuthenticationBrowserTests(PostgresFixture postgres) : IClas
                 ["Identity:WorkerClientSecret"] = "test-only-worker-client-secret-not-for-deployment",
                 ["Identity:ProfilesServiceClientSecret"] = "test-only-profiles-service-secret-not-for-deployment",
                 ["Identity:BffServiceClientSecret"] = "test-only-bff-service-client-secret-not-for-deployment",
-            }));
+            }.Concat(TestBrokerConfiguration.Settings)));
             builder.ConfigureTestServices(services =>
             {
                 services.AddDataProtection().UseEphemeralDataProtectionProvider();
+                services.AddSingleton<IAccountLifecyclePublisher, TestAccountLifecyclePublisher>();
                 services.AddOpenIddict().AddServer(options => options.AddEphemeralSigningKey().AddEphemeralEncryptionKey());
                 services.AddSingleton<IdentityApi::OurSpace.Identity.Api.IAccountEmailSender>(mail);
                 services.Configure<Microsoft.AspNetCore.Builder.ExceptionHandlerOptions>(options => options.ExceptionHandler = async context =>
@@ -97,17 +98,26 @@ public sealed class AuthenticationBrowserTests(PostgresFixture postgres) : IClas
                 var action = context.Request.Query["action"].ToString();
                 using var scope = identity.Services.CreateScope();
                 var database = scope.ServiceProvider.GetRequiredService<IdentityStoreContext>();
-                var account = await database.Users.SingleAsync(user => user.Email == address);
-                if (action == "suspend") AccountLifecycle.Suspend(account, account.AccountVersion);
-                else if (action == "reactivate") AccountLifecycle.Reactivate(account, account.AccountVersion);
-                else if (action == "delete") AccountLifecycle.RequestDeletion(account, account.AccountVersion);
-                else
+                var account = await database.Users.AsNoTracking()
+                    .Where(user => user.Email == address)
+                    .Select(user => new { user.Id, user.AccountVersion })
+                    .SingleAsync();
+                AccountStatus? target = action switch
+                {
+                    "suspend" => AccountStatus.Suspended,
+                    "reactivate" => AccountStatus.Active,
+                    "delete" => AccountStatus.DeletionRequested,
+                    _ => null,
+                };
+                if (target is null)
                 {
                     context.Response.StatusCode = 400;
                     return true;
                 }
 
-                await database.SaveChangesAsync();
+                var lifecycle = scope.ServiceProvider.GetRequiredService<AccountLifecycleService>();
+                await lifecycle.TransitionAsync(account.Id, account.AccountVersion, target.Value,
+                    "browser-test", null, CancellationToken.None);
                 context.Response.StatusCode = 204;
                 return true;
             }
@@ -149,10 +159,11 @@ public sealed class AuthenticationBrowserTests(PostgresFixture postgres) : IClas
                 ["Eligibility:Authority"] = identityBridge.Origin,
                 ["Eligibility:ClientId"] = ServiceAuthentication.BffClientId,
                 ["Eligibility:ClientSecret"] = "test-only-bff-service-client-secret-not-for-deployment",
-            }));
+            }.Concat(TestBrokerConfiguration.Settings)));
             builder.ConfigureTestServices(services =>
             {
                 services.AddDataProtection().UseEphemeralDataProtectionProvider();
+                services.AddSingleton<IAccountLifecycleQueueConsumer, TestAccountLifecycleQueueConsumer>();
                 services.AddSingleton(bffOutage);
                 services.AddScoped<BffApi::OurSpace.Bff.Api.IAccountEligibilityService, TestBffAccountEligibilityService>();
                 services.AddHttpClient("eligibility", client => client.Timeout = TimeSpan.FromSeconds(60))

@@ -1,6 +1,7 @@
 import dns from 'node:dns';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { AxeBuilder } from '@axe-core/playwright';
 import { chromium } from 'playwright';
 
@@ -213,6 +214,125 @@ try {
   await login(replacement);
   await page.waitForURL(app + '/');
   await signOut();
+
+  // RabbitMQ TLS listeners, least-privilege credentials, topology and live event propagation.
+  const listeners = compose('exec', '-T', 'rabbitmq', 'rabbitmq-diagnostics', '-q', 'listeners');
+  assert.match(listeners, /port: 5671, protocol: amqp\/ssl/);
+  assert.ok(!/port: 5672, protocol: amqp/.test(listeners), 'plain AMQP must be disabled');
+  const queueList = compose(
+    'exec',
+    '-T',
+    'rabbitmq',
+    'rabbitmqctl',
+    'list_queues',
+    'name',
+    'consumers',
+  );
+  for (const queue of ['ourspace.profiles.account-lifecycle', 'ourspace.bff.account-lifecycle']) {
+    assert.match(queueList, new RegExp('^' + queue.replaceAll('.', '\\.') + '\\s+1$', 'm'));
+  }
+  const permissions = compose(
+    'exec',
+    '-T',
+    'rabbitmq',
+    'rabbitmqctl',
+    'list_permissions',
+    '-p',
+    '/',
+  );
+  assert.ok(
+    permissions.includes('ourspace_identity_pub\t^$\t^ourspace\\.account-lifecycle$\t^$'),
+    'Identity publisher must only write the account lifecycle exchange',
+  );
+  for (const consumer of ['ourspace_profiles_consumer', 'ourspace_bff_consumer']) {
+    assert.ok(
+      permissions.includes(consumer + '\t^$\t^(?:'),
+      consumer + ' must not be able to configure resources',
+    );
+  }
+  const brokerAdmin = JSON.parse(readFileSync('.local/deployment/broker-admin.json', 'utf8'));
+  for (const file of ['identity.json', 'profiles.json', 'bff.json']) {
+    const settings = readFileSync('.local/deployment/' + file, 'utf8');
+    assert.ok(
+      !settings.includes(brokerAdmin.Password),
+      file + ' must not contain broker admin credentials',
+    );
+  }
+  const lifecycleAccount = crypto.randomUUID();
+  const lifecycleEvent = crypto.randomUUID();
+  compose(
+    'exec',
+    '-T',
+    'identity-db',
+    'psql',
+    '-U',
+    'ourspace_identity',
+    '-d',
+    'ourspace_identity',
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-c',
+    'INSERT INTO "IdentityOutboxMessages" ("EventId","EventType","SchemaVersion","Producer","AccountId","AccountVersion","OccurredAt","CorrelationId","Payload","AttemptCount") ' +
+      "VALUES ('" +
+      lifecycleEvent +
+      "','identity.account-status-changed.v1',1,'identity','" +
+      lifecycleAccount +
+      "',2,now(),'docker-test','{\"status\":\"Active\"}',0);",
+  );
+  let propagated = false;
+  for (let attempt = 0; attempt < 60 && !propagated; attempt++) {
+    const profilesStatus = compose(
+      'exec',
+      '-T',
+      'profiles-db',
+      'psql',
+      '-U',
+      'ourspace_profiles',
+      '-d',
+      'ourspace_profiles',
+      '-Atc',
+      'SELECT "Status" || \'|\' || "Version" FROM "AccountStatusProjections" WHERE "AccountId" = \'' +
+        lifecycleAccount +
+        "';",
+    ).trim();
+    const bffStatus = compose(
+      'exec',
+      '-T',
+      'bff-db',
+      'psql',
+      '-U',
+      'ourspace_bff',
+      '-d',
+      'ourspace_bff',
+      '-Atc',
+      'SELECT "Status" || \'|\' || "Version" FROM "AccountStatusProjections" WHERE "AccountId" = \'' +
+        lifecycleAccount +
+        "';",
+    ).trim();
+    const outboxState = compose(
+      'exec',
+      '-T',
+      'identity-db',
+      'psql',
+      '-U',
+      'ourspace_identity',
+      '-d',
+      'ourspace_identity',
+      '-Atc',
+      'SELECT "ProcessedAt" IS NOT NULL FROM "IdentityOutboxMessages" WHERE "EventId" = \'' +
+        lifecycleEvent +
+        "';",
+    ).trim();
+    propagated = profilesStatus === 'Active|2' && bffStatus === 'Active|2' && outboxState === 't';
+    if (!propagated) await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  assert.ok(
+    propagated,
+    'Account lifecycle event must propagate through RabbitMQ to both consumers',
+  );
+  console.log(
+    'RabbitMQ TLS, least-privilege permissions, queues and live consumer projection passed.',
+  );
 
   for (const name of ['identity', 'bff']) {
     const keys = compose('exec', '-T', name, 'sh', '-c', 'cat /var/ourspace/keys/key-*.xml');

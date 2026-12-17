@@ -26,9 +26,10 @@ internal sealed class ProfileApiFactory(
             ["Eligibility:ClientId"] = ServiceAuthentication.ProfilesClientId,
             ["Eligibility:ClientSecret"] = "test-only-profiles-service-secret-not-for-deployment",
             ["Preview:ContentOrigin"] = "https://content.example.test",
-        }));
+        }.Concat(TestBrokerConfiguration.Settings)));
         builder.ConfigureTestServices(services =>
         {
+            services.AddSingleton<IAccountLifecycleQueueConsumer, TestAccountLifecycleQueueConsumer>();
             if (fakeEligibility)
                 services.AddScoped<IAccountEligibilityService>(_ => Eligibility);
             if (fakeAuthentication)

@@ -20,6 +20,8 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
     public DbSet<ProfileHandleAlias> HandleAliases => Set<ProfileHandleAlias>();
     public DbSet<AvatarJob> AvatarJobs => Set<AvatarJob>();
     public DbSet<ProfileAsset> ProfileAssets => Set<ProfileAsset>();
+    public DbSet<AccountStatusProjection> AccountStatusProjections => Set<AccountStatusProjection>();
+    public DbSet<AccountLifecycleInboxMessage> AccountLifecycleInboxMessages => Set<AccountLifecycleInboxMessage>();
 
     /// <summary>
     /// A build job can become terminal through worker completion, creator cancellation or lease expiry. Whichever
@@ -315,6 +317,19 @@ public sealed class ProfilesDbContext(DbContextOptions<ProfilesDbContext> option
         outbox.Property(m => m.CausationId).HasMaxLength(100);
         outbox.Property(m => m.Payload).HasColumnType("jsonb");
         outbox.HasIndex(m => new { m.ProcessedAt, m.OccurredAt });
+
+        var accountProjection = modelBuilder.Entity<AccountStatusProjection>();
+        accountProjection.ToTable("AccountStatusProjections", table =>
+            table.HasCheckConstraint("CK_AccountStatusProjections_Status",
+                "\"Status\" IN ('Active','Suspended','DeletionRequested')"));
+        accountProjection.HasKey(projection => projection.AccountId);
+        accountProjection.Property(projection => projection.Status).HasMaxLength(32).IsRequired();
+        accountProjection.Property(projection => projection.Version).IsConcurrencyToken();
+
+        var inbox = modelBuilder.Entity<AccountLifecycleInboxMessage>();
+        inbox.ToTable("AccountLifecycleInboxMessages");
+        inbox.HasKey(message => message.EventId);
+        inbox.HasIndex(message => message.AccountId);
     }
 
     private static string ModerationStatusName(ModerationStatus status) => status switch

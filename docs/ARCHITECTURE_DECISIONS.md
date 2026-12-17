@@ -52,17 +52,17 @@ Define per-run attempt, time, token/cost and output-size budgets before enabling
 
 Consequence: more lifecycle logic, but controlled costs and recoverable work. Do not create a multi-agent framework until a measured baseline justifies it.
 
-## Decisions still requiring implementation evidence
+## Decisions resolved or remaining from the initial evidence list
 
-- Exact supported framework/toolchain versions and lockfiles.
-- Isolation backend available on the development and demonstration hosts.
-- Runtime-v1 AST/CSS rules, numeric execution limits and malicious-fixture results.
-- Identity provider/session implementation and cookie policy.
-- Artifact storage and credential-free isolated preview delivery.
-- Semantic rubric, benchmark prompts and model budgets.
-- Retention, account deletion and backup/restore procedures.
+Status as of 2026-12-17 (this section is historical tracking; later ADRs above are authoritative):
 
-Resolve the first five before declaring the manual publication milestone complete. Resolve remaining deployment and AI policies before their features are enabled.
+- Framework/toolchain versions and lockfiles: **resolved** — .NET 10, Node 24, pinned SDK/runtime images, NuGet/npm lockfiles.
+- Isolation backend for arbitrary user code: **not enabled** — the shipped runtime is constrained declarative TSX/document + CSS with sandboxed iframe/CSP and worker process isolation; arbitrary JavaScript remains disabled pending a verified adversarial sandbox.
+- Runtime-v1 AST/CSS rules, numeric limits and hostile fixtures: **resolved for v1** in [RUNTIME_V1_CONTRACT.md](RUNTIME_V1_CONTRACT.md); v2 document/policy rules in [PROFILE_DOCUMENT_SPEC.md](PROFILE_DOCUMENT_SPEC.md).
+- Identity provider/session/cookie policy: **resolved** — Identity/OpenIddict, dedicated BFF, account lifecycle; see [AUTHENTICATION.md](AUTHENTICATION.md), [ACCOUNT_LIFECYCLE.md](ACCOUNT_LIFECYCLE.md).
+- Artifact storage and credential-free preview delivery: **resolved locally** — PostgreSQL artifacts, tokenized content-origin previews, sandbox CSP; external public hosting/CDN/capacity deployment remains future work.
+- Semantic rubric, benchmark prompts and model budgets: **resolved as implemented/advisory** — provider-neutral generation, bounded runs, prompt v6/style catalog, rubric and recorded benchmark results; see ADR-015 and [BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md).
+- Retention, account deletion and backup/restore: **partially resolved** — artifact/avatar retention, broker-aware version-3 local backup/restore and projection replay are implemented; permanent account erasure/retention period, deletion cancellation and data cleanup of service-owned records remain open pending an explicit policy decision.
 
 ## ADR-006: Proposed constrained layout artifact after runtime spike
 
@@ -114,7 +114,7 @@ Decision (2026-10-20, approved by the user): deploy locally using Caddy as the H
 
 ## ADR-013: Deliver the profile/AI pipeline before account lifecycle
 
-Decision (2026-11-22, approved by the user): implement owned profile revisions, the build/validation worker with private preview, and AI generation/repair through that pipeline before the [account lifecycle and service consistency](ACCOUNT_LIFECYCLE.md) increment. The lifecycle increment remains required work; its design is unchanged and is implemented afterwards, together with or before the social services that share its RabbitMQ outbox/inbox infrastructure. Until then, suspension/deletion guarantees are not available and must not be described as controls.
+Status: implemented; both profile/AI pipeline and the subsequent [account lifecycle and service consistency](ACCOUNT_LIFECYCLE.md) increment are complete (2026-12-17). The original sequencing decision (2026-11-22, approved by the user) was to implement owned profile revisions, the build/validation worker with private preview, and AI generation/repair through that pipeline before account lifecycle. The lifecycle design was implemented afterwards and is now a live control; its remaining permanent-erasure/retention policy is tracked in [ACCOUNT_LIFECYCLE.md](ACCOUNT_LIFECYCLE.md).
 
 Rationale: AI-assisted profiles are the thesis's primary contribution and need the most evaluation time; lifecycle controls add little to the demonstration. The reordering is accepted only while the following constraints keep the later lifecycle work additive rather than a refactor:
 
@@ -178,7 +178,7 @@ Status: implemented 2026-11-22. Publication is still out of scope.
 
 ## ADR-018: Publication, validation and public profiles
 
-Status: publication pointer, eligibility, audit, deterministic pre-publication validation, handles, anonymous public delivery, AI-first moderation with owner appeals and an admin role, publication history/rollback, artifact revocation, username aliases, external links, profile pictures with human image review and avatar garbage collection implemented 2026-11-23. The account lifecycle remains before public hosting.
+Status: publication pointer, eligibility, audit, deterministic pre-publication validation, handles, anonymous public delivery, AI-first moderation with owner appeals and an admin role, publication history/rollback, artifact revocation, username aliases, external links, profile pictures with human image review, avatar garbage collection and artifact retention/cold restore implemented 2026-11-23/2026-12-07. The account lifecycle and social graph are now implemented; permanent account erasure/retention policy remains open before public hosting.
 
 - Publication is a pointer: `ProfilePublication` stores the current artifact, a monotonically increasing version and the last actor/time. Publishing, unpublishing and rollback only select an existing artifact; they never rebuild or mutate one. Every change writes an append-only `PublicationAudit` row in the same transaction.
 - Concurrency: publication changes require `If-Match` with the version. A stale version is 412; a lost database race is also 412. New profiles start with an explicit unpublished version. Existing profiles are backfilled by migration.
@@ -207,3 +207,4 @@ Status: baseline rules approved by the user; initial implementation completed 20
 - Authorization: caller eligibility and account version are checked live against Identity; request targets must be Active and confirmed. Authority outages deny access with 503.
 - Writes and events: state and outbox rows commit atomically; pair-scoped operations serialize with PostgreSQL advisory locks. The service publishes versioned relationship events with confirmed outbox delivery to its own topic exchange. Feed/messaging consumers remain future work.
 - Trusted UI only: BFF routes and the `/friends` page own browser access; generated profile runtime never receives social credentials.
+- Current limits: no downstream graph event consumers, outbox replay/pruning, list pagination or general per-route rate-limit/idempotency policy yet; account suspension/deletion retention for graph rows remains under the pending erasure/retention policy.

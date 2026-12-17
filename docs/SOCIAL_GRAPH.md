@@ -43,14 +43,29 @@ All routes require a valid user token for audience `ourspace.social-graph`. The 
 | `DELETE /api/v1/social-graph/blocks/{blockedId}`                | Remove the caller's block; idempotent 204.                                                         |
 | `GET /api/v1/social-graph/relationships/{otherId}`              | Caller-visible friendship/pending/blocked-by-caller flags.                                         |
 
-DTO/field names follow ASP.NET camelCase JSON. Error mapping:
+### Request/response DTO fields
 
-- 400: self-targeting or invalid input.
-- 401: missing/invalid user identity, missing account version, or ineligible caller.
-- 403: blocked interaction in either direction.
-- 404: missing/foreign request, missing relationship target, or target account not Active+confirmed for a request.
-- 409: duplicate friendship or request already in a terminal/conflicting state.
-- 503: Identity eligibility authority unavailable; operations fail closed.
+All JSON is camelCase, UUIDs are strings and timestamps are UTC ISO-8601. Unknown/malformed request fields return a validation/400 problem.
+
+| DTO                                        | Fields                                                                                                                                                    |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SendFriendRequestRequest`                 | `{addresseeId: uuid}` (required, nonempty). Response `SendFriendRequestResponse`: `{requestId, status: pending                                            | accepted, friendshipId?}`. Sending again while same-direction request is pending returns the same pending request; reverse pending returns `accepted` + friendship. |
+| `FriendRequestResponse` (list/item/action) | `{id, requesterId, addresseeId, status: pending                                                                                                           | accepted                                                                                                                                                            | declined | cancelled, createdAt, respondedAt?}`. Lists contain only the caller's pending incoming/outgoing requests. |
+| `AcceptFriendRequestResponse`              | `{requestId, friendshipId, friendId, since}`.                                                                                                             |
+| `FriendResponse`                           | `{friendshipId, friendId, since}` for the caller's accepted friendships.                                                                                  |
+| `BlockResponse`                            | `{blockId, blockedId, since}` for blocks created by the caller.                                                                                           |
+| `RelationshipResponse`                     | `{userId, isFriend, pendingIncoming, pendingOutgoing, blockedByMe}`. `blockedMe` is deliberately absent so a caller cannot enumerate blocks against them. |
+
+### Error mapping and problem body
+
+Errors are Problem Details (`application/problem+json`) with `title`, `status`, `detail` and `correlationId` extension (the HTTP trace identifier); blocked/generic cases do not reveal whether a block is the reason.
+
+- 400: self-targeting, invalid/empty IDs, malformed input.
+- 401: missing/invalid user identity, missing account version claim, or ineligible/stale caller.
+- 403: blocked interaction in either direction (same generic response regardless of who blocked).
+- 404: missing/foreign request, missing relationship target, or target account not Active+confirmed for a request (missing/ineligible targets look identical).
+- 409: duplicate friendship, request already terminal/conflicting.
+- 503: Identity eligibility authority unavailable; operations fail closed without state changes.
 
 ## Identity integration
 
@@ -69,11 +84,40 @@ Each command writes its outbox row with domain state in the same transaction, so
 - `social-graph.user-blocked.v1` (block version 1)
 - `social-graph.user-unblocked.v1` (block version 2)
 
-The envelope carries event ID, type, schema version, producer, aggregate ID/version, UTC occurrence time, correlation ID, optional causation ID and minimal ID-only payload. The outbox dispatcher publishes persistent messages with publisher confirms to the durable topic exchange `ourspace.social-graph`, using the event type as routing key, and marks rows processed only after confirmation. A failed publish leaves the row pending with attempt/error metadata for the next poll. No downstream queue consumer exists yet; later feed/messaging services add their own durable queues, inbox deduplication and version cursors.
+Envelope JSON (UTF-8, camelCase) fields: `eventId`, `eventType`, `schemaVersion` (1), `producer` (`social-graph`), `aggregateId`, `aggregateVersion`, `occurredAt`, `correlationId` (current activity trace ID or generated N), `causationId` (currently null) and `payload` (object).
+
+| Event type                                 | Aggregate ID / version | Payload fields                                                                                 |
+| ------------------------------------------ | ---------------------- | ---------------------------------------------------------------------------------------------- |
+| `social-graph.friend-request-created.v1`   | request ID / 1         | `requestId`, `requesterId`, `addresseeId`                                                      |
+| `social-graph.friend-request-declined.v1`  | request ID / 2         | `requestId`, `requesterId`, `addresseeId`                                                      |
+| `social-graph.friend-request-cancelled.v1` | request ID / 2         | `requestId`, `requesterId`, `addresseeId`, optional `reason: "blocked"` when caused by a block |
+| `social-graph.friendship-established.v1`   | friendship ID / 1      | `friendshipId`, `requesterId`, `addresseeId`, `requestId`, `acceptedBy`                        |
+| `social-graph.friendship-removed.v1`       | friendship ID / 2      | `friendshipId`, `userId`, `friendId`                                                           |
+| `social-graph.user-blocked.v1`             | block ID / 1           | `blockId`, `blockerId`, `blockedId`                                                            |
+| `social-graph.user-unblocked.v1`           | block ID / 2           | `blockId`, `blockerId`, `blockedId`                                                            |
+
+Publisher/broker behavior: the outbox dispatcher (`Outbox:PollIntervalMilliseconds` default 1000, `Outbox:BatchSize` default 50) selects pending rows ordered by `OccurredAt, EventId`, publishes persistent messages with publisher confirms to durable topic exchange `ourspace.social-graph` using the event type as routing key, and marks rows processed only after confirmation. AMQP properties include `message_id=eventId`, `correlation_id`, `type=eventType`, `app_id=social-graph`, `content_type=application/json`. Failures increment attempts, keep the row pending with `LastError` (≤2000 chars) and stop that batch for the next poll. Publishing is non-mandatory at exchange level because no queues are bound yet; once consumers bind, unroutable messages are not returned to the publisher. There is no replay CLI or outbox pruning/retention implemented yet, and no downstream queue consumer exists; later feed/messaging services add durable queues, inbox deduplication and version cursors.
 
 ## BFF and trusted UI
 
-The BFF relays the routes under `/bff/social-graph/...` with session authentication, live eligibility enforcement and CSRF protection on mutations. The trusted `/friends` page, linked from the account drawer, lists incoming/outgoing requests, friends and blocks and exposes send/accept/decline/cancel/remove/block/unblock actions. It uses account IDs until a later trusted profile-lookup/name enrichment contract exists. Generated profile artifacts never receive social tokens or these APIs directly.
+The BFF relays every public graph route under `/bff` with session authentication, live eligibility enforcement and CSRF protection on non-GET requests, using the fixed upstream table:
+
+| BFF route                                                    | Upstream                           |
+| ------------------------------------------------------------ | ---------------------------------- |
+| `GET /bff/social-graph/friend-requests/incoming`             | incoming list                      |
+| `GET /bff/social-graph/friend-requests/outgoing`             | outgoing list                      |
+| `POST /bff/social-graph/friend-requests`                     | send request (bounded JSON ≤2 KiB) |
+| `POST /bff/social-graph/friend-requests/{requestId}/accept`  | accept                             |
+| `POST /bff/social-graph/friend-requests/{requestId}/decline` | decline                            |
+| `POST /bff/social-graph/friend-requests/{requestId}/cancel`  | cancel                             |
+| `GET /bff/social-graph/friends`                              | friends list                       |
+| `DELETE /bff/social-graph/friends/{friendId}`                | remove friendship (204)            |
+| `GET /bff/social-graph/blocks`                               | blocks list                        |
+| `POST /bff/social-graph/blocks/{blockedId}`                  | block                              |
+| `DELETE /bff/social-graph/blocks/{blockedId}`                | unblock (204)                      |
+| `GET /bff/social-graph/relationships/{otherId}`              | relationship flags                 |
+
+The trusted `/friends` page (see [FRONTEND.md](FRONTEND.md)), linked from the account drawer, lists incoming/outgoing requests, friends and blocks and exposes send/accept/decline/cancel/remove/block/unblock actions. It uses account IDs until a later trusted profile-lookup/name enrichment contract exists. Generated profile artifacts never receive social tokens or these APIs directly.
 
 ## Deployment, backup and tests
 
@@ -81,9 +125,17 @@ Local deployment adds `social-graph-db` (loopback port 15435), the `social-graph
 
 Tests cover domain transitions, private participant-only access, decline/cancel authorization, reverse auto-accept, friendship removal, block/unblock and pending cancellation, blocked interaction denial, target status/outage fail-closed behavior, transactional rollback, concurrent reverse-request and block races, real Identity service credentials and status lookup, and real RabbitMQ retry/confirmed envelope publication. The Docker browser scenario uses `/friends` through the BFF and verifies eligibility-backed writes, outbox processing and the social-graph exchange.
 
-## Remaining work
+## Configuration and operational notes
+
+Service settings/defaults are listed in [CONFIGURATION.md](CONFIGURATION.md): `ConnectionStrings:SocialGraph`, `Authentication:*`, `Eligibility:*`, `Broker:*` (connection/TLS/`Exchange` default `ourspace.social-graph`) and `Outbox:*`. Health probes are `/health/live` and `/health/ready`. The service uses JWT bearer validation (HTTPS metadata, issuer/audience/lifetime/signature, 30s clock skew) and `StableUser` (GUID `sub`).
+
+Current behavior on account changes: suspended/deletion-requested accounts fail live caller checks and cannot receive new requests (target status check requires Active+confirmed); existing graph rows are retained until the account-erasure/retention policy is decided. No background cleanup or event-based removal of graph data on suspension/deletion is implemented.
+
+## Remaining work and known limits
 
 - Enrich relationship lists with trusted display/profile metadata and a profile-to-account lookup path.
+- Add list pagination/limits and per-route rate-limit/idempotency policy; current list endpoints return all caller rows and no general `Idempotency-Key` handling exists.
+- Add outbox replay/pruning/monitoring and machine-readable event/API contract fixtures when downstream services consume the exchange.
 - Add feed/messaging consumer queues and inbox processing when those services exist.
 - Extend the combined relationship/block authorization contract for messaging/realtime consistency before implementing messaging.
-- Permanent erasure, retention and cancellation policy for deletion-requested accounts remains pending; this increment does not claim permanent erasure.
+- Define account-suspension/deletion handling for graph rows (retain/anonymize/erase) under the pending erasure, retention and cancellation policy; this increment does not claim permanent erasure.

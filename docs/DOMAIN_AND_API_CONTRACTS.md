@@ -1,84 +1,122 @@
 # Domain and API contracts
 
-Status: draft implementation contract, 2026-10-13.
-REST paths are relative to /api/v1. Implementation must publish machine-readable OpenAPI; this document specifies behavior, not a substitute OpenAPI file.
+Status: current implementation contract, updated 2026-12-17. Paths are relative to `/api/v1` unless noted. This document is the human-readable contract; no generated OpenAPI file is published yet, and machine-readable runtime schemas exist only for the profile document/runtime under `runtime/contracts/schemas/`. The trust boundary is the BFF/API authorization described below, not this document.
 
 ## Platform service context
 
-The records and endpoints below describe the profile subsystem only. OurSpace also requires identity, social graph, content, feed and private messaging boundaries; see [service ownership and integration contracts](SOCIAL_PLATFORM_ARCHITECTURE.md). Each service owns its domain records, API and integration-event schemas. No shared database model is implied by the common /api/v1 prefix; a trusted entry point routes requests to the owner.
+The profile subsystem below belongs to `services/profiles`. Identity owns accounts/status and service credentials; `services/social-graph` owns friends/requests/blocks; the BFF owns browser sessions and relays fixed routes. See [SOCIAL_PLATFORM_ARCHITECTURE.md](SOCIAL_PLATFORM_ARCHITECTURE.md), [ACCOUNT_LIFECYCLE.md](ACCOUNT_LIFECYCLE.md), [SOCIAL_GRAPH.md](SOCIAL_GRAPH.md), and [AUTHENTICATION.md](AUTHENTICATION.md). Each service has its own PostgreSQL database; cross-service references are stable IDs only.
 
-Use stable user/profile IDs across contracts. Model friend requests, accepted friendship/block state, posts/audiences, feed projections, conversations/participants and messages/delivery cursors in their owning services. Define concrete wire schemas before implementing each service. Integrations require authenticated typed clients, versioned event envelopes, outbox/inbox reliability and explicit current-authorization semantics. The profile artifact contract does not grant social API access.
+## Current profile records
 
-## Records and invariants
+| Record                         | Current ownership and invariants                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Profile                        | `id`, `ownerId`, `displayName`, `handle`, `bio`, `createdAt`, `content` (`profile-data-v2` JSON, legacy rows upgrade on read), `contentVersion`, internal `isArchived`. At most one active profile per owner, enforced by a filtered unique index. Handle is 3–30 lowercase alphanumerics/hyphens, unique, reserved words refused; renames retain aliases.       |
+| ProfileContent                 | `profile-data-v2`: `schemaVersion`, `displayName`, `tagline`, `mood`, `bio`, `sections[]` (≤20), `lists[]` (≤10, items ≤30), `facts[]` (≤5, items ≤20), `links[]` (≤20), `avatar` (or null). See [PROFILE_DOCUMENT_SPEC.md](PROFILE_DOCUMENT_SPEC.md).                                                                                                           |
+| Revision                       | `id`, `profileId`, `parentRevisionId?`, `origin` (manual/ai/repair), `sourceDigest`, `createdBy`, `createdAt`, immutable source bundle v1 or v2. A parent must belong to the same profile; repair requires a parent; database trigger rejects updates.                                                                                                           |
+| BuildJob                       | `id`, `profileId`, `revisionId`, `status`, attempts (default max 3), lease/fencing token, cancellation flag, `dataSnapshot`, `contentVersion`, diagnostics, `replayArtifactId?` for cold-artifact re-render. Claims use `FOR UPDATE SKIP LOCKED`; worker submissions are fenced/idempotent for the same attempt.                                                 |
+| ProfileArtifact                | Immutable rendered output with HTML bytes, headers, metadata, source/build provenance, `contentVersion`, optional `purgedAt`. Publishing/rollback selects an existing artifact; invalid source never becomes a successful artifact. Cold artifacts retain their recipe (source revision + data snapshot) and can be re-rendered into the same artifact identity. |
+| Publication                    | `profileId`, `artifactId?`, monotonically increasing `version`, `updatedAt`, `updatedBy`; every publish/unpublish/rollback writes an append-only `PublicationAudit` in the same transaction.                                                                                                                                                                     |
+| PublicationValidation          | Immutable accepted validation report per artifact/publish action, including findings, accepted warnings and moderation review link.                                                                                                                                                                                                                              |
+| ModerationReview               | One per artifact: `pending_ai` → `pending_human` or `approved`/`rejected`, with AI/provider metadata, human decision notes, appeal state; avatar-bearing pages cannot be approved solely by AI and require human review.                                                                                                                                         |
+| ArtifactRevocation             | Append-only admin revocation reason for an artifact; revoked artifacts are not publicly delivered, cannot be validated/published/restored, and remain audit history.                                                                                                                                                                                             |
+| AvatarJob / ProfileAsset       | Upload job (1 byte–5 MiB) processed by the bounded assets worker into a metadata-free 512×512 WebP (max output 2 MiB, ≤16M input pixels, JPEG/PNG/WebP still images). Successful output is an immutable `ProfileAsset` addressed by GUID and served anonymously from the content origin; unreferenced assets are garbage-collected.                              |
+| GenerationRun / GenerationStep | Bounded AI run: status `queued`/`generating`/`building`/`succeeded`/`failed`/`exhausted`/`cancelled`; up to configured model calls/tokens; each step records provider/model/prompt version/token usage/latency/diagnostics; candidates become immutable revisions and ordinary builds.                                                                           |
+| Account projections/inboxes    | Profiles and BFF each own an inbox keyed by lifecycle `eventId` and an `AccountStatusProjection` keyed by `accountId`/latest version. They are projections, not authoritative account state.                                                                                                                                                                     |
 
-Each account has at most one active profile. PostgreSQL enforces this cardinality; duplicate creation returns HTTP 409. Existing extra profiles are retained as archived rows and excluded from profile lookup. Follow [account lifecycle and service consistency](ACCOUNT_LIFECYCLE.md) for approved lifecycle behavior and its implementation status.
+## Source bundles and profile documents
 
-| Record           | Required fields and ownership                                                                                                                                          |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Profile          | id, ownerId, slug, displayName, createdAt; profiles module                                                                                                             |
-| Revision         | id, profileId, parentRevisionId?, sourceBundle, sourceDigest, origin(manual/ai/repair), createdBy, createdAt; revisions module                                         |
-| BuildJob         | id, revisionId, status, runtimeVersion, policyVersion, attemptCount, leaseToken?, leaseExpiresAt?, cancellationRequested, createdAt; jobs module                       |
-| BuildAttempt     | id, jobId, attemptNumber, toolchain/image digest, timestamps, outcome, diagnostics, resource usage; jobs module                                                        |
-| Artifact         | id, revisionId, successfulBuildAttemptId, sourceDigest, runtimeVersion, policyVersion, dependencyLockDigest, artifactDigest, storageKey, createdAt; publication module |
-| ValidationReport | id, buildAttemptId, status, policyVersion, diagnostics, semanticEvaluation?; validation module                                                                         |
-| Publication      | profileId, artifactId?, version, updatedAt; publication module                                                                                                         |
-| AuditEvent       | id, actorId, action, resourceId, previousArtifactId?, newArtifactId?, correlationId, timestamp; audit module                                                           |
+- `profile-source-v1` / `profile-runtime-v1`: legacy constrained JSX `Profile.tsx` + `styles.css`; see [RUNTIME_V1_CONTRACT.md](RUNTIME_V1_CONTRACT.md).
+- `profile-source-v2`: `profile.json` document bundle (`authoring: document`) or ejected code (`Profile.tsx` + `styles.css`, `authoring: code`). Document schema, compiler, policy v2, links/avatar rules and artifact v2 are in [PROFILE_DOCUMENT_SPEC.md](PROFILE_DOCUMENT_SPEC.md).
+- Generated profile artifacts are untrusted data rendered under restrictive CSP in a sandboxed iframe without same-origin permission; they never receive application tokens or direct social/API access.
 
-Identifiers are opaque UUIDs. Timestamps are UTC ISO 8601. SHA-256 digests identify canonical bundle bytes or exact artifact bytes, not arbitrary object serialization. Specify canonical UTF-8 encoding, normalized file paths and deterministic manifest serialization in runtime-v1 before hashing is implemented.
+## Job and workflow state
 
-Revision source and accepted artifacts are immutable. Job scheduling fixes runtime and policy versions. Results bind to one attempt and its complete input fingerprint. An artifact is eligible only when compilation succeeded, all required validations passed, it is not revoked, and its policy is currently accepted for publication.
+- Build: `queued → running → succeeded | failed | rejected | cancelled`. Only transient `failed` outcomes retry (up to max attempts); invalid/rejected source is terminal; lease expiry requeues while attempts remain; stale fencing tokens cannot commit; cancellation wins over results. A successful build stores exactly one artifact.
+- Cold artifact re-render: a replay build job uses the saved source revision + content snapshot and materializes the existing artifact identity (`PurgedAt` cleared on hydration) without creating a new history entry. Re-rendered artifacts must match the saved recipe/source digest.
+- Generation: `queued → generating → building → succeeded | failed | exhausted | cancelled`; a worker holds one model-call lease at a time and reports candidate/invalid_output/provider_error; budget exhaustion is terminal; one active run per profile and a per-owner daily limit return 429.
+- Moderation: publishing creates a `pending_ai` review; AI approval is authoritative unless an avatar requires human review; AI failures retry and then move to `pending_human`; rejection can be appealed once to `pending_human`; only admin accounts decide human reviews/revocations.
+- Avatars: upload creates an `AvatarJob` (`queued`), the assets worker claims/heartbeats/completes it with fencing, and successful assets are stored; failure retains a bounded reason. Jobs are owner-scoped.
+- Retention: background retention purges old published HTML bytes, deletes never-published artifacts and trims old audit rows according to `Retention:*`; see [BACKEND_FOUNDATION.md](BACKEND_FOUNDATION.md#artifact-retention-and-cold-restore).
 
-## Source bundle v1
+## Creator-facing Profiles API
 
-The implemented wire format and exact authoring semantics are defined in [RUNTIME_V1_CONTRACT.md](RUNTIME_V1_CONTRACT.md); that document supersedes the earlier draft field sketch below where they differ.
+All private routes require a valid user token with audience `ourspace.profiles` and a live eligibility check/account version. Ownership failures return 404 without revealing existence.
 
-Manifest fields: schemaVersion, runtimeVersion, policyVersion, entryPoint (fixed Profile.tsx).
-Files: Profile.tsx and styles.css only. No arbitrary paths, binary files, symlinks, dependencies or build configuration. Limits and import/CSS rules belong to runtime policy.
+| Method and path                                                | Behavior                                                                                                                                                                       |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /profiles`                                               | Create the caller's single active profile (`displayName`, optional `bio`/`handle`); 201 + Location; duplicate 409.                                                             |
+| `GET /profiles/me`                                             | Caller's active profile or 404.                                                                                                                                                |
+| `PUT /profiles/me`                                             | Update display name/bio/optional handle on the caller's profile.                                                                                                               |
+| `PUT /profiles/me/handle`                                      | Change handle with alias retention/claim rules.                                                                                                                                |
+| `GET /profiles/{profileId}`                                    | Owned profile metadata.                                                                                                                                                        |
+| `GET /profiles/{profileId}/content`                            | `{version, content}` plus strong ETag.                                                                                                                                         |
+| `PUT /profiles/{profileId}/content`                            | Replace `profile-data-v2`; requires `If-Match: "<version>"` (428 missing, 412 stale, 409 race); increments version.                                                            |
+| `POST /profiles/{profileId}/revisions`                         | Append immutable manual revision (source v1 or v2); 201; max body 128 KiB.                                                                                                     |
+| `GET /profiles/{profileId}/revisions`                          | Newest-first metadata with opaque cursor + limit (default 20, max 50).                                                                                                         |
+| `GET /profiles/{profileId}/revisions/{revisionId}`             | Owned revision with source bundle.                                                                                                                                             |
+| `POST /profiles/{profileId}/revisions/{revisionId}/build-jobs` | Schedule build; 202.                                                                                                                                                           |
+| `GET /build-jobs/{jobId}`                                      | Owned job status/attempts/diagnostics.                                                                                                                                         |
+| `POST /build-jobs/{jobId}/cancellation`                        | Request cancellation; idempotent.                                                                                                                                              |
+| `GET /profiles/{profileId}/page`                               | Latest successful artifact as a fresh short-lived content-origin preview URL.                                                                                                  |
+| `POST /artifacts/{artifactId}/preview-sessions`                | Issue preview session (201), or 202 render job for a cold/purged artifact.                                                                                                     |
+| `POST /profiles/{profileId}/generation-runs`                   | Start generation `{prompt, baseRevisionId?, mode?, templateId?}`; 202/429; modes `document                                                                                     | plan | theme | ranked | repair`. |
+| `GET /generation-runs/{runId}`                                 | Owned run status/steps/diagnostics/alternatives.                                                                                                                               |
+| `POST /generation-runs/{runId}/cancellation`                   | Cancel run (idempotent).                                                                                                                                                       |
+| `GET /profiles/{profileId}/publication`                        | Current publication pointer and moderation summary, with ETag.                                                                                                                 |
+| `GET /profiles/{profileId}/publication/history`                | Publication audit entries with artifact/revision metadata and purged state.                                                                                                    |
+| `GET /profiles/{profileId}/publication/validation?artifactId=` | Pre-publication validation report (content, layout references, artifact/policy/revocation/moderation checks).                                                                  |
+| `PUT /profiles/{profileId}/publication`                        | Publish/unpublish `{artifactId?, acceptWarnings, acceptModeration}` with `If-Match`; validation errors block (422 with `code` and report), moderation consent required.        |
+| `POST /profiles/{profileId}/publication/restore`               | Restore a previously published artifact with `If-Match` and `{artifactId}`; immediate 200 or 202 render job for cold artifact; rejected if never published/revoked/unapproved. |
+| `GET /moderation/access`                                       | `{moderator}` for the caller.                                                                                                                                                  |
+| `GET /moderation/reviews`                                      | Admin-only pending-human review summaries.                                                                                                                                     |
+| `GET /moderation/reviews/{reviewId}`                           | Admin-only review detail/content/handle.                                                                                                                                       |
+| `POST /moderation/reviews/{reviewId}/appeal`                   | Owner appeal of AI rejection with notes; moves review to `pending_human`.                                                                                                      |
+| `POST /moderation/reviews/{reviewId}/decision`                 | Admin decision `{approve, notes?}`.                                                                                                                                            |
+| `POST /artifacts/{artifactId}/revocation`                      | Admin-only append revocation `{reason}`.                                                                                                                                       |
+| `POST /profiles/{profileId}/avatar`                            | Upload bounded image bytes (≤5 MiB); 202 avatar job.                                                                                                                           |
+| `GET /profiles/{profileId}/avatar-jobs/{jobId}`                | Owner avatar job status.                                                                                                                                                       |
+| `POST /assets/garbage-collection`                              | Admin-only immediate asset garbage-collection using configured retention.                                                                                                      |
 
-ProfileData v1: schemaVersion, displayName, bio and sections (stable id, heading, plain-text body). Treat content as data; do not inject it as raw HTML. Link, image and interaction capabilities are deferred until their validation and serving rules are defined.
+Public/anonymous routes (not under `/api/v1` except metadata) and content-origin routes:
 
-## Job state machine
+- `GET /api/v1/public/profiles/{handle}`: anonymous metadata for approved published profiles (`profileId`, current `handle`, `displayName`, optional `avatarAssetId`, content-origin `pageUrl`); aliases resolve to the current handle; missing/unapproved/hidden/revoked accounts return 404.
+- `GET /public/profiles/{profileId}`: content-origin published artifact HTML/CSP headers; no cookies; 404 if not approved/published/revoked/hidden/purged.
+- `GET /preview/{token}`: anonymous short-lived preview capability; 10-minute expiry, hashed token at rest; no credentials; 404 when invalid/expired.
+- `GET /assets/{assetId}`: anonymous immutable avatar bytes (`Cache-Control: immutable`, nosniff, cross-origin resource policy) on the content origin.
 
-queued -> running -> succeeded | failed | rejected | cancelled
+## Internal worker API (Profiles)
 
-- failed: infrastructure/build failure; diagnostics distinguish transient infrastructure from invalid source.
-- rejected: compilation may succeed, but required policy validation fails.
-- cancellation while queued is immediate; while running, record the request and stop execution.
-- a transient failure may schedule another bounded attempt; each attempt is retained.
-- an expired lease permits a new claim under the same job, up to the retry budget.
-- fencing tokens prevent expired workers from committing results.
-- succeeded requires an artifact and passing required validation report committed atomically.
-- terminal states do not transition back to running; an explicit user retry creates a new job.
+Worker endpoints require client-credentials token with scope `ourspace.worker`, client ID `Authentication:WorkerClientId` (default `ourspace-worker`), and non-GUID subject. All bodies are bounded JSON (`415` without JSON content type, `413` over limits, `400` malformed).
 
-AI generation and repair runs have their own bounded orchestration records; they create revisions and build jobs rather than modifying existing source.
+| Group       | Endpoints                                                                                                                                                                                    |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Build jobs  | `POST /internal/v1/build-jobs/claim` `{workerId}`; `POST /{jobId}/heartbeat` `{fencingToken}`; `POST /{jobId}/completion` `{fencingToken, outcome, transient, diagnostics?, artifact?}`      |
+| Generation  | `POST /internal/v1/generation-runs/claim`; `POST /{runId}/heartbeat` `{fencingToken}`; `POST /{runId}/steps` `{fencingToken, outcome: candidate                                              | invalid_output | provider_error, transient, provider, model, promptVersion, inputTokens, outputTokens, latencyMs, diagnostics?, authoring?, files?, alternatives?}` |
+| Moderation  | `POST /internal/v1/moderation-reviews/claim`; `POST /{reviewId}/heartbeat` `{fencingToken}`; `POST /{reviewId}/completion` `{fencingToken, approved, provider, model, categories?, reason?}` |
+| Avatar jobs | `POST /internal/v1/avatar-jobs/claim`; `POST /{jobId}/heartbeat` `{fencingToken}`; `POST /{jobId}/completion` `{fencingToken, succeeded, webpBase64?, width?, height?, sha256?, reason?}`    |
 
-## Creator-facing endpoints
+Claims return 200 with a claim or 204 when idle. Stale/foreign fencing tokens return 409; malformed results return 400 without changing state; duplicate reports for the same attempt/outcome are idempotent where documented.
 
-| Method and path                                              | Behavior                                                                                  |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| POST /profiles                                               | Create an owned profile; 201                                                              |
-| GET /profiles/{profileId}                                    | Read an owned profile and publication metadata                                            |
-| POST /profiles/{profileId}/revisions                         | Validate bundle shape and append an immutable revision; 201                               |
-| GET /profiles/{profileId}/revisions                          | List owned revision metadata with cursor pagination                                       |
-| GET /profiles/{profileId}/revisions/{revisionId}             | Retrieve owned source                                                                     |
-| POST /profiles/{profileId}/revisions/{revisionId}/build-jobs | Schedule build; 202 with job id and status URL                                            |
-| GET /build-jobs/{jobId}                                      | Read authorized status, attempt summaries and diagnostics                                 |
-| POST /build-jobs/{jobId}/cancellation                        | Request cancellation; idempotent                                                          |
-| POST /artifacts/{artifactId}/preview-sessions                | Create short-lived authorized preview access; no credential is passed into generated code |
-| PUT /profiles/{profileId}/publication                        | Set artifactId, or null to unpublish; requires If-Match publication version               |
-| GET /profiles/{profileId}/publication                        | Return artifact reference and ETag for initial and subsequent updates                     |
+## Identity internal contracts
 
-Rollback uses the publication endpoint with a previous eligible artifactId. The API verifies artifact/profile ownership, acceptance and expected publication version in one transaction and records audit alongside the update. A new profile has an explicit unpublished publication version.
+- `GET /internal/v1/accounts/{accountId}/eligibility?accountVersion=N`: requires one of the service clients (`ourspace-profiles-service`, `ourspace-bff-service`, `ourspace-social-graph-service`) with scope `ourspace.account-eligibility` and audience `ourspace.identity`; returns `{accountId, status, version, eligible}` or 404; missing/invalid `accountVersion` returns 400. `eligible = Active + EmailConfirmed + version == N`.
+- `GET /internal/v1/accounts/{accountId}/status`: same service authorization; returns `{accountId, status, version, eligible}` with `eligible = Active + EmailConfirmed` without caller version comparison; used for social-graph target validation.
 
-Public artifact delivery is separate from the authenticated API and must resolve the current publication; private storage paths are never exposed as authorization.
+## BFF route surface
+
+The BFF exposes same-origin `/bff` routes and embeds the static frontend. All private routes enforce the session cookie, live eligibility/account version, and CSRF on non-GET; fixed server-built upstream paths only. Public routes are `GET /bff/login`, `GET /bff/public/profiles/{handle}`, `GET /bff/assets/{assetId}`, and health probes.
+
+- Auth/account: `GET /bff/me`, `GET /bff/csrf`, `POST /bff/logout`, `GET /bff/account/delete?locale=`, `GET /bff/login?returnUrl=`.
+- Profiles relay: mirrors creator routes as `/bff/profiles...`, `/bff/build-jobs...`, `/bff/generation-runs...`, `/bff/moderation...`, `/bff/artifacts...`, including `/bff/profiles/{id}/page`, publication, revisions, content, avatar/avatar-jobs, preview-sessions, revocation, moderation decisions/appeals.
+- Social graph relay: `/bff/social-graph/friend-requests...`, `/bff/social-graph/friends...`, `/bff/social-graph/blocks...`, `/bff/social-graph/relationships/{otherId}`; exact routes are listed in [SOCIAL_GRAPH.md](SOCIAL_GRAPH.md).
+- Static fallback serves `<prefix>.html` (for example `/p`, `/friends`, `/profile`, `/editor`) or `index.html`; see [FRONTEND.md](FRONTEND.md).
 
 ## Cross-cutting API behavior
 
-- Derive actor identity from authentication; ignore client-supplied owner ids.
-- Return 401 for unauthenticated access and 404 for resources outside the actor's visibility.
-- Use application/problem+json errors with type, title, status, detail, instance, code and correlationId. Never return secrets or raw infrastructure exceptions.
-- Use 400 for malformed contracts, 422 for unsupported source-bundle policy, 409 for invalid lifecycle operations, 412 for stale If-Match, 428 for missing If-Match and 429 for rate limits.
-- Build diagnostics use code, severity, file?, line?, column?, message and recommendation?; do not expose host paths.
-- Mutating POST operations accept an Idempotency-Key scoped to actor and operation. Persist request fingerprint and result atomically; conflicting payload reuse returns 409. Document retention and in-flight behavior in OpenAPI.
-- Propagate correlation identifiers; enforce request and source size limits before expensive processing.
-- Worker endpoints are internal and authenticated. Claim, heartbeat and completion require job/attempt identifiers plus the fencing token. Result submission is idempotent and cannot change a terminal result.
+- Actor identity comes from the validated token/session (`sub` GUID); client-supplied owner IDs are ignored. Private Profiles/Social Graph/BFF operations use live Identity eligibility rather than trusting event projections or token age; unavailable authority gives 503, ineligible/stale gives 401 (BFF removes session), missing/foreign resources return 404.
+- JSON uses camelCase; unknown request fields are rejected on strict DTOs where `[JsonUnmappedMemberHandling(Disallow)]`/record binding is used. Profile mutations use bounded JSON: content/revision 128 KiB, publication 4 KiB, generation start 16 KiB, generation report 256 KiB, moderation decision/appeal/revocation 8 KiB (4–16 KiB per endpoint), avatar upload 5 MiB.
+- Problem responses are `application/problem+json`/validation problems with `title`, `status`, `detail` (where applicable), and `correlationId` trace extension on Profile/Social Graph exception mappings; domain-specific `code` extensions include `REVISION_*`, `GENERATION_*`, `PUBLICATION_*`, `ARTIFACT_REVOKED`, `ANTIFORGERY`/BFF CSRF error, and social-graph mapped statuses.
+- Status conventions: 400 validation/malformed, 401 unauthenticated/ineligible, 403 forbidden (moderator or blocked interaction), 404 unknown/foreign/hidden, 409 conflict/concurrent/lease/duplicate, 412 stale If-Match, 413 too large, 415 wrong content type, 422 rejected policy/validation/artifact/generation, 428 missing If-Match, 429 generation limit (and Identity global rate limit), 503 eligibility authority outage.
+- `Idempotency-Key` is **not implemented** for general creator POSTs; current safety comes from immutable revisions, unique constraints, ETags/If-Match on content/publication, idempotent cancellations and worker fencing/idempotency. Do not assume a general Idempotency-Key contract yet.
+- Rate limiting: Identity has a fixed 100 requests/minute per remote IP limit (queue 0, 429). Profiles generation has model-call/token/per-owner daily limits. General per-route rate limits/idempotency for Profiles and Social Graph remain future work.
+- Correlation IDs propagate through trace IDs/outbox events; structured outbox envelopes/headers are defined in [ACCOUNT_LIFECYCLE.md](ACCOUNT_LIFECYCLE.md) and [SOCIAL_GRAPH.md](SOCIAL_GRAPH.md).

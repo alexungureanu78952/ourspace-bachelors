@@ -1,6 +1,6 @@
 # Social platform scope and service integration
 
-Status: product baseline, 2026-10-13. This document is normative for service boundaries; wire schemas and technology choices still require implementation review.
+Status: product baseline 2026-10-13; implementation status updated 2026-12-17. This document is normative for service boundaries. The [social graph](SOCIAL_GRAPH.md) service (ADR-019) is implemented; content, feed and messaging remain future service boundaries with decisions still open below.
 
 ## Product and delivery scope
 
@@ -75,6 +75,16 @@ Private posts cannot be baked into publicly served profile artifacts. Initially 
 - Contract compatibility is checked when producers or consumers change.
 - Cross-service workflows have correlation IDs and explicit partial-failure behavior.
 
-## Decisions to resolve before social service implementation
+## Decisions resolved for social graph
 
-Define post audiences and editing semantics, friend-request conflict behavior, block/send race handling, account deletion/history retention, message size/rate limits, pagination guarantees, outbox/broker/replay transport and concrete latency/availability targets. Record these in owned contracts and ADRs. Baseline private messaging is required; end-to-end encryption remains a separately evaluated extension.
+Recorded in [SOCIAL_GRAPH.md](SOCIAL_GRAPH.md) and ADR-019:
+
+- One pending request per unordered pair; reverse pending auto-accepts; participant-only visibility; active+confirmed target requirement.
+- Blocking stored one-directionally/enforced both ways, removes friendship/cancels pending requests, unblocking does not restore; pair-scoped advisory-lock transactions resolve request/accept/block races.
+- Outbox/broker transport and topology use RabbitMQ TLS vhost/exchange `ourspace.social-graph` with confirmed publisher delivery; versioned event types/aggregate versions are fixed; outbox replay/pruning and downstream inbox queues are deferred with feed/messaging.
+- Service authentication uses `ourspace-social-graph-service` client credentials + live Identity eligibility/status checks; browser tokens carry `ourspace.social-graph`; trusted `/friends` UI and BFF fixed route forwarding are implemented.
+- Account deletion/erasure policy, permanent retention of graph rows, list pagination/rate limits and latency targets remain open for the retention/erasure decision and future service work.
+
+## Decisions still open for content, feed and messaging
+
+Define post audiences and editing semantics, post deletion/audience-change event compatibility, account deletion/history retention, message size/rate limits, pagination guarantees for feed/messaging, concrete latency/availability targets and the combined relationship/block consistency point for messaging/realtime (including concurrent block/send). Content/feed/messaging must define their own event contracts, inbox/dedupe and projection rebuild behavior before implementation. Baseline private messaging is required; end-to-end encryption remains a separately evaluated extension. Profile widgets/social slots remain trusted-app-only until an explicit validated host protocol is approved.

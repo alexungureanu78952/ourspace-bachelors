@@ -1,6 +1,6 @@
 # Backend foundation
 
-Status: initial implementation slice, 2026-10-20. This is not the full authentication or publication milestone.
+Status: current implementation reference for the Profiles service, profile workers and delivery pipeline, updated 2026-12-17. See [README.md](README.md) for the documentation map; full endpoint/worker tables are in [DOMAIN_AND_API_CONTRACTS.md](DOMAIN_AND_API_CONTRACTS.md) and settings/defaults in [CONFIGURATION.md](CONFIGURATION.md).
 
 ## Agreed decisions
 
@@ -15,19 +15,16 @@ The profiles API validates JWTs issued by the identity service. OpenIddict suppl
 
 ## What is implemented
 
-Identity contains IdentityUserAccount with stable GUID identifiers, an EF context, migrations and shared identity policy registration. ASP.NET Core Identity handles hashing. The configured baseline requires unique email, a 12-character minimum password and lockout settings. Registration, confirmed-email login, recovery, SMTP delivery, OpenIddict issuance and BFF sessions are implemented as the next authentication slice.
+Identity contains IdentityUserAccount with stable GUID identifiers, an EF context, migrations and shared identity policy registration. ASP.NET Core Identity handles hashing. The configured baseline requires unique email, a 12-character minimum password and lockout settings. Registration, confirmed-email login, recovery, SMTP delivery, OpenIddict issuance, BFF sessions and account lifecycle are implemented; see [AUTHENTICATION.md](AUTHENTICATION.md) and [ACCOUNT_LIFECYCLE.md](ACCOUNT_LIFECYCLE.md).
 
 Profiles separates Domain, Application, Infrastructure and API projects. Domain validates names and ownership. Application creates/retrieves profiles through IProfileStore and ICurrentUser. Infrastructure persists through EF Core; API adapts authentication and HTTP.
 
-Endpoints:
+Core profile rules:
 
-- POST /api/v1/profiles/ creates an owned private profile; 201 and Location.
-- GET /api/v1/profiles/{id} returns that profile to its owner only.
-- Anonymous requests receive 401; authenticated principals without a usable nonempty GUID sub receive 403.
-- Another owner's profile and an absent profile both return 404.
-- The owner is derived from authentication; submitted ownerId cannot choose another owner.
-- Invalid names receive 400 Problem Details.
-- /health/live and /health/ready are anonymous probes; readiness checks database connectivity, not complete migration/application readiness.
+- `POST /api/v1/profiles` creates an owned private profile; 201 and Location. `GET/PUT /api/v1/profiles/me`, handle changes, content, revisions, builds, previews, generation, publication, moderation, avatars and public delivery are listed in [DOMAIN_AND_API_CONTRACTS.md](DOMAIN_AND_API_CONTRACTS.md).
+- Anonymous requests receive 401; authenticated principals without a usable nonempty GUID `sub` receive 403. Another owner's profile and an absent profile both return 404. The owner is derived from authentication; a submitted owner ID cannot choose another owner.
+- Invalid names/fields receive 400 Problem Details.
+- `/health/live` and `/health/ready` are anonymous probes; readiness checks database connectivity, not complete migration/application readiness.
 
 The profiles API rejects missing/insecure issuer configuration at startup. JWT validation requires the configured issuer/audience, a trusted signature, lifetime and HTTPS metadata. A 30-second clock skew is configured. No test header, development bypass or fake authentication switch exists in production code.
 
@@ -37,17 +34,9 @@ Profile creation and a minimal outbox record commit atomically. The record inclu
 
 The services read configuration from environment variables or standard .NET configuration providers. Do not commit credentials.
 
-Profiles:
+The complete configuration reference, including Profiles retention/avatars/generation/broker settings, Identity/BFF/Social Graph settings and validation ranges, is in [CONFIGURATION.md](CONFIGURATION.md). The main Profiles settings are `ConnectionStrings:Profiles`, `Authentication:Authority`, `Authentication:Audience`, `Authentication:WorkerClientId`, `Eligibility:*`, `Preview:ContentOrigin`, `Broker:*`, `Avatars:*`, `Retention:*` and `Generation:*`.
 
-- ConnectionStrings__Profiles: service-owned PostgreSQL connection.
-- Authentication__Authority: the identity issuer's HTTPS URL.
-- Authentication__Audience: intended API audience.
-
-Identity:
-
-- ConnectionStrings__Identity: its separately owned PostgreSQL connection.
-
-Use dotnet run --project services/profiles/src/OurSpace.Profiles.Api or the corresponding identity API project after configuration. There is deliberately no working fake-login development endpoint.
+Use dotnet run --project services/profiles/src/OurSpace.Profiles.Api or the corresponding identity/BFF/social-graph API project after configuration. There is deliberately no working fake-login development endpoint.
 
 The runnable Docker deployment is defined in infra/compose.yml and documented in [LOCAL_DEPLOYMENT.md](LOCAL_DEPLOYMENT.md). It generates ignored credentials, mounts per-service secrets, uses pinned images, runs migrations separately, and starts HTTPS routing and a STARTTLS local mailbox. Database ports bind only loopback. Use npm run local:up; environment-supplied database passwords are no longer required by Compose.
 
@@ -114,12 +103,12 @@ All private Profiles operations authorize through ProfileAccess, the insertion p
 
 Builds follow the job state machine in DOMAIN_AND_API_CONTRACTS.md; see ADR-014 for the decisions behind them.
 
-- Creators: POST /api/v1/profiles/{profileId}/revisions/{revisionId}/build-jobs schedules a build (202). GET /api/v1/build-jobs/{jobId} returns status, attempts and diagnostics. POST /api/v1/build-jobs/{jobId}/cancellation is idempotent. POST /api/v1/artifacts/{artifactId}/preview-sessions returns a short-lived preview URL on the content origin. The BFF relays all four under /bff.
+- Creators: `POST /api/v1/profiles/{profileId}/revisions/{revisionId}/build-jobs` schedules a build (202). `GET /api/v1/build-jobs/{jobId}` returns status, attempts and diagnostics. `POST /api/v1/build-jobs/{jobId}/cancellation` is idempotent. `POST /api/v1/artifacts/{artifactId}/preview-sessions` returns a short-lived preview URL on the content origin (201), or 202 with a render job for a cold/purged artifact. `GET /api/v1/profiles/{profileId}/page` returns a fresh preview for the latest imageable build. The BFF relays these under `/bff`.
 - Worker (scope ourspace.worker only): POST /internal/v1/build-jobs/claim, /{jobId}/heartbeat and /{jobId}/completion. Claims use FOR UPDATE SKIP LOCKED. Every claim increments the fencing token, and only the current token may heartbeat or complete. Completion is idempotent for the same attempt and outcome. A cancellation requested while running wins over any result.
 - Leases: an expired lease makes the job claimable again while attempts remain (3 by default). Otherwise the job settles as failed, or as cancelled when cancellation was requested.
 - Preview: GET /preview/{token} is anonymous and answers with the stored artifact bytes and headers. Caddy routes it only from the content origin.
 
-Tests cover the state machine and artifact verification (unit), the full HTTP protocol on PostgreSQL including six concurrent claimants and stale fencing, and real OpenIddict client-credentials tokens validated by Profiles. The deployed stack was also checked end to end on 2026-11-22: a seeded job was built by the containerized worker, the preview was served from the content origin with the runtime CSP and no cookies, the Profiles origin refused previews, and the worker had no outbound internet access. The SPA path (login, design page, iframe) has not been exercised by an automated browser test, because no browser was available on the validation machine.
+Tests cover the state machine and artifact verification (unit), the full HTTP protocol on PostgreSQL including six concurrent claimants and stale fencing, and real OpenIddict client-credentials tokens validated by Profiles. The deployed stack is also checked end to end by the Docker browser scenario: real SMTP confirmation, login/logout, profile creation, editor/styles build and accessibility, sandboxed iframe previews, social graph, and account lifecycle flows. The preview is served from the content origin with runtime CSP and no cookies; the Profiles origin refuses preview paths; the build worker has no outbound internet access.
 
 ### Profile content (profile-data-v2)
 
@@ -137,20 +126,29 @@ Profile pictures: `POST /api/v1/profiles/{id}/avatar` stores a bounded upload as
 
 Profile content: `profile-data-v2` now carries `links[]` (maximum 20). Profiles normalizes and validates each URL as a public HTTPS URL without credentials, IP literals, `localhost`/`.local` hosts or whitespace; the runtime validates the same rules again. The trusted renderer shows the destination host next to each label and opens links in a new tab with no referrer. Artifact v2 permits sandboxed popups.
 
-Publication history and rollback: `GET /api/v1/profiles/{id}/publication/history` returns audit entries with the selected artifact's build time and revision. Restoring uses the ordinary `PUT /publication` with an older artifact id, so validation and moderation are re-applied. `POST /api/v1/artifacts/{id}/revocation` (admin only) appends an immutable revocation; revoked artifacts return 404 publicly, fail publication validation with `ARTIFACT_REVOKED`, and cannot be republished or rolled back to.
+Publication history and rollback: `GET /api/v1/profiles/{id}/publication/history` returns audit entries with the selected artifact's build time, revision and purged state. `PUT /publication` with an artifact id re-runs deterministic validation, moderation eligibility and consent checks; `POST /api/v1/profiles/{id}/publication/restore` restores a previously published, previously approved, non-revoked version and either commits immediately or returns 202 with a render job when the HTML was purged. `POST /api/v1/artifacts/{id}/revocation` (admin only) appends an immutable revocation; revoked artifacts return 404 publicly, fail publication validation with `ARTIFACT_REVOKED`, and cannot be republished or rolled back to.
 
 Moderation: publishing creates a `ModerationReview` (`pending_ai`). The `moderator` service claims reviews over `/internal/v1/moderation-reviews`, sends the consented content to the provider and reports approve/reject. The AI decision is authoritative, so approval makes the page public. AI failure is retried and then moved to `pending_human`. An owner can appeal an AI rejection through `POST /api/v1/moderation/reviews/{id}/appeal`, which also moves it to `pending_human`. Accounts with the identity-provider `admin` role use `GET /api/v1/moderation/access`, `GET /api/v1/moderation/reviews`, `GET /api/v1/moderation/reviews/{id}` and `POST .../decision`. Public reads require `approved`; rejected artifacts cannot be published again. Admins are configured in `Admin:UserIds` and receive a token role claim; empty means no appeal access. The owner profile page shows publication history and a restore flow, including cold/purged artifact handling.
 
 The owner sees the latest successful artifact through `GET /api/v1/profiles/{profileId}/page`, relayed by the BFF. The endpoint checks ownership, takes the newest artifact and issues a fresh preview capability; the HTML stays on the content origin. The dashboard embeds that URL in a sandboxed iframe, warns when a newer revision has not built, and offers a rebuild after content changes (a build snapshots the content at scheduling time). See ADR-017.
 
+### Artifact retention and cold restore
+
+Profiles bounds build-history storage with `Retention` settings (defaults in [CONFIGURATION.md](CONFIGURATION.md): keep 5 published versions, 7 published days, 14 unpublished days, 730 audit days, run every 60 minutes, batch size 500). `ArtifactRetentionService` runs up to 10 bounded batches per interval; each batch is a single PostgreSQL transaction and failures are logged and retried next interval.
+
+- Published artifacts are never deleted while referenced by publication/audit/moderation history. When an old published artifact falls outside the retained newest-version and day windows, its heavy HTML bytes are purged (`Html = ''`, `PurgedAt` set) while its row, revision, build provenance, moderation review and publication audit remain. The current publication, latest build and artifacts with a pending moderation review are never purged.
+- Artifacts that were never published are deleted after `UnpublishedDays` only when no review, validation, revocation, publication or audit references them and a newer artifact exists for the profile. Audit rows older than `AuditDays` are trimmed (0 disables audit trimming).
+- Cold artifacts remain restorable from their saved recipe (immutable revision source + original build data snapshot). `POST /api/v1/profiles/{profileId}/publication/restore` with `If-Match` and `{artifactId}` republishes immediately when the artifact is warm; for a cold/purged artifact it schedules a replay build job and returns `202` with `{jobId, status: "rendering"}`. `POST /artifacts/{artifactId}/preview-sessions` behaves similarly for cold previews. Replay jobs use normal build claims/heartbeats/fencing, validate that source/revision/digest match the saved artifact, and hydrate the existing artifact identity (`PurgedAt` cleared) rather than creating a new history entry. Restoration is refused if the artifact was never published, revoked, unapproved by moderation, or has no saved recipe.
+- Retention settings and behavior are exposed in [CONFIGURATION.md](CONFIGURATION.md); the worker and restore protocol is detailed in [DOMAIN_AND_API_CONTRACTS.md](DOMAIN_AND_API_CONTRACTS.md).
+
 ### AI generation runs
 
-See ADR-015. The generator target defaults to `document`: prompt v3 and the generator produce profile-document-v1 JSON, and Profiles turns a candidate into a profile-source-v2 revision whose build snapshots the same v2 content. Claims include a catalog of content ids and types (never their text). `GENERATION_TARGET=code` keeps the JSX target for comparison. Creators: POST /api/v1/profiles/{profileId}/generation-runs ({prompt, baseRevisionId?}; 202, 429 when a run is active or the daily limit is reached), GET /api/v1/generation-runs/{runId}, and POST /api/v1/generation-runs/{runId}/cancellation. The BFF relays all three. Generation workers use POST /internal/v1/generation-runs/claim, /{runId}/heartbeat and /{runId}/steps, with outcome candidate, invalid_output or provider_error. Reports are idempotent per attempt. An oversized candidate is turned into repair feedback rather than a revision. Limits are set in the Generation configuration section (MaxModelCalls, MaxTokensPerRun, MaxRunsPerOwnerPerDay).
+See ADR-015 and [PROFILE_DOCUMENT_SPEC.md](PROFILE_DOCUMENT_SPEC.md). The generator target defaults to `document`: prompt v6 (plan/ranked/theme/repair v3 as applicable) produces `profile-document-v1` JSON derived from the document/capability schema, and Profiles turns a candidate into a profile-source-v2 revision whose build snapshots the same v2 content. Claims include a catalog of content ids and types (never their text); guided modes also receive the 23 style-catalog recipes and schema-derived vocabulary. `GENERATION_TARGET=code` keeps the legacy JSX/code target for comparison. Creators: `POST /api/v1/profiles/{profileId}/generation-runs` (`{prompt, baseRevisionId?, mode?, templateId?}`; 202, 429 when a run is active or the daily limit is reached), `GET /api/v1/generation-runs/{runId}`, and `POST /api/v1/generation-runs/{runId}/cancellation`. The BFF relays all three. Generation workers use `POST /internal/v1/generation-runs/claim`, `/{runId}/heartbeat` and `/{runId}/steps`, with outcome `candidate`, `invalid_output` or `provider_error`. Reports are idempotent per attempt. An oversized candidate is turned into repair feedback rather than a revision. Defaults are 3 model calls, 60,000 tokens per run and 20 runs per owner per day (`Generation:*` in `CONFIGURATION.md`). The 2026-12-16 document target and semantic rubric results are in [BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md).
 
 ## Remaining work and next decisions
 
-Per ADR-013, the [account lifecycle and service consistency](ACCOUNT_LIFECYCLE.md) milestone follows the revision, validation-worker and AI pipeline. It includes staged suspension/deletion, service authentication and RabbitMQ. Its delivery status is tracked explicitly. One active profile per account is now enforced by a filtered unique index; pre-existing duplicates are preserved as archived profiles and excluded from profile lookup. Creating another active profile returns HTTP 409.
+The [account lifecycle and service consistency](ACCOUNT_LIFECYCLE.md) milestone and the [social graph](SOCIAL_GRAPH.md) service (ADR-019) are implemented. One active profile per account is enforced by a filtered unique index; pre-existing duplicates are preserved as archived profiles and excluded from profile lookup. Creating another active profile returns HTTP 409.
 
-OpenIddict and a dedicated ASP.NET Core BFF are now approved. The approved account flows are implemented; follow [AUTHENTICATION.md](AUTHENTICATION.md) for their configuration and operational limits. Publication, rollback, API idempotency, resource/rate limits and complete error/audit conventions follow this foundation. Social graph, content, feed and messaging remain separate required services.
+OpenIddict, the dedicated ASP.NET Core BFF, the trusted Next.js frontend and publication/moderation/retention pipelines are implemented. Follow [AUTHENTICATION.md](AUTHENTICATION.md), [FRONTEND.md](FRONTEND.md) and [LOCAL_DEPLOYMENT.md](LOCAL_DEPLOYMENT.md) for behavior, UI routes and operations. Still open: general `Idempotency-Key` handling and per-route rate limits for creator/social POSTs, generated OpenAPI/event contract publication, and permanent account-erasure/retention policy. Content ownership/audiences, feed and messaging remain the next separate social services; they follow [SOCIAL_PLATFORM_ARCHITECTURE.md](SOCIAL_PLATFORM_ARCHITECTURE.md).
 
 References: [ASP.NET Core integration testing](https://learn.microsoft.com/en-us/aspnet/core/test/integration-tests?view=aspnetcore-10.0), [JWT validation](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/configure-jwt-bearer-authentication?view=aspnetcore-10.0), [EF migrations](https://learn.microsoft.com/en-us/ef/core/managing-schemas/migrations/).

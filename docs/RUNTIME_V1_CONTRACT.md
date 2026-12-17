@@ -59,7 +59,7 @@ A tree envelope contains schemaVersion and an element root. Nodes are element (t
 
 Profile data contains schemaVersion, nonempty displayName, bio and sections. Each section contains a unique id, nonempty heading and plain-text body. Identifiers are bounded ASCII letters/digits/hyphens. The sections array is required, including when empty.
 
-The controlled sections binding is a capability-extension demonstration. The trusted renderer creates a section, h2 and p for each item; user content remains text. Only one sections binding is allowed in a tree. The normal artifact assembly and metadata interface are unchanged whether the source includes sections or not. Publication business rules have not yet been implemented; the test demonstrates the runtime/artifact boundary only.
+The controlled sections binding is a capability-extension demonstration. The trusted renderer creates a section, h2 and p for each item; user content remains text. Only one sections binding is allowed in a tree. The normal artifact assembly and metadata interface are unchanged whether the source includes sections or not. At the time of the v1 baseline publication business rules were not implemented; the current Profiles publication/moderation/retention pipeline is documented in [BACKEND_FOUNDATION.md](BACKEND_FOUNDATION.md) and ADR-018.
 
 The renderer accepts contracts validated by the trusted artifact producer. Its browser payload does not authorize publication or service access.
 
@@ -85,14 +85,14 @@ Metadata binds to canonical source, exact runtime bytes, exact HTML bytes and re
 
 Data is escaped for an inline JSON script; React escapes text. CSS rejects delimiters that could close its style block. The runtime uses exact script/style CSP hashes, blocks network capabilities and uses sandbox allow-scripts without same-origin permission. The framing origin must be supplied explicitly as an exact HTTP(S) origin. Production deployment must require HTTPS and separate authenticated/content sites.
 
-Artifact identity must include response policy as well as content: htmlDigest alone is insufficient. Hashes are not digital signatures or publication acceptance reports. A future publication service must also record revision/build identity, validation provenance, revocation and currently accepted policy.
+Artifact identity includes response policy as well as content: `htmlDigest` alone is insufficient. Hashes are not digital signatures or publication acceptance reports. Profiles now records revision/build identity, validation provenance, moderation review, revocation and accepted policy/artifact format for publication; see [BACKEND_FOUNDATION.md](BACKEND_FOUNDATION.md), [DOMAIN_AND_API_CONTRACTS.md](DOMAIN_AND_API_CONTRACTS.md) and ADR-018.
 
-## Compatibility and remaining implementation
+## Compatibility and current implementation status
 
-spike-v0 remains an experiment with its own implementation and evidence. v1 rejects a v0 manifest; adapting old source is explicit and revalidates it. No existing production artifacts require migration.
+spike-v0 remains an experiment with its own implementation and evidence. v1 rejects a v0 manifest; adapting old source is explicit and revalidates it. Existing v1 artifacts remain accepted as legacy source; v2 document/artifact behavior is specified in [PROFILE_DOCUMENT_SPEC.md](PROFILE_DOCUMENT_SPEC.md).
 
 Future breaking schema, authoring-semantic, policy or renderer changes require appropriate new identifiers and compatibility fixtures. Preserve approved old runtime artifacts while published content references them; new validation never silently rewrites history.
 
-Unit tests cover supported trees, an extension via sections, hostile syntax/CSS, unknown versions, byte/complexity limits, diagnostics, determinism and injection-shaped data. The real-browser test covers rendering/CSS, parent/cookie/storage/network restrictions and injected scripts. The accessibility scan covers one representative static fixture, not arbitrary user layouts. Local browser checks use two same-site origins and do not prove production site/cookie separation.
+Unit tests cover supported v1 trees, sections, hostile syntax/CSS, unknown versions, byte/complexity limits, diagnostics, determinism and injection-shaped data. The real-browser test covers rendering/CSS, parent/cookie/storage/network restrictions and injected scripts. The accessibility scan covers one representative static fixture, not arbitrary user layouts. Local browser checks use same-site origins and do not prove production site/cookie separation.
 
-Still required: bounded ingestion workers, external runtime asset delivery/cache, production isolation/authorization, persistent revision and publication lifecycle, and the social services. Arbitrary user JavaScript remains unsupported.
+Current status: bounded build/generation/moderation/avatar workers, persistent revisions/builds/previews/publication/retention, the trusted frontend, account lifecycle and the [social graph](SOCIAL_GRAPH.md) service are implemented in their own documents. Still required for this runtime boundary: external immutable runtime-asset delivery/cache, production multi-host isolation/authorization and site/cookie separation, and a verified adversarial sandbox for arbitrary user JavaScript (which remains unsupported).

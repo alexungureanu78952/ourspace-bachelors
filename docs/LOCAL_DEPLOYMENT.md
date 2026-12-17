@@ -39,7 +39,7 @@ Otherwise the editor can apply a style whose schema value (for example a `patter
 - Social graph readiness: https://social-graph.localhost:7443/health/ready (also used internally by the BFF)
 - Preview content origin: https://content.localhost:7443/preview/{token} (serves only sandboxed previews)
 
-The .localhost names resolve to loopback in the browser; Docker aliases resolve those same names to the HTTPS gateway inside the deployment. No hosts-file edit is required. Gateway and mailbox ports bind only to loopback. Database ports 15432/15433/15434/15435 also bind only loopback for developer tooling. The fixed private Docker subnet is 172.29.249.0/24 with dynamic container addresses in 172.29.249.128/25 so they cannot collide with the gateway's fixed trusted-proxy address .10; change both Compose and the generated trusted-proxy configuration if that subnet conflicts with another local network.
+The .localhost names resolve to loopback in the browser; Docker aliases resolve those same names to the HTTPS gateway inside the deployment. No hosts-file edit is required. Gateway and mailbox ports bind only to loopback. Database ports 15432/15433/15434/15435 also bind only loopback for developer tooling. The fixed private Docker subnet is 172.29.249.0/24; dynamic container addresses use `ip_range` 172.29.249.128/25 so they cannot collide with the gateway's fixed trusted-proxy address 172.29.249.10. Change both Compose and the generated trusted-proxy configuration if that subnet conflicts with another local network. Settings/defaults for every service are in [CONFIGURATION.md](CONFIGURATION.md); every route, including the trusted UI pages, is in [FRONTEND.md](FRONTEND.md) and [DOMAIN_AND_API_CONTRACTS.md](DOMAIN_AND_API_CONTRACTS.md).
 
 The build worker runs on an internal-only Docker network whose single peer is the gateway, so it has no outbound internet access. It authenticates with a client-credentials secret generated into .local/deployment/worker-client-secret. Profiles, the BFF and social graph use separate client-credentials secrets generated into .local/deployment/profiles-service-client-secret, bff-service-client-secret and social-graph-service-client-secret (wired into their mounted JSON settings) for Identity's internal account-eligibility/status contracts. Upgrading an existing deployment is additive: initialize adds missing service and RabbitMQ secrets, broker/admin configuration, social-graph database/config/secrets and account-lifecycle/social-graph settings, and reissues the TLS certificate from the existing local CA when content.localhost, rabbitmq or social-graph.localhost is missing. Existing passwords, keys and the CA are never regenerated.
 
@@ -54,11 +54,12 @@ Mailpit captures actual SMTP messages and does not forward them externally. The 
 ## Live demo
 
 1. Register at the accounts URL and open the confirmation email in Mailpit. Follow the link and press Continue.
-2. Open the application and sign in. Enter a display name under Create a private profile and press Create profile.
-3. The page displays the saved name, profile ID, owner account and creation time. Copy the profile ID for later use.
-4. Press Load profile or refresh the result page to retrieve the same stored profile. To demonstrate denial, try a nonexistent ID or another account's profile ID; both are unavailable.
-5. Sign out and sign back in, then paste the saved ID to load the profile again. Password recovery is available from the signed-out page, with its email captured in Mailpit. The account drawer's Delete account link opens Identity's password-confirmed, CSRF-protected self-service deletion page; requesting deletion signs out and hides the profile.
-6. Open Friends from the account drawer to manage friend requests, friendships and blocks. The page accepts account IDs until a trusted profile-lookup/name enrichment contract is added; see [SOCIAL_GRAPH.md](SOCIAL_GRAPH.md).
+2. Open the application and sign in. Enter a display name and optional handle on Create a private profile, then create it; the app redirects to `/profile` (the owner dashboard).
+3. Use `/edit` for profile-data-v2 content (sections, lists, facts, links, avatar) and `/editor` for the visual editor/live preview; “Design code” opens `/design`. Saving creates immutable revisions/builds; publish from `/profile` after validation/moderation, then open `/p/{handle}` for the anonymous public page.
+4. Top-bar navigation is only the menu button; the account drawer contains Profile, Friends, Moderation (when admin), Appearance, Language (EN/RO), Delete account and Sign out.
+5. Open Friends from the account drawer to manage friend requests, friendships and blocks. The page accepts account IDs until a trusted profile-lookup/name enrichment contract is added; see [SOCIAL_GRAPH.md](SOCIAL_GRAPH.md).
+6. Password recovery is available from the signed-out page, with its email captured in Mailpit. The account drawer's Delete account link opens Identity's password-confirmed, CSRF-protected self-service deletion page; requesting deletion signs out and hides the profile.
+7. Administrators configured through `Admin:UserIds` see Moderation and can decide pending human reviews, appeals and artifact revocations.
 
 Operator suspend/reactivate commands use the Identity-owned lifecycle service with expected-version checks (run them with the local compose deployment):
 
@@ -67,9 +68,7 @@ docker compose -f infra/compose.yml run --rm --no-deps identity --suspend-accoun
 docker compose -f infra/compose.yml run --rm --no-deps identity --reactivate-account ACCOUNT_GUID --expected-version 2
 ```
 
-A stale version, terminal deletion-requested account or missing account exits non-zero with a clear error; repeating the already-applied state reports `changed=false`.
-
-These are ordinary HTML forms using the existing server-side authentication and ownership rules. Profile creation requires a CSRF token. The current profile data is a display name and ownership metadata; the customizable profile editor and Next.js interface remain later milestones.
+A stale version, terminal deletion-requested account or missing account exits non-zero with a clear error; repeating the already-applied state reports `changed=false`. Exact CLI usage/exit codes and event/broker wire contract are in [ACCOUNT_LIFECYCLE.md](ACCOUNT_LIFECYCLE.md). Self-service deletion and account forms remain Identity-owned HTML forms with server-side authentication, ownership, antiforgery and password confirmation; the trusted Next.js UI is served by the BFF, and generated profile pages remain separate sandboxed artifacts.
 
 ## Enabling AI generation
 
@@ -160,6 +159,14 @@ This is a single-machine local deployment. Public hosting still needs real DNS/T
 Implementation references: [ASP.NET Core Data Protection](https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/configuration/overview?view=aspnetcore-10.0), [trusted forwarded headers](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer?view=aspnetcore-10.0), [Mailpit SMTP configuration](https://mailpit.axllent.org/docs/configuration/smtp/).
 
 ## Verification record
+
+Verified locally on 2026-12-17 after adding the social-graph service:
+
+- `npm run local:up` applied the additive upgrade (preserving existing secrets/keys/CA), migrated four databases, provisioned the social-graph broker user/exchange and all services became healthy.
+- Backend gate: **80 unit + 84 integration tests** passed with locked restore/audit, warning-free analyzer build and formatting.
+- Runtime/frontend gate: **108 unit + 31 spike + 2 browser tests**, typecheck, ESLint, Prettier, schema drift and Next.js static build passed.
+- `npm run test:deployment` passed with Chrome: real SMTP/STARTTLS, BFF/Identity container recreation, profile/editor/a11y flow, `/friends` social-graph UI/BFF/live eligibility/outbox/RabbitMQ exchange, TLS permissions, lifecycle operations, self-service deletion, encrypted persistent keys and limited runtime roles.
+- `npm run local:backup` created version-3 backup `.local/backups/2026-12-17T18-14-37.039Z` (sensitive local test data); `npm run local:verify-backup` restored and queried all four database dumps in scratch databases and verified the RabbitMQ archive. Running databases were untouched.
 
 Verified locally on 2026-11-22 after a backup: the additive upgrade left all existing secrets byte-identical, migrations applied, and all services including the worker became healthy. A seeded build job was claimed and built by the containerized worker and accepted by Profiles. The preview was served from the content origin with the runtime CSP and no cookies, while the Profiles origin and other content paths returned 404. The worker could not reach the internet. The browser scenario was not re-run: no Edge or Playwright Chromium was installed.
 

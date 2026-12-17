@@ -1,6 +1,6 @@
 # Authentication implementation plan
 
-Status: stack approved by the user, 2026-10-20. Public registration, mandatory email confirmation, password reset, lockout and a replaceable email sender are also approved.
+Status: historical implementation plan (stack approved 2026-10-20). All milestones below are implemented; current behavior/configuration/tests are in [AUTHENTICATION.md](AUTHENTICATION.md), [ACCOUNT_LIFECYCLE.md](ACCOUNT_LIFECYCLE.md), [FRONTEND.md](FRONTEND.md) and [CONFIGURATION.md](CONFIGURATION.md). The “next”/“afterward” ordering below is historical context, not current work.
 
 ## Approved architecture
 

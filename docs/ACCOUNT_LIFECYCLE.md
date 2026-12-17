@@ -1,77 +1,144 @@
 # Account lifecycle and service consistency
 
-Approved implementation direction, 2026-10-20. This milestone precedes profile revisions and publication.
+Status: implemented 2026-12-17, with permanent-erasure/retention policy still open. The [social graph](SOCIAL_GRAPH.md) increment extends the same live-eligibility and service-credential model; see [CONFIGURATION.md](CONFIGURATION.md) for every setting and [DOMAIN_AND_API_CONTRACTS.md](DOMAIN_AND_API_CONTRACTS.md) for the current API/worker surface.
 
 ## Purpose and implementation order
 
 This work supports the stability, security and maintainability of the final social platform. It is not required to demonstrate the existing local registration, sign-in and private-profile flow. Demo readiness does not imply that these final-product controls are complete. Keep the architecture and tests suitable for production implementation; do not introduce temporary security bypasses for the demo.
 
-Implement the remaining work in this order:
+The implemented order was:
 
-1. Identity-owned account states, versioned transitions and tests for the lifecycle rules.
-2. The internal eligibility endpoint and separate OAuth client-credentials identities for Profiles and the BFF, with replaceable test adapters.
+1. Identity-owned account states, versioned transitions and tests for lifecycle rules.
+2. Internal eligibility/status contracts and separate OAuth client-credentials identities for service callers, with replaceable test adapters.
 3. Live eligibility enforcement and invalidation of obsolete sessions/tokens, including reactivation behavior and authority outages.
 4. RabbitMQ deployment, transactional Identity outbox dispatch and idempotent consumer inboxes/projections.
 5. Operator suspension/reactivation commands and password-confirmed self-service deletion requests.
 6. Integrated security, concurrency, outage, restart, replay and recovery verification.
 
-These controls are one part of final-product readiness. The broader roadmap also requires visibility enforcement across social services, moderation, retention, observability, backup/restore and measured performance/recovery behavior. Changes to architecture should follow evidence; avoiding all future refactoring is not a guarantee.
+These controls are one part of final-product readiness. The broader roadmap still requires visibility enforcement across future social services, broader observability, distributed abuse controls and measured performance/recovery behavior. Changes to architecture follow evidence; avoiding future refactoring is not guaranteed.
 
 ## Delivery status
 
-The first increment implements one active profile per account, enforced by PostgreSQL rather than a check followed by an insert. Duplicate creation returns HTTP 409. Migration preserves existing extra profiles as archived rows, keeping the oldest profile active; equal timestamps are ordered by profile ID. Archived rows are excluded from profile lookup. The migration does not delete profiles or their existing outbox records.
+Current implementation (2026-12-17):
 
-The lifecycle controls, authoritative eligibility endpoint, service credentials, RabbitMQ deployment, Identity outbox dispatch and consumer inboxes described below are approved work. **Implemented so far (2026-12-16):** Identity-owned `Active`/`Suspended`/`DeletionRequested` state and monotonic version on accounts (migration preserves existing accounts as active at version 1), domain transition rules with idempotency/conflict/terminal handling, account-version claims on issued tokens, and Identity login/authorize/token grant rejection for non-active or stale-version accounts. The internal `GET /internal/v1/accounts/{accountId}/eligibility?accountVersion=N` endpoint returns only account ID, status, version and derived eligibility (never email or password data); separate `ourspace-profiles-service` and `ourspace-bff-service` client-credentials clients request only the `ourspace.account-eligibility` scope for audience `ourspace.identity`, while the browser and worker clients cannot obtain it. Profiles and the BFF expose eligibility ports with HTTP adapters that cache service access tokens only until shortly before expiry and test hosts replace those ports with explicit fakes. Every private Profiles operation (profiles, content, revisions, build/generation, avatars, publication, moderation, artifact controls) checks live eligibility and the token's account version through `ProfileAccess`; ineligible, missing, unconfirmed or stale accounts receive 401 and an unavailable authority receives 503 without granting access. Private BFF routes enforce the same check against the session's account-version claim: ineligible/missing/stale sessions receive 401 and their server session is removed (reactivation never restores old sessions), while an authority outage returns 503 and preserves the otherwise-valid session. The browser scenario exercises outage recovery, suspension, old-cookie replay, reactivation requiring fresh sign-in, and deletion-request denial. Identity now commits status changes, grant revocation and an account-lifecycle outbox event in one transaction, and a background dispatcher publishes persistent messages with publisher confirms; pending rows retain retry count/last error. RabbitMQ uses pin `4.2-management-alpine` with TLS on 5671 (no plain listener), persistent storage and least-privilege users (Identity can write only the account-lifecycle exchange; Profiles and BFF can access only their own queue/retry/dead-letter resources, with administration credentials limited to broker/migration configuration). Profiles and the BFF consume separate durable queues with inbox deduplication, account-version cursors and atomic local updates. Profiles' status projection hides both `Suspended` and `DeletionRequested` profiles from public delivery and restores delivery on `Active`; the BFF removes only sessions older than the incoming account version. Malformed/unsupported events and exhausted transient retries go to per-consumer dead-letter queues. Identity supports replaying retained outbox events for projection rebuilding. Backups include the RabbitMQ data volume together with the databases; real PostgreSQL/RabbitMQ tests cover duplicate/out-of-order events, consumer rollback, publisher uncertainty, poison messages, bounded retries, broker restart/reconnect and replay, and the Docker scenario verifies TLS listeners, permissions, live event propagation and broker-aware backup/restore. Identity also provides explicit operator commands (`--suspend-account <id> --expected-version <n>` and `--reactivate-account <id> --expected-version <n>`) that call the same versioned lifecycle service, revoke grants and rotate the security stamp; they return clear conflict/terminal/idempotent results and are not HTTP administration endpoints. Signed-in users can request self-service deletion from the account drawer through an Identity-owned form protected by CSRF and password confirmation; successful deletion signs out the Identity session, hides the profile from public delivery through the event projection and blocks future sign-in. **Still pending:** permanent erasure/retention workflow and cancellation policy for deletion-requested accounts.
+- Identity owns `Active`/`Suspended`/`DeletionRequested`, a monotonic `AccountVersion`, and terminal deletion-requested behavior. Existing accounts migrated as `Active` at version 1.
+- Issued user tokens carry `ourspace:account_version`; Identity login/authorize/token grants reject non-active, unconfirmed or stale-version accounts.
+- Internal service contracts: `GET /internal/v1/accounts/{accountId}/eligibility?accountVersion=N` and `GET /internal/v1/accounts/{accountId}/status`. Responses contain only account ID, status, version and derived eligibility; never email/password data.
+- Separate client-credentials clients: `ourspace-profiles-service`, `ourspace-bff-service`, `ourspace-social-graph-service` (scope `ourspace.account-eligibility`, audience `ourspace.identity`). Browser and worker clients cannot obtain the service scope.
+- Profiles, BFF and Social Graph use explicit eligibility ports with HTTP adapters that cache only service access tokens until shortly before expiry; test hosts replace the ports with fakes. Eligibility decisions themselves are never cached.
+- Every private Profiles operation authorizes through `ProfileAccess`: live eligibility + account-version check before ownership/action; missing, inactive, unconfirmed or stale accounts receive 401, unavailable authority receives 503. Private BFF routes enforce the same check; ineligible/stale sessions are removed (401) and outage preserves the otherwise-valid session (503).
+- Social Graph uses live eligibility for callers and the status endpoint for request targets (Active + confirmed); unavailable authority fails closed with 503.
+- Identity commits account state/version, SecurityStamp rotation, protocol-grant revocation and an outbox event in one transaction. A background dispatcher publishes persistent messages with publisher confirms and marks rows processed only after confirmation.
+- Profiles and BFF consume separate durable queues with inbox deduplication, version cursors and atomic projection updates. Profiles hides `Suspended` and `DeletionRequested` profiles from public delivery and restores visibility on `Active`; BFF removes only sessions older than the incoming event version.
+- Operator commands (`--suspend-account`, `--reactivate-account`, `--replay-outbox`) and self-service password-confirmed, CSRF-protected deletion are implemented.
+- Deployment uses TLS-only RabbitMQ (port 5671), persistent broker data, least-privilege publisher/consumer users and admin-only topology provisioning. Local backup format version 3 includes all databases and broker state.
 
-The first increment passes the backend quality gate (7 unit tests and 18 integration tests, including real browser authentication), warning-free analyzers, ESLint and formatting checks. The PostgreSQL tests cover six concurrent creates and upgrading historical duplicate data with equal timestamps.
-
-The real Docker browser scenario also passes, including duplicate-profile rejection, loading the original profile and session survival through container recreation. The local upgrade preserved all five pre-existing profiles (three active, two archived). A pre-upgrade backup was created under the ignored `.local/backups/2026-10-20T11-24-03.838Z` directory.
-
-Archival resolves historical duplicate profiles; it is separate from account suspension or a deletion request. Archived rows are not automatically reactivated. Rolling the migration back removes the archival marker and makes the historical profiles visible again; rollback is an explicit operator decision, not an automatic recovery step.
+Historical first-increment note: the one-active-profile migration preserved historical duplicate profiles as archived rows, keeping the oldest active profile (equal timestamps ordered by profile ID); archived rows are excluded from lookups and not automatically reactivated. The PostgreSQL backend gate now covers **80 unit tests + 84 integration tests** (2026-12-17), including the lifecycle/social-graph/browser scenarios.
 
 ## Ownership and relationships
 
-Identity owns accounts and their stable GUID identifiers. Profiles owns profile rows referencing those GUIDs. The BFF owns browser sessions. There are no cross-database foreign keys, joins or application credentials granting access to another service's tables. Each service enforces its local constraints and communicates through authenticated contracts.
+Identity owns accounts, lifecycle state/version, password/security stamps, protocol grants and lifecycle outbox rows. Profiles owns profile rows and its local status projection. The BFF owns browser sessions and its local status/session-version projection. Social Graph owns friendships/requests/blocks in its own database. There are no cross-database foreign keys, joins or application credentials granting access to another service's tables.
 
-Profile cardinality is one active profile per account. A filtered unique index on OwnerId where IsArchived is false enforces this under concurrent requests. The database transaction containing profile creation and its outbox record either commits both or neither.
+Profile cardinality is one active profile per account, enforced by a PostgreSQL filtered unique index on `OwnerId` where `IsArchived` is false. Duplicate creation returns 409. Profile creation and its internal outbox row commit together; general feed-event dispatch for profile records is not implemented yet.
 
 ## Approved lifecycle behavior
 
-| State                      | Sign-in                                            | Private profile operations            | Data                              |
-| -------------------------- | -------------------------------------------------- | ------------------------------------- | --------------------------------- |
-| Active and email confirmed | Allowed, subject to ordinary authentication checks | Allowed for the owner                 | Retained                          |
-| Suspended                  | Blocked                                            | Blocked                               | Retained                          |
-| Deletion requested         | Blocked                                            | Blocked; profile hidden from delivery | Retained pending erasure workflow |
+| State                      | Sign-in                                  | Private operations | Public profile visibility                    | Data                              |
+| -------------------------- | ---------------------------------------- | ------------------ | -------------------------------------------- | --------------------------------- |
+| Active and email confirmed | Allowed, subject to ordinary auth checks | Allowed for owner  | Eligible (subject to publication/moderation) | Retained                          |
+| Suspended                  | Blocked                                  | Blocked            | Hidden                                       | Retained                          |
+| Deletion requested         | Blocked                                  | Blocked            | Hidden                                       | Retained pending erasure workflow |
 
-Suspension can be reversed by an operator. Deletion requested is terminal for this first milestone; cancellation and permanent erasure require a separate retention and recovery decision. Password reset never reactivates a suspended account. Initial operator controls will use an Identity-owned command, not an unauthenticated administration endpoint. Self-service deletion requires a signed-in account, password confirmation and CSRF protection.
+Suspension is reversible by an operator. Deletion requested is terminal for this milestone; cancellation and permanent erasure require a separate retention/recovery decision. Password reset never reactivates a suspended account. Self-service deletion requires a signed-in account, password confirmation and CSRF protection.
 
-Every eligibility-changing operation increments a monotonically increasing account version. Sessions and user tokens carry that version. Returning an account to Active does not restore sessions issued before suspension. Changes use an expected version to reject concurrent stale operator actions. Repeating an already-applied transition is idempotent.
+Every eligibility-changing operation increments the monotonic account version. Returning an account to Active does not restore sessions issued before suspension. Changes require an expected version and reject concurrent stale operator actions; repeating the already-applied transition is idempotent.
 
 ## Authoritative checks
 
-Profiles and the BFF obtain separate service credentials and use Identity's OAuth client-credentials flow to call a minimal internal account-eligibility endpoint. Browser clients cannot request this service scope. Identity validates the intended audience, scope and calling service; its response contains no email or password data.
+The service clients use OAuth client credentials (`grant_type=client_credentials`) at `<Identity:Issuer>/connect/token` with `scope=ourspace.account-eligibility`, then call Identity with bearer tokens. Identity validates audience `ourspace.identity`, scope, client ID and `sub == client_id`, and restricts the internal policy to the three service clients. The browser client (`ourspace-bff`) requests user scopes (`openid profile offline_access ourspace.profiles ourspace.social-graph`); the worker client (`ourspace-worker`) requests only `ourspace.worker`.
 
-Private operations check current eligibility and the caller's account version. Missing accounts, inactive status, unconfirmed email and obsolete versions deny access. An unavailable authority returns a service-unavailable result without granting access or deleting otherwise-valid sessions. Do not cache eligibility until a bounded revocation delay has been explicitly agreed. Service access tokens may be cached until shortly before expiry.
+Internal endpoint behavior:
 
-These checks are independent of RabbitMQ delivery. A delayed event cannot authorize an operation for a suspended account. There is no distributed transaction across a status check and a Profiles commit; an operation already in flight may finish as suspension occurs. Consumers and delivery checks must still prevent subsequent exposure. Stronger in-flight cancellation guarantees would require another protocol and explicit research.
+- `GET /internal/v1/accounts/{accountId}/eligibility?accountVersion=N`: requires positive `accountVersion`; returns 404 for unknown account, 400 for missing/invalid version, otherwise 200 `{accountId, status, version, eligible}` where `eligible = Active + EmailConfirmed + version == N`.
+- `GET /internal/v1/accounts/{accountId}/status`: no caller version query; returns 404 for unknown account, 200 snapshot with `eligible = Active + EmailConfirmed` for existing accounts.
+
+Private operations check current eligibility and the caller's account version. Missing/inactive/unconfirmed/stale accounts deny; unavailable authority returns 503 without granting access or deleting otherwise-valid sessions. There is no distributed transaction between the live check and a service commit; an operation already in flight may finish as suspension occurs. Delivery checks and consumers still prevent subsequent exposure. Stronger in-flight cancellation would require another protocol and explicit research.
 
 ## Durable events
 
-Identity commits the account change, grant revocation and an outbox event in its own database transaction. Its dispatcher publishes persistent messages with publisher confirms and marks an outbox row processed only after confirmation. An uncertain acknowledgement can cause redelivery; delivery is at least once.
+### Wire contract
 
-An account-lifecycle event carries event ID, event type, schema version, producer, account ID, account version, UTC occurrence time, correlation/causation identifiers and the resulting status snapshot. It carries no credentials or unnecessary personal data. Full status snapshots allow consumers to handle version gaps without applying stale transitions.
+Protocol constants (`services/shared/OurSpace.Hosting/AccountLifecycleEvents.cs`):
 
-Profiles and BFF have separate durable queues. Each consumer commits its inbox record and local changes atomically, then acknowledges the broker message. Event IDs deduplicate retries; an account-version cursor prevents older events overwriting newer state. The BFF removes only sessions older than the incoming account version, so a delayed suspension event cannot remove a fresh session issued after reactivation. Profiles keeps a local status projection for visibility decisions; it does not own account status.
+| Item                         | Value                                                                        |
+| ---------------------------- | ---------------------------------------------------------------------------- |
+| Exchange                     | `ourspace.account-lifecycle` (durable topic)                                 |
+| Routing key                  | `account.status-changed`                                                     |
+| Event type                   | `identity.account-status-changed.v1`                                         |
+| Schema version / producer    | `1` / `identity`                                                             |
+| Profiles queue               | `ourspace.profiles.account-lifecycle`                                        |
+| BFF queue                    | `ourspace.bff.account-lifecycle`                                             |
+| Retry / dead-letter suffixes | `.retry` / `.dead` (for example `ourspace.profiles.account-lifecycle.retry`) |
 
-Malformed or unsupported events go to a dead-letter queue; transient failures have bounded retries and observable failure state. Recovery must cover replay and projection rebuilding. Broker storage is persistent, but a single local container is not a highly available deployment. Backups must address the relationship between processed outbox rows and broker state; restoring only databases must not silently lose previously dispatched events.
+Event body is JSON (camelCase, UTF-8) with the envelope:
 
-## Deployment and test requirements for the remaining increment
+```json
+{
+  "eventId": "00000000-0000-0000-0000-000000000000",
+  "eventType": "identity.account-status-changed.v1",
+  "schemaVersion": 1,
+  "producer": "identity",
+  "accountId": "00000000-0000-0000-0000-000000000000",
+  "accountVersion": 2,
+  "occurredAt": "2026-12-17T00:00:00Z",
+  "correlationId": "trace-or-caller-id",
+  "causationId": null,
+  "status": "Suspended"
+}
+```
 
-- Pin RabbitMQ and its .NET client; persist broker data and use TLS with the generated local CA. Preserve all existing database passwords, signing keys and data-protection keys when upgrading local configuration.
-- Give Identity publish permission and each consumer permission only for its own queue. Keep administration credentials out of application configuration.
-- Keep lifecycle rules, eligibility checks and event handlers independently testable. Test fakes replace explicit ports in test hosts; production startup must require real dependencies.
-- Exercise suspension, reactivation, deletion requests, old-cookie/token replay, authority failure and version conflicts through real authentication.
-- Exercise duplicate/out-of-order events, consumer rollback, publisher uncertainty, poison messages, broker outages/restart and recovery with real PostgreSQL and RabbitMQ.
-- Back up the current local deployment before applying migrations. Run the full backend gate and real Docker browser scenario before declaring this milestone complete.
+- Allowed `status` values: `Active`, `Suspended`, `DeletionRequested`. Account ID/version/status are the only domain payload; no credentials or personal data.
+- AMQP message properties: `content_type=application/json`, persistent delivery, `message_id=eventId`, `correlation_id`, `type=eventType`, `app_id=producer`, timestamp = occurrence time. Publisher uses publisher confirms and marks the outbox row processed only after confirmation; an uncertain ack can cause redelivery (at least once).
+- Outbox dispatcher selects pending rows ordered by `OccurredAt, EventId` in batches (`Outbox:BatchSize` default 50), increments `AttemptCount`/`LastAttemptAt`, sets `LastError` (truncated to 2000 chars) on failure and leaves rows pending for retry; poll interval default 1000 ms.
+
+### Consumption, retries and replay
+
+- Each consumer has a durable queue bound to the exchange/routing key plus a `.retry` queue (declared with dead-letter exchange `""` and routing key equal to the main queue; retried messages are republished there with per-message expiration `RetryDelayMilliseconds`, then expire back to the main queue) and a `.dead` queue. Broker topology is created by the migration admin job; each consumer user has no configure permission and can write/read only its own three queues.
+- Consumer delivery handles JSON parse/envelope/shape validation. Malformed or unsupported events go directly to `.dead`; transient exceptions retry up to `MaxRetries` (default 5) with `x-retry-count`/`x-error` headers before dead-lettering; prefetch defaults to 10; the consumer reconnects with a one-second delay on broker failures and acknowledges only after durable handling.
+- Profiles records the event ID in `AccountLifecycleInboxMessages` and updates `AccountStatusProjections` only when no projection exists or incoming `AccountVersion` is newer; inbox + projection commit atomically, then the message is acked. Projection status hides both `Suspended` and `DeletionRequested` public profiles and restores on `Active`.
+- BFF records the same inbox/projection atomically and, when an event is applied, deletes sessions for that account whose captured `AccountVersion` is lower than the event version. A delayed event cannot remove a session issued after reactivation. Older/equal-version events are recorded as seen but do not overwrite newer projections or delete newer sessions.
+- `docker compose -f infra/compose.yml run --rm --no-deps identity --replay-outbox` calls `ReplayAllAsync`, re-publishing every retained outbox row without changing processed state. Consumers deduplicate event IDs and reject stale versions, making replay safe for projection rebuild; clearing stale projection/inbox state before replay is an operator recovery action. There is no separate HTTP projection-rebuild endpoint.
+
+## Account forms and operator commands
+
+Identity account routes (antiforgery-protected forms unless GET):
+
+- `GET/POST /account/register` — public registration; generic response; sends confirmation email only when eligible.
+- `GET/POST /account/confirm` — confirm email token.
+- `GET/POST /account/login` — confirmed Active accounts only; preserves safe local return URL and lockout feedback.
+- `GET/POST /account/forgot` — generic recovery response; sends reset link for confirmed accounts.
+- `GET/POST /account/reset` — reset password, clear lockout/failed attempts and revoke protocol grants.
+- `GET/POST /account/delete` — signed-in Active account only; password confirmation required; transitions to `DeletionRequested` through the same versioned lifecycle service, revokes grants/rotates stamp/outbox, signs out Identity cookie and returns a deletion-requested page. A `DeletionRequested` account sees the already-requested page; unauthenticated GET redirects to Identity login with local return URL.
+- `GET /connect/authorize`, `POST /connect/token` (client credentials + authorization code/PKCE), `GET/POST /connect/logout` — OpenIddict protocol endpoints.
+- `GET /` redirects to the BFF origin; health probes `/health/live`, `/health/ready`.
+- BFF helper `GET /bff/account/delete?locale=` redirects to Identity `/account/delete` preserving `en`/`ro` locale.
+
+Operator CLI (run inside the Identity container or `dotnet run` with the Identity project/configuration):
+
+```text
+--suspend-account <account-guid> --expected-version <n> [--correlation-id <id>]
+--reactivate-account <account-guid> --expected-version <n> [--correlation-id <id>]
+--replay-outbox
+```
+
+- Action and expected version are required; correlation ID is optional 1–100 printable characters. Unknown/missing/malformed arguments exit code 2 with usage; transition conflicts/terminal errors/DB errors exit code 1 with a clear message; success exits 0 and prints `Account <id> status=<Status> version=<n> changed=<true|false>`. Repeating the already-applied state is idempotent (`changed=false`, exit 0). These are explicit local commands, never HTTP admin endpoints.
+- Replay cannot be combined with operator action arguments and exits nonzero with an error if both are requested.
+
+## Deployment and verification
+
+- RabbitMQ pinned `4.2-management-alpine` with persistent volume, TLS-only AMQP on 5671 (no 5672 listener), generated local CA certificate, least-privilege users and admin credentials restricted to broker/migration configuration. Local deployment upgrade preserves existing passwords/keys/CA and adds missing secrets/settings additively.
+- `scripts/test-docker.mjs` verifies TLS listener, permissions, tenant queues/consumers, live Identity outbox→Profiles/BFF projection propagation, operator suspend/reactivate, old-cookie replay rejection, self-service deletion and projection updates, plus backup/restore and runtime-role privilege flags.
+- Backend tests cover duplicate/out-of-order events, consumer rollback, publisher uncertainty, poison messages, bounded retries, dead-letter queues, broker restart/reconnect, replay, real PostgreSQL projections and real browser authentication. The full gate on 2026-12-17 passed 80 unit + 84 integration tests, warning-free build/analyzers and formatting; the runtime gate passed 108 unit + 31 spike + 2 browser tests.
+- Still pending: permanent erasure/retention period, cancellation/terminal-deletion policy, and how deletion propagates to service-owned social graph/profile data (retain, anonymize, or erase) once that policy is chosen. Do not describe deletion-requested accounts as permanently erased.
 
 References: [RabbitMQ acknowledgements and publisher confirms](https://www.rabbitmq.com/docs/confirms), [OpenIddict flow selection](https://documentation.openiddict.com/guides/choosing-the-right-flow.html).

@@ -2,42 +2,6 @@ using System.Text.Json;
 
 namespace OurSpace.Profiles.Domain;
 
-public enum GenerationRunStatus
-{
-    /// <summary>Waiting for a worker to make the next model call (initial generation or a repair).</summary>
-    Queued,
-
-    /// <summary>A worker holds the lease and is calling the model.</summary>
-    Generating,
-
-    /// <summary>A candidate revision is being validated by an ordinary build job; no lease is held.</summary>
-    Building,
-
-    Succeeded,
-    Failed,
-
-    /// <summary>The model-call or token budget ran out before a valid layout was produced.</summary>
-    Exhausted,
-
-    Cancelled,
-}
-
-public enum GenerationStepOutcome
-{
-    /// <summary>The model produced a well-formed candidate; it became a revision and a build job.</summary>
-    Candidate,
-
-    /// <summary>The model's reply could not be used as a source bundle (malformed, oversized, refused).</summary>
-    InvalidOutput,
-
-    /// <summary>The provider call itself failed (network, rate limit, authentication, server error).</summary>
-    ProviderError,
-}
-
-/// <summary>What a worker reports after one model call. Token counts are as reported by the provider.</summary>
-public sealed record GenerationStepReport(
-    string Provider, string Model, string PromptVersion, int InputTokens, int OutputTokens, int LatencyMs, string Diagnostics);
-
 /// <summary>
 /// One bounded AI generation: an initial model call followed by repairs driven by validator diagnostics, until a
 /// candidate builds successfully or the budget is spent. Every candidate becomes an immutable revision (origin ai
@@ -364,73 +328,4 @@ public sealed class GenerationRun
 
     private static string Exhausted(string message) =>
         $$"""[{"code":"GENERATION_BUDGET_EXHAUSTED","severity":"error","message":"{{message}}","path":"","recommendation":"Edit the layout manually or try a simpler description."}]""";
-}
-
-public sealed class GenerationStep
-{
-    private GenerationStep() { }
-
-    public Guid Id { get; private set; }
-    public Guid RunId { get; private set; }
-    public int Number { get; private set; }
-
-    /// <summary>generate or repair.</summary>
-    public string Kind { get; private set; } = string.Empty;
-
-    public long FencingToken { get; private set; }
-    public string WorkerId { get; private set; } = string.Empty;
-    public string? Outcome { get; private set; }
-    public string? Provider { get; private set; }
-    public string? Model { get; private set; }
-    public string? PromptVersion { get; private set; }
-    public int InputTokens { get; private set; }
-    public int OutputTokens { get; private set; }
-    public int LatencyMs { get; private set; }
-    public Guid? RevisionId { get; private set; }
-    public Guid? BuildJobId { get; private set; }
-
-    /// <summary>Terminal status of the candidate's build, once known.</summary>
-    public string? BuildOutcome { get; private set; }
-
-    public string Diagnostics { get; private set; } = "[]";
-    public DateTimeOffset StartedAt { get; private set; }
-    public DateTimeOffset? FinishedAt { get; private set; }
-
-    internal static GenerationStep Start(Guid id, Guid runId, int number, string kind, long fencingToken, string workerId, DateTimeOffset now) =>
-        new() { Id = id, RunId = runId, Number = number, Kind = kind, FencingToken = fencingToken, WorkerId = workerId, StartedAt = BuildJob.Truncate(now) };
-
-    internal void Finish(GenerationStepOutcome outcome, GenerationStepReport report, Guid? revisionId, Guid? buildJobId, DateTimeOffset now)
-    {
-        Outcome = outcome switch
-        {
-            GenerationStepOutcome.Candidate => "candidate",
-            GenerationStepOutcome.InvalidOutput => "invalid_output",
-            _ => "provider_error",
-        };
-        Provider = report.Provider;
-        Model = report.Model;
-        PromptVersion = report.PromptVersion;
-        InputTokens = report.InputTokens;
-        OutputTokens = report.OutputTokens;
-        LatencyMs = report.LatencyMs;
-        Diagnostics = report.Diagnostics;
-        RevisionId = revisionId;
-        BuildJobId = buildJobId;
-        FinishedAt = BuildJob.Truncate(now);
-    }
-
-    internal void Abandon(DateTimeOffset now)
-    {
-        if (Outcome is not null) return;
-        Outcome = "abandoned";
-        FinishedAt = BuildJob.Truncate(now);
-    }
-
-    internal void RecordBuild(BuildJobStatus status) => BuildOutcome = status.ToString().ToLowerInvariant();
-}
-
-/// <summary>A generation request the rules do not accept (HTTP 422).</summary>
-public sealed class GenerationRejectedException(string code, string message) : Exception(message)
-{
-    public string Code { get; } = code;
 }

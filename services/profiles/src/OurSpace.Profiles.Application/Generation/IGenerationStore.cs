@@ -20,13 +20,3 @@ public interface IGenerationStore
     /// <summary>Persists run changes, plus a new candidate revision and its build job when given, in one transaction.</summary>
     Task SaveAsync(GenerationRun run, ProfileRevision? revision, BuildJob? build, CancellationToken cancellationToken);
 }
-
-public sealed class GenerationSettings
-{
-    public int MaxModelCalls { get; set; } = GenerationRun.DefaultMaxModelCalls;
-    public int MaxTokensPerRun { get; set; } = GenerationRun.DefaultMaxTokens;
-    public int MaxRunsPerOwnerPerDay { get; set; } = 20;
-}
-
-/// <summary>The caller has reached a usage limit (HTTP 429).</summary>
-public sealed class GenerationLimitException(string message) : Exception(message);

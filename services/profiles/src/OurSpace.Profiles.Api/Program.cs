@@ -157,132 +157,10 @@ app.MapGet("/health/ready", async (ProfilesDbContext database, CancellationToken
         : Results.StatusCode(StatusCodes.Status503ServiceUnavailable)).AllowAnonymous();
 
 var profiles = app.MapGroup("/api/v1/profiles").RequireAuthorization("StableUser");
-profiles.MapPost("/", async (CreateProfileRequest request, ProfileOperations operations, CancellationToken cancellationToken) =>
-{
-    if (request.DisplayName is null)
-    {
-        return Results.ValidationProblem(new Dictionary<string, string[]> { ["displayName"] = ["Display name is required."] });
-    }
-
-    var profile = await operations.CreateAsync(
-        request.DisplayName, request.Bio ?? string.Empty, request.Handle, cancellationToken);
-    return Results.Created($"/api/v1/profiles/{profile.Id}", profile);
-});
-profiles.MapGet("/me", async (ProfileOperations operations, CancellationToken cancellationToken) =>
-{
-    var profile = await operations.GetMyAsync(cancellationToken);
-    return profile is null ? Results.NotFound() : Results.Ok(profile);
-});
-profiles.MapPut("/me", async (UpdateProfileRequest request, ProfileOperations operations, CancellationToken cancellationToken) =>
-{
-    if (request.DisplayName is null)
-    {
-        return Results.ValidationProblem(new Dictionary<string, string[]> { ["displayName"] = ["Display name is required."] });
-    }
-
-    var profile = await operations.UpdateMyAsync(
-        request.DisplayName, request.Bio ?? string.Empty, request.Handle, cancellationToken);
-    return profile is null ? Results.NotFound() : Results.Ok(profile);
-});
-profiles.MapPut("/me/handle", async (UpdateHandleRequest request, ProfileOperations operations, CancellationToken cancellationToken) =>
-{
-    if (string.IsNullOrWhiteSpace(request.Handle))
-    {
-        return Results.ValidationProblem(new Dictionary<string, string[]> { ["handle"] = ["Username is required."] });
-    }
-
-    var profile = await operations.UpdateHandleAsync(request.Handle, cancellationToken);
-    return profile is null ? Results.NotFound() : Results.Ok(profile);
-});
-profiles.MapGet("/{profileId:guid}", async (Guid profileId, ProfileOperations operations, CancellationToken cancellationToken) =>
-{
-    var profile = await operations.GetAsync(profileId, cancellationToken);
-    return profile is null ? Results.NotFound() : Results.Ok(profile);
-});
+profiles.MapProfileEndpoints();
 profiles.MapProfileDirectoryEndpoints();
-profiles.MapGet("/{profileId:guid}/content", async (Guid profileId, HttpContext context, ContentOperations operations, CancellationToken cancellationToken) =>
-{
-    var content = await operations.GetAsync(profileId, cancellationToken);
-    if (content is null) return Results.NotFound();
-    context.Response.Headers.ETag = "\"" + content.Version.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\"";
-    return Results.Ok(content);
-});
-profiles.MapPut("/{profileId:guid}/content", async (Guid profileId, HttpContext context, ContentOperations operations, CancellationToken cancellationToken) =>
-{
-    var ifMatch = context.Request.Headers.IfMatch.ToString();
-    if (string.IsNullOrWhiteSpace(ifMatch)) return Results.StatusCode(StatusCodes.Status428PreconditionRequired);
-    var version = ParseIfMatch(ifMatch);
-    if (version is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["If-Match"] = ["If-Match must be a strong entity tag with a numeric version."] });
-    var (content, error) = await BoundedJson.ReadAsync<ProfileContent>(context, BoundedJson.ContentRequestBytes);
-    if (error is not null) return error;
-    var normalized = content!.Normalize();
-    normalized.Validate();
-    var updated = await operations.UpdateAsync(profileId, version.Value, normalized, cancellationToken);
-    if (updated is null) return Results.NotFound();
-    context.Response.Headers.ETag = "\"" + updated.Version.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\"";
-    return Results.Ok(updated);
-});
-profiles.MapPost("/{profileId:guid}/revisions", async (Guid profileId, HttpContext context, RevisionOperations operations, CancellationToken cancellationToken) =>
-{
-    var (request, error) = await BoundedJson.ReadAsync<CreateRevisionRequest>(context, BoundedJson.RevisionRequestBytes);
-    if (error is not null) return error;
-    var manifest = request!.Source?.Manifest;
-    var files = request.Source?.Files;
-    var missing = new Dictionary<string, string[]>();
-    if (manifest?.SchemaVersion is null) missing["source.manifest.schemaVersion"] = ["Required."];
-    if (manifest?.RuntimeVersion is null) missing["source.manifest.runtimeVersion"] = ["Required."];
-    if (manifest?.PolicyVersion is null) missing["source.manifest.policyVersion"] = ["Required."];
-    if (manifest?.EntryPoint is null) missing["source.manifest.entryPoint"] = ["Required."];
-    var documentAuthoring = manifest?.SchemaVersion == SourceBundleV2.SchemaVersionV2 &&
-        manifest.Authoring == SourceBundleV2.AuthoringDocument;
-    if (manifest?.SchemaVersion == SourceBundleV2.SchemaVersionV2 && manifest.Authoring is null)
-    {
-        missing["source.manifest.authoring"] = ["Required for profile-source-v2."];
-    }
-
-    if (documentAuthoring)
-    {
-        if (files?.ProfileJson is null) missing["source.files.profile.json"] = ["Required."];
-        if (files?.ProfileTsx is not null) missing["source.files.Profile.tsx"] = ["Not allowed in a document bundle."];
-        if (files?.StylesCss is not null) missing["source.files.styles.css"] = ["Not allowed in a document bundle."];
-    }
-    else
-    {
-        if (files?.ProfileTsx is null) missing["source.files.Profile.tsx"] = ["Required."];
-        if (files?.StylesCss is null) missing["source.files.styles.css"] = ["Required."];
-        if (files?.ProfileJson is not null) missing["source.files.profile.json"] = ["Not allowed in a code bundle."];
-    }
-
-    if (missing.Count > 0) return Results.ValidationProblem(missing);
-
-    RevisionResponse? revision;
-    if (manifest!.SchemaVersion == SourceBundleV2.SchemaVersionV2)
-    {
-        var source = SourceBundleV2.Create(manifest.SchemaVersion!, manifest.RuntimeVersion!, manifest.PolicyVersion!, manifest.EntryPoint!,
-            manifest.Authoring!, files!.ProfileJson ?? string.Empty, files.ProfileTsx ?? string.Empty, files.StylesCss ?? string.Empty);
-        revision = await operations.CreateV2Async(profileId, request.ParentRevisionId, source, cancellationToken);
-    }
-    else
-    {
-        revision = await operations.CreateManualAsync(profileId, request.ParentRevisionId,
-            new SourceManifestDto(manifest.SchemaVersion!, manifest.RuntimeVersion!, manifest.PolicyVersion!, manifest.EntryPoint!, SourceBundleV2.AuthoringCode),
-            files!.ProfileTsx!, files.StylesCss!, cancellationToken);
-    }
-
-    return revision is null
-        ? Results.NotFound()
-        : Results.Created($"/api/v1/profiles/{profileId}/revisions/{revision.Id}", revision);
-});
-profiles.MapGet("/{profileId:guid}/revisions", async (Guid profileId, string? cursor, int? limit, RevisionOperations operations, CancellationToken cancellationToken) =>
-{
-    var page = await operations.ListAsync(profileId, cursor, limit, cancellationToken);
-    return page is null ? Results.NotFound() : Results.Ok(page);
-});
-profiles.MapGet("/{profileId:guid}/revisions/{revisionId:guid}", async (Guid profileId, Guid revisionId, RevisionOperations operations, CancellationToken cancellationToken) =>
-{
-    var revision = await operations.GetAsync(profileId, revisionId, cancellationToken);
-    return revision is null ? Results.NotFound() : Results.Ok(revision);
-});
+profiles.MapContentEndpoints();
+profiles.MapRevisionEndpoints();
 app.MapGroup("/api/v1").RequireAuthorization("StableUser").MapCreatorBuildEndpoints();
 app.MapGroup("/internal/v1/build-jobs").RequireAuthorization(BuildEndpoints.WorkerPolicy).MapWorkerEndpoints();
 app.MapGroup("/api/v1").RequireAuthorization("StableUser").MapCreatorGenerationEndpoints();
@@ -298,16 +176,6 @@ app.MapAvatarContent();
 app.MapPublicProfileApi();
 app.MapPublicArtifact();
 app.Run();
-
-static int? ParseIfMatch(string value)
-{
-    var text = value.Trim();
-    if (text.StartsWith("W/", StringComparison.Ordinal)) return null;
-    if (text.Length >= 2 && text[0] == '"' && text[^1] == '"') text = text[1..^1];
-    return int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var version) && version > 0
-        ? version
-        : null;
-}
 
 #pragma warning disable CA1050 // Top-level entry-point hook for the ASP.NET Core test host.
 public partial class Program;

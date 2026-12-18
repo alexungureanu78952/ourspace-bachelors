@@ -164,6 +164,7 @@ export type Translations = {
     language: string;
     deleteAccount: string;
     friends: string;
+    pendingFriendRequests: string;
   };
   friends: {
     title: string;
@@ -175,6 +176,7 @@ export type Translations = {
     searching: string;
     noResults: string;
     searchFailed: string;
+    retry: string;
     addFriend: string;
     sending: string;
     requested: string;
@@ -205,6 +207,9 @@ export type Translations = {
     unblocked: string;
     unknownPerson: string;
     actionFailed: string;
+    interactionBlocked: string;
+    targetUnavailable: string;
+    requestChanged: string;
     since: string;
     loadError: string;
   };
@@ -614,6 +619,7 @@ const translations: Record<Locale, Translations> = {
       language: 'Language',
       deleteAccount: 'Delete account',
       friends: 'Friends',
+      pendingFriendRequests: 'Pending friend requests',
     },
     friends: {
       title: 'Friends',
@@ -626,6 +632,7 @@ const translations: Record<Locale, Translations> = {
       searching: 'Searching…',
       noResults: 'No people found.',
       searchFailed: 'Search failed. Try again.',
+      retry: 'Try again',
       addFriend: 'Add friend',
       sending: 'Sending…',
       requested: 'Requested',
@@ -656,6 +663,9 @@ const translations: Record<Locale, Translations> = {
       unblocked: 'Account unblocked.',
       unknownPerson: 'Unavailable user',
       actionFailed: 'Something went wrong. Try again.',
+      interactionBlocked: 'You cannot interact with this account.',
+      targetUnavailable: 'This account is no longer available.',
+      requestChanged: 'This request can no longer be completed. Refresh and try again.',
       since: 'Since',
       loadError: 'Could not load your social graph.',
     },
@@ -1090,6 +1100,7 @@ const translations: Record<Locale, Translations> = {
       language: 'Limbă',
       deleteAccount: 'Șterge contul',
       friends: 'Prieteni',
+      pendingFriendRequests: 'Cereri de prietenie în așteptare',
     },
     friends: {
       title: 'Prieteni',
@@ -1102,6 +1113,7 @@ const translations: Record<Locale, Translations> = {
       searching: 'Se caută…',
       noResults: 'Nicio persoană găsită.',
       searchFailed: 'Căutarea nu a reușit. Încearcă din nou.',
+      retry: 'Reîncearcă',
       addFriend: 'Adaugă prieten',
       sending: 'Se trimite…',
       requested: 'Cerere trimisă',
@@ -1132,6 +1144,9 @@ const translations: Record<Locale, Translations> = {
       unblocked: 'Cont deblocat.',
       unknownPerson: 'Utilizator indisponibil',
       actionFailed: 'Ceva nu a mers bine. Încearcă din nou.',
+      interactionBlocked: 'Nu poți interacționa cu acest cont.',
+      targetUnavailable: 'Acest cont nu mai este disponibil.',
+      requestChanged: 'Această cerere nu mai poate fi finalizată. Reîncarcă și încearcă din nou.',
       since: 'Din',
       loadError: 'Nu s-a putut încărca lista de relații.',
     },

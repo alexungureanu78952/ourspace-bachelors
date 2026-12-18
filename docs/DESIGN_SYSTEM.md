@@ -25,7 +25,7 @@ Use semantic tokens in new trusted UI. Avoid literal colors except inside the pr
 
 ## Layout and navigation
 
-- **Top bar / drawer only:** the authenticated shell has a single burger button in the top bar; navigation and account controls live in the left slide-out drawer. No top-bar nav/links. The drawer contains brand/profile, Friends, Moderation (admin only), Appearance, Language, Delete account and Sign out; it closes on navigation/backdrop/Escape with focus return.
+- **Top bar / drawer only:** the authenticated shell has a single burger button in the top bar; navigation and account controls live in the left slide-out drawer. No top-bar nav/links. The drawer contains brand/profile, Friends (with a compact pending-request count badge when nonzero), Moderation (admin only), Appearance, Language, Delete account and Sign out; it closes on navigation/backdrop/Escape with focus return.
 - **Noise budget:** one primary action per area, progressive disclosure for advanced forms (validation/moderation review, restore confirmation, moderation detail), and status/notice text rather than toast spam.
 - **Dashboard/editor grids:** width-constrained readable columns; two-column dashboard/editor grids from `960px`, single column below; editor preview stays sticky on wide screens while controls scroll (`os-dashboard-grid`, `os-editor-grid`).
 - **Public profile surface:** `/p/{handle}` is a minimal top bar (brand, current profile name/avatar, create-your-own link, theme toggle) around a full-height sandboxed iframe; it does not use the authenticated drawer.

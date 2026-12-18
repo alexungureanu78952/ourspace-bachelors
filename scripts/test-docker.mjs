@@ -242,6 +242,16 @@ try {
   assert.equal(savedDocument.theme.palette.accent, '#ff2d95');
   assert.equal(savedDocument.theme.background.kind, 'pattern');
   assert.equal(savedDocument.theme.background.pattern, 'checker');
+  await page.goto(app + '/editor');
+  await page.getByRole('heading', { name: 'Design your page' }).waitFor();
+  await page.getByRole('tab', { name: 'Styles' }).click();
+  assert.equal(
+    await page.getByRole('button', { name: /Scene Queen/ }).getAttribute('aria-pressed'),
+    'true',
+    'Reloaded editor must show the persisted style as selected.',
+  );
+  await page.getByRole('tab', { name: 'Theme' }).click();
+  assert.equal(await page.getByLabel('Colours: Accent').inputValue(), '#ff2d95');
   console.log('Editor styles, pattern build, persistence and accessibility checks passed.');
 
   // Social graph through the trusted UI, BFF, Identity live eligibility and social-graph outbox/RabbitMQ.
@@ -517,6 +527,60 @@ try {
   await login(replacement);
   await page.waitForURL(app + '/profile');
   const operatorUserId = (await (await page.request.get(app + '/bff/me')).json()).userId;
+  const incomingRequestId = crypto.randomUUID();
+  const [pairLow, pairHigh] =
+    socialTarget < operatorUserId ? [socialTarget, operatorUserId] : [operatorUserId, socialTarget];
+  compose(
+    'exec',
+    '-T',
+    'social-graph-db',
+    'psql',
+    '-U',
+    'ourspace_social_graph',
+    '-d',
+    'ourspace_social_graph',
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-c',
+    'INSERT INTO "FriendRequests" ("Id","RequesterId","AddresseeId","UserLowId","UserHighId","Status","CreatedAt") VALUES ' +
+      "('" +
+      incomingRequestId +
+      "','" +
+      socialTarget +
+      "','" +
+      operatorUserId +
+      "','" +
+      pairLow +
+      "','" +
+      pairHigh +
+      "','pending',now());",
+  );
+  await page.goto(app + '/friends');
+  await page.getByRole('heading', { name: 'Friends', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  const friendsLink = page.locator('aside[aria-label="Account menu"] a[href="/friends"]');
+  await friendsLink.locator('.os-drawer-badge').waitFor();
+  assert.equal(await friendsLink.locator('.os-drawer-badge').textContent(), '1');
+  assert.equal(
+    await friendsLink.locator('.os-drawer-badge').getAttribute('aria-label'),
+    'Pending friend requests: 1',
+  );
+  await page.keyboard.press('Escape');
+  const incomingPanel = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Incoming requests' }) });
+  await incomingPanel.getByText(targetDisplay, { exact: true }).waitFor();
+  await incomingPanel.getByRole('button', { name: 'Accept', exact: true }).click();
+  await page.getByRole('status').filter({ hasText: 'Friend request accepted.' }).waitFor();
+  assert.equal(await friendsLink.locator('.os-drawer-badge').count(), 0);
+  const friendsPanel = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Your friends' }) });
+  const friendRow = friendsPanel.locator('li').filter({ hasText: targetDisplay });
+  await friendRow.getByRole('button', { name: 'Remove', exact: true }).click();
+  await friendRow.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await page.getByRole('status').filter({ hasText: 'Friendship removed.' }).waitFor();
+  console.log('Incoming request badge, accept and remove friend UI flows passed.');
   const operatorSession = (await context.cookies(app)).find(
     (cookie) => cookie.name === '__Host-OurSpace.Bff',
   );

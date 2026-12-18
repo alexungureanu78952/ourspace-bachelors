@@ -722,9 +722,19 @@ export type PersonSearchResult = {
   relationship: RelationshipItem;
 };
 
+export class GraphApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'GraphApiError';
+  }
+}
+
 async function graphError(res: Response, fallback: string): Promise<Error> {
   const err = (await res.json().catch(() => ({}))) as { detail?: string; title?: string };
-  return new Error(err.detail ?? err.title ?? `${fallback} (${res.status}).`);
+  return new GraphApiError(err.detail ?? err.title ?? `${fallback} (${res.status}).`, res.status);
 }
 
 async function graphGet<T>(path: string): Promise<T> {

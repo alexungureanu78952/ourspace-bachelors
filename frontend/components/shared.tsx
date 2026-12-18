@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   assetUrl,
+  getIncomingFriendRequests,
   getMe,
   getModerationAccess,
   getMyProfile,
@@ -74,6 +75,8 @@ export function LanguageSwitcher() {
 
 // ── Shell ─────────────────────────────────────────────────────────────────────
 
+export const FRIENDS_CHANGED_EVENT = 'ourspace:friends-changed';
+
 export function Shell({
   user,
   children,
@@ -86,6 +89,7 @@ export function Shell({
   const { t, locale } = useTranslation();
   const pathname = usePathname();
   const [moderator, setModerator] = useState(false);
+  const [pendingRequests, setPendingRequests] = useState(0);
   const [profileName, setProfileName] = useState<string | null>(null);
   const [avatar, setAvatar] = useState<{ assetId: string; alt: string } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -112,6 +116,28 @@ export function Shell({
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadPending = (): void => {
+      getIncomingFriendRequests()
+        .then((items) => {
+          if (active) setPendingRequests(items.length);
+        })
+        .catch(() => {});
+    };
+    const onFriendsChanged = (event: Event): void => {
+      const count = (event as CustomEvent<{ count?: number }>).detail?.count;
+      if (typeof count === 'number') setPendingRequests(count);
+      else loadPending();
+    };
+    loadPending();
+    window.addEventListener(FRIENDS_CHANGED_EVENT, onFriendsChanged);
+    return () => {
+      active = false;
+      window.removeEventListener(FRIENDS_CHANGED_EVENT, onFriendsChanged);
+    };
+  }, [pathname]);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -212,11 +238,19 @@ export function Shell({
         </Link>
         <Link
           href="/friends"
-          className="os-drawer-link"
+          className="os-drawer-link os-drawer-friends-link"
           aria-current={pathname === '/friends' ? 'page' : undefined}
           onClick={() => setMenuOpen(false)}
         >
-          {t.shell.friends}
+          <span>{t.shell.friends}</span>
+          {pendingRequests > 0 && (
+            <span
+              className="os-drawer-badge"
+              aria-label={`${t.shell.pendingFriendRequests}: ${pendingRequests}`}
+            >
+              {pendingRequests}
+            </span>
+          )}
         </Link>
         {moderator && (
           <Link

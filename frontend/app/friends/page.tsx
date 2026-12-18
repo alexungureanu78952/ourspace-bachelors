@@ -12,6 +12,7 @@ import {
   getIncomingFriendRequests,
   getOutgoingFriendRequests,
   getProfileSummaries,
+  GraphApiError,
   removeFriend,
   searchPeople,
   sendFriendRequest,
@@ -28,6 +29,7 @@ import {
   Shell,
   Spinner,
   ErrorBanner,
+  FRIENDS_CHANGED_EVENT,
   accentBtn,
   ghostBtn,
   input,
@@ -86,6 +88,9 @@ export default function FriendsPage() {
     setFriends(loadedFriends);
     setBlocks(loadedBlocks);
     setProfiles(Object.fromEntries(summaries.map((summary) => [summary.ownerId, summary])));
+    window.dispatchEvent(
+      new CustomEvent(FRIENDS_CHANGED_EVENT, { detail: { count: loadedIncoming.length } }),
+    );
   }, []);
 
   useEffect(() => {
@@ -150,7 +155,7 @@ export default function FriendsPage() {
       setSearchNonce((value) => value + 1);
       setNotice(success);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : f.actionFailed);
+      setError(actionError(caught, f));
     } finally {
       setBusy(false);
     }
@@ -202,9 +207,16 @@ export default function FriendsPage() {
             </p>
           )}
           {!searching && searchError && (
-            <p role="alert" style={{ ...emptyText, color: 'var(--error-text)' }}>
-              {searchError}
-            </p>
+            <div role="alert" style={searchErrorRow}>
+              <p style={{ ...emptyText, color: 'var(--error-text)' }}>{searchError}</p>
+              <button
+                type="button"
+                style={ghostBtn}
+                onClick={() => setSearchNonce((value) => value + 1)}
+              >
+                {f.retry}
+              </button>
+            </div>
           )}
           {!searching && !searchError && searchedTerm && results.length === 0 && (
             <p role="status" aria-live="polite" style={emptyText}>
@@ -437,6 +449,18 @@ export default function FriendsPage() {
   );
 }
 
+function actionError(
+  caught: unknown,
+  t: ReturnType<typeof useTranslation>['t']['friends'],
+): string {
+  if (caught instanceof GraphApiError) {
+    if (caught.status === 403) return t.interactionBlocked;
+    if (caught.status === 404) return t.targetUnavailable;
+    if (caught.status === 409) return t.requestChanged;
+  }
+  return t.actionFailed;
+}
+
 function SearchResultRow({
   result,
   busy,
@@ -624,6 +648,15 @@ const hint = {
   color: 'var(--text-faint)',
   fontSize: 12,
   marginTop: 6,
+} satisfies React.CSSProperties;
+
+const searchErrorRow = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 10,
+  flexWrap: 'wrap',
+  marginTop: 10,
 } satisfies React.CSSProperties;
 
 const list = { listStyle: 'none', display: 'grid', gap: 10 } satisfies React.CSSProperties;

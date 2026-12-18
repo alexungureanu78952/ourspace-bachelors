@@ -102,6 +102,34 @@ function compileSafely(document: ProfileDocument): {
   }
 }
 
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return '[' + value.map(stableJson).join(',') + ']';
+  if (value !== null && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    return (
+      '{' +
+      Object.keys(record)
+        .sort()
+        .map((key) => JSON.stringify(key) + ':' + stableJson(record[key]))
+        .join(',') +
+      '}'
+    );
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
+function templateForDocument(
+  document: ProfileDocument,
+  content: ProfileContent,
+): string | undefined {
+  const catalog = catalogFromContent(content);
+  const target = stableJson(document);
+  return TEMPLATES.find(
+    (template) =>
+      stableJson(buildTemplateDocument(template, catalog, template.defaultTheme)) === target,
+  )?.id;
+}
+
 function defaultDocument(content: ProfileContent): ProfileDocument {
   const main: ProfileComponent[] = [
     {
@@ -273,15 +301,9 @@ function Editor({
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<GenerationMode>('plan');
   const [templateId, setTemplateId] = useState<string | null>(TEMPLATES[0].id);
-  const [galleryId, setGalleryId] = useState<string>(() => {
-    const catalog = catalogFromContent(content);
-    const match = TEMPLATES.find(
-      (template) =>
-        JSON.stringify(buildTemplateDocument(template, catalog, template.defaultTheme)) ===
-        JSON.stringify(initialDocument),
-    );
-    return match?.id ?? TEMPLATES[0]!.id;
-  });
+  const [galleryId, setGalleryId] = useState<string>(
+    () => templateForDocument(initialDocument, content) ?? TEMPLATES[0]!.id,
+  );
   const [alternatives, setAlternatives] = useState<string[]>([]);
   const [ideaNotice, setIdeaNotice] = useState('');
   const [galleryNotice, setGalleryNotice] = useState('');
@@ -475,7 +497,9 @@ function Editor({
         const latest = await getLatestRevision(profile.id);
         const json = latest?.source.files['profile.json'];
         if (json) {
-          setDocument(normalizeDocument(JSON.parse(json), content));
+          const updated = normalizeDocument(JSON.parse(json), content);
+          setDocument(updated);
+          setGalleryId(templateForDocument(updated, content) ?? galleryId);
           setRevisionId(latest?.id ?? null);
         }
       }
@@ -493,7 +517,9 @@ function Editor({
 
   function chooseIdea(json: string): void {
     try {
-      setDocument(normalizeDocument(JSON.parse(json), content));
+      const updated = normalizeDocument(JSON.parse(json), content);
+      setDocument(updated);
+      setGalleryId(templateForDocument(updated, content) ?? galleryId);
       setIdeaNotice(t.generation.ideaApplied);
       setSaved(false);
     } catch (caught) {

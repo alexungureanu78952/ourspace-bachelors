@@ -31,6 +31,7 @@ Status: implemented through 2026-12-17. This document describes the browser appl
 
 - The top bar contains only the menu button; there are no top-bar links or nav lists.
 - The account drawer is opened by the menu button and contains: brand link to `/profile`; profile link with avatar/display name; Friends link; Moderation link when applicable; appearance/theme toggle; EN/RO language switcher; Delete account link to `/bff/account/delete?locale=...`; Sign out button.
+- The Friends link shows a live count badge when incoming requests are pending; it refreshes on route change and after relationship actions via the shared friends-changed event.
 - The drawer closes on route change/backdrop click, supports Escape-to-close with focus return, and locks page scroll while open.
 - `useAuth()` calls `/bff/me`; a `401` redirects to `/`, and signed-in pages render only after the session is established.
 - A skip-to-content link targets the main content landmark.
@@ -41,7 +42,8 @@ Status: implemented through 2026-12-17. This document describes the browser appl
 - Mutating requests fetch a CSRF token from `/bff/csrf` and send it in `X-CSRF-TOKEN`; the BFF endpoint filter rejects missing/invalid tokens.
 - Content and publication updates send strong numeric `If-Match`/ETag values; `412` maps to a stale-version error in the editor/form.
 - Profile preview URLs are short-lived content-origin URLs returned by the BFF; previews are displayed in sandboxed iframes with `allow-scripts allow-popups allow-popups-to-escape-sandbox` and no same-origin permission.
-- `/friends` debounces search (300 ms, min 2 chars, stale-response cancellation), posts profile summaries and relationship batches for enrichment/state, and refreshes lists plus the active search after every mutation. Relationship/action errors stay visible in banners; search has loading/empty/failure states.
+- `/friends` debounces search (300 ms, min 2 chars, stale-response cancellation), posts profile summaries and relationship batches for enrichment/state, and refreshes lists plus the active search after every mutation. Relationship/action errors stay visible in localized banners (403/404/409 map to friendly messages); search has loading/empty/failure states with a Try again action.
+- Selecting an editor style applies it immediately; reloading `/editor` recognizes a saved catalog style as selected and reflects the persisted theme. The Docker browser scenario verifies both the saved revision and reload behavior.
 - Sign-out builds and submits a real form POST to `/bff/logout` so the browser follows the OIDC end-session redirect chain and clears the Identity session.
 
 ## Themes and visual system

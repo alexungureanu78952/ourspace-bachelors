@@ -45,6 +45,8 @@ The historical spike, its lockfile and recorded evidence are preserved: runtime/
 
 The [CI workflow](.github/workflows/quality.yml) runs on pushes and pull requests. Branch-protection enforcement must be configured in repository settings; adding a workflow alone does not require passing checks before merge.
 
+Source files inside the existing service, frontend and test projects are organized by vertical feature slice; see [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md). Top-level boundaries, .NET projects, routes and contracts are unchanged.
+
 ## Boundaries
 
 Modules under runtime/contracts, authoring, validation, renderer and artifacts are intentionally separate. runtime/profile-v1 contains composition, fixtures, build/preview tools and tests. These are code boundaries, not five deployable services.

@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import '@fontsource-variable/inter/index.css';
 import '@fontsource-variable/lora/index.css';
 import './globals.css';
-import { I18nProvider } from '../lib/i18n';
-import { ThemeProvider } from '../components/theme';
+import { I18nProvider } from '../shared/i18n';
+import { ThemeProvider } from '../shared/theme/ThemeProvider';
 
 export const metadata: Metadata = {
   title: 'OurSpace',

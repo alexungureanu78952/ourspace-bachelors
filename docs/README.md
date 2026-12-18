@@ -10,6 +10,7 @@ Status: current as of 2026-12-17. Historical implementation notes inside some do
 - **Account lifecycle and service consistency:** [ACCOUNT_LIFECYCLE.md](ACCOUNT_LIFECYCLE.md)
 - **Social graph:** [SOCIAL_GRAPH.md](SOCIAL_GRAPH.md), [SOCIAL_PLATFORM_ARCHITECTURE.md](SOCIAL_PLATFORM_ARCHITECTURE.md)
 - **API and worker contracts:** [DOMAIN_AND_API_CONTRACTS.md](DOMAIN_AND_API_CONTRACTS.md)
+- **Source organization:** [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md)
 - **Configuration and local deployment:** [CONFIGURATION.md](CONFIGURATION.md), [LOCAL_DEPLOYMENT.md](LOCAL_DEPLOYMENT.md)
 - **Decisions and roadmap:** [ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md), [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md), [MVP_SPECIFICATION.md](MVP_SPECIFICATION.md)
 

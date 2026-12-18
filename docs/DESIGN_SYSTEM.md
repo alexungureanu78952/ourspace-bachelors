@@ -38,11 +38,11 @@ Use semantic tokens in new trusted UI. Avoid literal colors except inside the pr
 - Panels use surface, one-pixel border, `--radius-card` and `--shadow-soft`; `/friends` rows use bordered person cards with avatar/initial, display name, `@handle`, and relation-aware compact actions (inline confirmation for remove/block). The people search field is full-width above the relationship grids with debounced loading/empty/error states.
 - Editor controls include tabs/panels (Styles, Layout, Theme), component cards, theme swatches/patterns, preview iframe, generation mode picker/template selector and inline idea comparison.
 - Drawer profile header shows avatar fallback initial, display name and profile link; public/owner image assets come from `/bff/assets/{id}` and public content origin respectively.
-- Shared styles live in `frontend/components/shared.tsx` and `frontend/app/globals.css`; keep new components semantically consistent rather than adding one-off palettes.
+- Shared styles live in `frontend/shared/components/styles.ts`, feature-local `styles.ts`/`formStyles.ts` files and `frontend/app/globals.css`; keep new components semantically consistent rather than adding one-off palettes.
 
 ## Responsiveness, accessibility and localization
 
 - Responsive behavior is intrinsic (`auto-fit`/`minmax`) rather than fixed device breakpoints, with the 960px dashboard/editor enhancement above.
 - Use semantic headings, lists, labels, `aria-current="page"` on active navigation, accessible names for icon-only buttons, focus-visible outlines and `prefers-reduced-motion` handling. The skip-to-content link is first in the shell.
 - Automated coverage includes the Docker editor Styles flow Axe scan (WCAG 2 A/AA tags) and runtime browser link/CSP isolation tests; this is representative, not exhaustive for user-generated profile layouts.
-- All trusted UI strings should go through `frontend/lib/i18n.tsx` for EN/RO where the screen is localized; identity forms carry their own EN/RO translations. Locale persistence/forwarding is described in [FRONTEND.md](FRONTEND.md).
+- All trusted UI strings should go through `frontend/shared/i18n` (composed from per-slice `messages.ts` modules) for EN/RO where the screen is localized; identity forms carry their own EN/RO translations. Locale persistence/forwarding is described in [FRONTEND.md](FRONTEND.md).

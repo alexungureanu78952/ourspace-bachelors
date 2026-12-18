@@ -1,6 +1,6 @@
 # Trusted web frontend
 
-Status: implemented through 2026-12-17. This document describes the browser application embedded in the BFF. Generated profile artifacts are separate, sandboxed documents and are covered by [PROFILE_DOCUMENT_SPEC.md](PROFILE_DOCUMENT_SPEC.md) and [RUNTIME_V1_CONTRACT.md](RUNTIME_V1_CONTRACT.md).
+Status: implemented through 2026-12-18. This document describes the browser application embedded in the BFF. Generated profile artifacts are separate, sandboxed documents and are covered by [PROFILE_DOCUMENT_SPEC.md](PROFILE_DOCUMENT_SPEC.md) and [RUNTIME_V1_CONTRACT.md](RUNTIME_V1_CONTRACT.md).
 
 ## Build and delivery
 
@@ -10,6 +10,13 @@ Status: implemented through 2026-12-17. This document describes the browser appl
 - Routing: the BFF serves static files first and uses `MapFallback` to serve `<first-segment>.html` (for example `profile.html`, `friends.html`, `p.html`) or `index.html`. No frontend server is run separately.
 - `frontend/next.config.ts` sets `output: 'export'` and `images.unoptimized`, and resolves `runtime/` TypeScript `.js` import specifiers for the browser bundle.
 - The browser only calls same-origin `/bff/...` routes (plus anonymous asset/profile routes). Access and refresh tokens remain server-side in the BFF session store; generated iframe documents receive no application credentials.
+
+## Source organization
+
+- `frontend/app/**/page.tsx` are thin route wrappers exporting the feature page; `frontend/app/layout.tsx` loads shared providers and the global stylesheet.
+- Feature slices live under `frontend/features/<slice>/` (`account`, `home`, `onboarding`, `profile`, `content`, `editor`, `design`, `moderation`, `friends`, `public-profile`). Each owns its page, sections/components, hooks/model, feature API calls (`api.ts`) and EN/RO messages (`messages.ts`) where applicable.
+- `frontend/shared/api` contains the fetch/CSRF/auth core and cross-feature profile/revision calls; `frontend/shared/i18n` composes per-slice message modules; `frontend/shared/components`, `shared/generation` and `shared/theme` hold reusable UI primitives, generation controls and theme providers.
+- See [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) for the full slice map.
 
 ## Page routes
 
@@ -27,7 +34,7 @@ Status: implemented through 2026-12-17. This document describes the browser appl
 
 ## Application shell and navigation
 
-`frontend/components/shared.tsx` provides the shared shell and auth guard:
+`frontend/features/account/AccountShell.tsx` and `useAuth.ts` provide the shared shell and auth guard:
 
 - The top bar contains only the menu button; there are no top-bar links or nav lists.
 - The account drawer is opened by the menu button and contains: brand link to `/profile`; profile link with avatar/display name; Friends link; Moderation link when applicable; appearance/theme toggle; EN/RO language switcher; Delete account link to `/bff/account/delete?locale=...`; Sign out button.
@@ -38,7 +45,7 @@ Status: implemented through 2026-12-17. This document describes the browser appl
 
 ## Data and API client
 
-- `frontend/lib/api.ts` wraps BFF endpoints and typed DTOs. It never talks directly to Profiles, Identity, or Social Graph.
+- `frontend/shared/api` wraps shared BFF endpoints and typed DTOs, while each feature's `api.ts` owns its slice calls (`friends`, `profile`, `content`, `moderation`, `onboarding`, `public-profile`, `account`). Feature code never talks directly to Profiles, Identity, or Social Graph.
 - Mutating requests fetch a CSRF token from `/bff/csrf` and send it in `X-CSRF-TOKEN`; the BFF endpoint filter rejects missing/invalid tokens.
 - Content and publication updates send strong numeric `If-Match`/ETag values; `412` maps to a stale-version error in the editor/form.
 - Profile preview URLs are short-lived content-origin URLs returned by the BFF; previews are displayed in sandboxed iframes with `allow-scripts allow-popups allow-popups-to-escape-sandbox` and no same-origin permission.
@@ -56,7 +63,7 @@ Status: implemented through 2026-12-17. This document describes the browser appl
 ## Localization
 
 - Supported UI locales: English (`en`, default) and Romanian (`ro`).
-- Translations live in `frontend/lib/i18n.tsx` (`I18nProvider` / `useTranslation`). Static export renders English first; after hydration the saved locale is restored from `localStorage["locale"]`.
+- Translations live in `frontend/shared/i18n/index.tsx` (`I18nProvider` / `useTranslation`) and are composed in `frontend/shared/i18n/messages.ts` from each slice's EN/RO `messages.ts` module. Static export renders English first; after hydration the saved locale is restored from `localStorage["locale"]`.
 - Selecting a language also writes a non-httpOnly `locale` cookie (`Path=/; SameSite=Lax; Secure`) so server-side flows can read it.
 - The BFF `/bff/login` handler reads the `locale` cookie and forwards `ui_locales=ro` to Identity; Identity localizes its account pages from that parameter or `?locale=`. The Delete account BFF redirect forwards `locale`.
 - Dates use `dateLocaleMap` (`en-US`, `ro-RO`).

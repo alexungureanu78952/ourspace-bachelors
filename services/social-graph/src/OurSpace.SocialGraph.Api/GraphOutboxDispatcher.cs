@@ -9,6 +9,8 @@ public sealed class GraphOutboxDispatchSettings
 {
     public int PollIntervalMilliseconds { get; set; } = 1000;
     public int BatchSize { get; set; } = 50;
+    public int ProcessedRetentionDays { get; set; } = 30;
+    public int PruneIntervalMinutes { get; set; } = 60;
 }
 
 public sealed partial class GraphOutboxDispatcher(
@@ -51,6 +53,26 @@ public sealed partial class GraphOutboxDispatcher(
         }
 
         return processed;
+    }
+
+    /// <summary>
+    /// Replays every retained outbox event without changing its processed state. Consumers must deduplicate by
+    /// event ID and ignore stale aggregate versions, so replay is safe for rebuilding projections.
+    /// </summary>
+    public async Task<int> ReplayAllAsync(CancellationToken cancellationToken)
+    {
+        using var scope = scopes.CreateScope();
+        var database = scope.ServiceProvider.GetRequiredService<SocialGraphDbContext>();
+        var rows = await database.OutboxMessages.AsNoTracking()
+            .OrderBy(message => message.OccurredAt)
+            .ThenBy(message => message.EventId)
+            .ToListAsync(cancellationToken);
+        foreach (var row in rows)
+        {
+            await publisher.PublishAsync(ToEvent(row), cancellationToken);
+        }
+
+        return rows.Count;
     }
 
     internal static GraphOutboxEvent ToEvent(GraphOutboxMessage row) =>

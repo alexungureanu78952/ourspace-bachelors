@@ -237,6 +237,23 @@
           "OurSpace.Hosting": "[1.0.0, )"
         }
       },
+      "ourspace.content.application": {
+        "type": "Project",
+        "dependencies": {
+          "OurSpace.Content.Domain": "[1.0.0, )"
+        }
+      },
+      "ourspace.content.domain": {
+        "type": "Project"
+      },
+      "ourspace.content.infrastructure": {
+        "type": "Project",
+        "dependencies": {
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.3, )",
+          "OurSpace.Content.Application": "[1.0.0, )",
+          "OurSpace.Hosting": "[1.0.0, )"
+        }
+      },
       "ourspace.hosting": {
         "type": "Project",
         "dependencies": {

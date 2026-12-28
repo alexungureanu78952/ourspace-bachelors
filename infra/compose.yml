@@ -98,6 +98,25 @@ services:
       retries: 20
     restart: unless-stopped
 
+  content-db:
+    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    environment:
+      POSTGRES_USER: ourspace_content
+      POSTGRES_DB: ourspace_content
+      POSTGRES_PASSWORD_FILE: /run/secrets/content-db-password
+    secrets:
+      - content-db-password
+    ports:
+      - '127.0.0.1:15436:5432'
+    volumes:
+      - content-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ourspace_content -d ourspace_content']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
   rabbitmq:
     image: rabbitmq:4.2-management-alpine@sha256:3c183621981f7b5535650833a7bb7abf79fcce7dec753bf31ff7d1d221fce2c2
     hostname: rabbitmq
@@ -138,6 +157,8 @@ services:
       bff-db:
         condition: service_healthy
       social-graph-db:
+        condition: service_healthy
+      content-db:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
@@ -220,6 +241,28 @@ services:
       retries: 12
       start_period: 20s
 
+  content:
+    <<: *service
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+      args:
+        PROJECT: services/content/src/OurSpace.Content.Api/OurSpace.Content.Api.csproj
+    entrypoint: ['dotnet', 'OurSpace.Content.Api.dll']
+    secrets:
+      - source: content.json
+        target: settings.json
+      - ca.crt
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ['CMD', 'dotnet', 'OurSpace.Content.Api.dll', '--health-check']
+      interval: 10s
+      timeout: 8s
+      retries: 12
+      start_period: 20s
+
   bff:
     <<: *service
     build:
@@ -239,6 +282,8 @@ services:
       profiles:
         condition: service_healthy
       social-graph:
+        condition: service_healthy
+      content:
         condition: service_healthy
     healthcheck:
       test: ['CMD', 'dotnet', 'OurSpace.Bff.Api.dll', '--health-check']
@@ -351,6 +396,40 @@ services:
         max-size: '10m'
         max-file: '3'
 
+  media:
+    # Bounded image/audio/video normalization for Content posts; no provider access and no outbound internet.
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.worker
+    environment:
+      WORKER_MODE: media
+      WORKER_IDENTITY_ORIGIN: https://identity.localhost:7443
+      WORKER_CONTENT_ORIGIN: https://content-api.localhost:7443
+      WORKER_CLIENT_SECRET_FILE: /run/secrets/worker-client-secret
+    secrets:
+      - ca.crt
+      - worker-client-secret
+    depends_on:
+      gateway:
+        condition: service_healthy
+    networks:
+      - worker
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 768m
+    pids_limit: 256
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
   moderator:
     # AI content-safety reviews. Same provider configuration as the generator; it receives consented profile text.
     build:
@@ -407,12 +486,14 @@ services:
           - identity.localhost
           - profiles.localhost
           - social-graph.localhost
+          - content-api.localhost
           - content.localhost
       worker:
         aliases:
           - identity.localhost
           - profiles.localhost
           - social-graph.localhost
+          - content-api.localhost
     read_only: true
     tmpfs:
       - /data
@@ -479,6 +560,7 @@ volumes:
   identity-data:
   bff-data:
   social-graph-data:
+  content-data:
   identity-keys:
   bff-keys:
   mail-data:
@@ -493,6 +575,8 @@ secrets:
     file: ../.local/deployment/bff-db-password
   social-graph-db-password:
     file: ../.local/deployment/social-graph-db-password
+  content-db-password:
+    file: ../.local/deployment/content-db-password
   migrations.json:
     file: ../.local/deployment/migrations.json
   broker-admin.json:
@@ -507,6 +591,8 @@ secrets:
     file: ../.local/deployment/bff.json
   social-graph.json:
     file: ../.local/deployment/social-graph.json
+  content.json:
+    file: ../.local/deployment/content.json
   ca.crt:
     file: ../.local/deployment/ca.crt
   signing.pfx:

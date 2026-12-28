@@ -1,5 +1,12 @@
 <Solution>
   <Folder Name="/services/" />
+  <Folder Name="/services/content/" />
+  <Folder Name="/services/content/src/">
+    <Project Path="services/content/src/OurSpace.Content.Api/OurSpace.Content.Api.csproj" />
+    <Project Path="services/content/src/OurSpace.Content.Application/OurSpace.Content.Application.csproj" />
+    <Project Path="services/content/src/OurSpace.Content.Domain/OurSpace.Content.Domain.csproj" />
+    <Project Path="services/content/src/OurSpace.Content.Infrastructure/OurSpace.Content.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/services/bff/" />
   <Folder Name="/services/bff/src/">
     <Project Path="services/bff/src/OurSpace.Bff.Api/OurSpace.Bff.Api.csproj" />
@@ -29,6 +36,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/OurSpace.Backend.IntegrationTests/OurSpace.Backend.IntegrationTests.csproj" />
+    <Project Path="tests/OurSpace.Content.UnitTests/OurSpace.Content.UnitTests.csproj" />
     <Project Path="tests/OurSpace.Profiles.UnitTests/OurSpace.Profiles.UnitTests.csproj" />
     <Project Path="tests/OurSpace.SocialGraph.UnitTests/OurSpace.SocialGraph.UnitTests.csproj" />
   </Folder>

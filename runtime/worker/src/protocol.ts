@@ -98,6 +98,32 @@ export interface AvatarCompletion {
   reason?: string;
 }
 
+/** Response of POST /internal/v1/media-jobs/claim (content media worker). */
+export interface MediaClaim {
+  jobId: string;
+  kind: 'image' | 'audio' | 'video';
+  declaredContentType: string;
+  fencingToken: number;
+  leaseExpiresAt: string;
+  originalBase64: string;
+}
+
+export interface MediaVariantReport {
+  name: string;
+  contentType: string;
+  base64: string;
+  width?: number;
+  height?: number;
+  durationMs?: number;
+}
+
+export interface MediaCompletion {
+  fencingToken: number;
+  succeeded: boolean;
+  variants?: MediaVariantReport[];
+  reason?: string;
+}
+
 export interface ModerationReport {
   fencingToken: number;
   /** null means the provider failed; Profiles retries, then hands the review to a human. */

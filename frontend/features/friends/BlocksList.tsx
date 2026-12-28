@@ -24,7 +24,6 @@ export function BlocksList({
   return (
     <section style={panel}>
       <h2 style={heading}>{t.blocks}</h2>
-      <p style={{ ...emptyText, marginBottom: 10 }}>{t.blockHint}</p>
       {blocks.length === 0 ? (
         <p style={emptyText}>{t.empty}</p>
       ) : (

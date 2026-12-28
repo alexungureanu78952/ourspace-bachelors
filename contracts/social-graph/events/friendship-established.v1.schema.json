@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ourspace.local/contracts/social-graph/events/friendship-established.v1.schema.json",
+  "x-eventType": "social-graph.friendship-established.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["friendshipId", "requesterId", "addresseeId", "requestId", "acceptedBy"],
+  "properties": {
+    "friendshipId": { "type": "string", "format": "uuid" },
+    "requesterId": { "type": "string", "format": "uuid" },
+    "addresseeId": { "type": "string", "format": "uuid" },
+    "requestId": { "type": "string", "format": "uuid" },
+    "acceptedBy": { "type": "string", "format": "uuid" }
+  }
+}

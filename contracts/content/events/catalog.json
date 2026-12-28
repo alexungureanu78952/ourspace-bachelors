@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "producer": "content",
+  "exchange": "ourspace.content",
+  "schemaVersion": 1,
+  "envelope": "envelope.v1.schema.json",
+  "events": {
+    "content.post-created.v1": {
+      "schema": "post-created.v1.schema.json",
+      "aggregate": "post",
+      "aggregateVersion": 1
+    },
+    "content.post-updated.v1": {
+      "schema": "post-updated.v1.schema.json",
+      "aggregate": "post",
+      "aggregateVersion": 2
+    },
+    "content.post-deleted.v1": {
+      "schema": "post-deleted.v1.schema.json",
+      "aggregate": "post",
+      "aggregateVersion": 2
+    }
+  }
+}

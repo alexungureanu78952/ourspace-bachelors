@@ -12,6 +12,7 @@ const localNames = new Set([
   'identity.localhost',
   'profiles.localhost',
   'social-graph.localhost',
+  'content-api.localhost',
 ]);
 dns.promises.lookup = (hostname, ...args) =>
   nativeLookup(localNames.has(hostname) ? '127.0.0.1' : hostname, ...args);
@@ -46,6 +47,11 @@ const waitReady = async () => {
         (await page.request.get(identity + '/health/ready', { timeout: 3000 })).status() === 200 &&
         (
           await page.request.get('https://social-graph.localhost:7443/health/ready', {
+            timeout: 3000,
+          })
+        ).status() === 200 &&
+        (
+          await page.request.get('https://content-api.localhost:7443/health/ready', {
             timeout: 3000,
           })
         ).status() === 200
@@ -439,8 +445,18 @@ try {
     permissions.includes('ourspace_social_graph_pub\t^$\t^ourspace\\.social-graph$\t^$'),
     'Social-graph publisher must only write the social-graph exchange',
   );
+  assert.ok(
+    permissions.includes('ourspace_content_pub\t^$\t^ourspace\\.content$\t^$'),
+    'Content publisher must only write the content exchange',
+  );
   const brokerAdmin = JSON.parse(readFileSync('.local/deployment/broker-admin.json', 'utf8'));
-  for (const file of ['identity.json', 'profiles.json', 'bff.json', 'social-graph.json']) {
+  for (const file of [
+    'identity.json',
+    'profiles.json',
+    'bff.json',
+    'social-graph.json',
+    'content.json',
+  ]) {
     const settings = readFileSync('.local/deployment/' + file, 'utf8');
     assert.ok(
       !settings.includes(brokerAdmin.Password),
@@ -685,6 +701,7 @@ try {
     ['identity', 'identity'],
     ['bff', 'bff'],
     ['social-graph', 'social_graph'],
+    ['content', 'content'],
   ]) {
     const result = compose(
       'exec',

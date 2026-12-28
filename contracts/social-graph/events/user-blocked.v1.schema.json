@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ourspace.local/contracts/social-graph/events/user-blocked.v1.schema.json",
+  "x-eventType": "social-graph.user-blocked.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["blockId", "blockerId", "blockedId"],
+  "properties": {
+    "blockId": { "type": "string", "format": "uuid" },
+    "blockerId": { "type": "string", "format": "uuid" },
+    "blockedId": { "type": "string", "format": "uuid" }
+  }
+}

@@ -1,6 +1,6 @@
 ﻿# Social graph service
 
-Status: implemented 2026-12-17 from the approved social-graph baseline. It precedes content ownership, feed and messaging in the social-platform roadmap.
+Status: implemented 2026-12-17 from the approved social-graph baseline; internal service authorization contract, event contract fixtures and outbox replay/pruning added 2026-12-28. It precedes content ownership, feed and messaging in the social-platform roadmap.
 
 ## Approved behavior
 
@@ -57,6 +57,24 @@ All JSON is camelCase, UUIDs are strings and timestamps are UTC ISO-8601. Unknow
 | `BlockResponse`                            | `{blockId, blockedId, since}` for blocks created by the caller.                                                                                                                                                                                                                       |
 | `RelationshipResponse`                     | `{userId, isFriend, pendingIncoming, pendingOutgoing, blockedByMe, pendingRequestId?}`. `blockedMe` is deliberately absent so a caller cannot enumerate blocks against them. The batch response returns one entry per distinct nonempty account ID in request order (max 100).        |
 
+### Internal service authorization contract
+
+Trusted services read authoritative relationship/block state through
+`POST /internal/v1/social-graph/authorization/relationships` with a client-credentials bearer token
+(audience `ourspace.social-graph`, scope `ourspace.social-graph-authorization`, `sub == client_id`). The policy
+accepts only the reserved internal service clients `ourspace-content-service`, `ourspace-feed-service` and
+`ourspace-messaging-service`; user/browser tokens, other scopes and other clients receive 403 (anonymous 401).
+The content service client (`ourspace-content-service`) is registered at Identity for this scope; feed/messaging client registration is added when those services are introduced.
+
+Request `{viewerId, targetIds}`: `viewerId` nonempty; `targetIds` present, at most 200 IDs, all nonempty; duplicates
+are removed and order preserved. Response `{viewerId, items:[{targetId, isFriend, blockedEitherWay, canInteract}]}`
+where `isFriend` is an accepted friendship, `blockedEitherWay` is a block in either direction and
+`canInteract = isFriend && !blockedEitherWay`; a target equal to the viewer returns all false. The two reads share one
+PostgreSQL repeatable-read snapshot, so a block or friendship committed before the snapshot is reflected as a whole.
+This contract owns graph state only; callers continue to check account eligibility live against Identity. A change
+committed after the snapshot can race an in-flight response, so Feed must re-check current visibility at serve time,
+and messaging must define its stronger send-time consistency rule before implementation.
+
 ### Error mapping and problem body
 
 Errors are Problem Details (`application/problem+json`) with `title`, `status`, `detail` and `correlationId` extension (the HTTP trace identifier); blocked/generic cases do not reveal whether a block is the reason.
@@ -97,7 +115,12 @@ Envelope JSON (UTF-8, camelCase) fields: `eventId`, `eventType`, `schemaVersion`
 | `social-graph.user-blocked.v1`             | block ID / 1           | `blockId`, `blockerId`, `blockedId`                                                            |
 | `social-graph.user-unblocked.v1`           | block ID / 2           | `blockId`, `blockerId`, `blockedId`                                                            |
 
-Publisher/broker behavior: the outbox dispatcher (`Outbox:PollIntervalMilliseconds` default 1000, `Outbox:BatchSize` default 50) selects pending rows ordered by `OccurredAt, EventId`, publishes persistent messages with publisher confirms to durable topic exchange `ourspace.social-graph` using the event type as routing key, and marks rows processed only after confirmation. AMQP properties include `message_id=eventId`, `correlation_id`, `type=eventType`, `app_id=social-graph`, `content_type=application/json`. Failures increment attempts, keep the row pending with `LastError` (≤2000 chars) and stop that batch for the next poll. Publishing is non-mandatory at exchange level because no queues are bound yet; once consumers bind, unroutable messages are not returned to the publisher. There is no replay CLI or outbox pruning/retention implemented yet, and no downstream queue consumer exists; later feed/messaging services add durable queues, inbox deduplication and version cursors.
+Machine-readable schemas and compatibility rules live under `contracts/social-graph/events/` (`catalog.json`,
+`envelope.v1.schema.json` and one payload schema per event type). `SocialGraphEventContractTests` runs real
+graph operations, emits all seven event types and validates their envelopes/payloads against those fixtures, including
+rejection of unknown payload fields.
+
+Publisher/broker behavior: the outbox dispatcher (`Outbox:PollIntervalMilliseconds` default 1000, `Outbox:BatchSize` default 50) selects pending rows ordered by `OccurredAt, EventId`, publishes persistent messages with publisher confirms to durable topic exchange `ourspace.social-graph` using the event type as routing key, and marks rows processed only after confirmation. AMQP properties include `message_id=eventId`, `correlation_id`, `type=eventType`, `app_id=social-graph`, `content_type=application/json`. Failures increment attempts, keep the row pending with `LastError` (≤2000 chars) and stop that batch for the next poll. Publishing is still non-mandatory at exchange level because no queues are bound yet; once consumers bind, unroutable messages are not returned to the publisher, so switching to mandatory publishing (or binding before enabling) must be decided with the first feed consumer. `docker compose -f infra/compose.yml run --rm --no-deps social-graph --replay-outbox` republishes every retained row without changing its processed state. A maintenance service deletes dispatched rows older than `Outbox:ProcessedRetentionDays` (default 30; 0 disables) in bounded batches every `Outbox:PruneIntervalMinutes` (default 60), never touching pending rows, and logs the pending backlog (count + oldest occurrence) when non-zero. No downstream queue consumer exists yet; later feed/messaging services add durable queues, inbox deduplication and version cursors.
 
 ## BFF and trusted UI
 
@@ -125,7 +148,7 @@ The trusted `/friends` page (see [FRONTEND.md](FRONTEND.md)), linked from the ac
 
 Local deployment adds `social-graph-db` (loopback port 15435), the `social-graph` service and gateway host `social-graph.localhost`, its own runtime database role `ourspace_social_graph_app`, generated client/broker secrets, and a least-privilege RabbitMQ publisher user that may write only `ourspace.social-graph`. Migration job provisioning applies its migrations and declares the exchange. Local backup format version 3 includes all four database dumps, key rings, secrets, and RabbitMQ state; `local:verify-backup` restores and queries each dump in scratch databases.
 
-Tests cover domain transitions, private participant-only access, decline/cancel authorization, reverse auto-accept, friendship removal, block/unblock and pending cancellation, blocked interaction denial, target status/outage fail-closed behavior, transactional rollback, concurrent reverse-request and block races, relationship batch shape/validation, real Identity service credentials and status lookup, and real RabbitMQ retry/confirmed envelope publication. Profiles directory tests cover authenticated search ranking/case-insensitivity/wildcard escaping/self and inactive exclusion plus bounded minimal summaries. The Docker browser scenario searches by `@handle` and display name, adds/cancels a request, blocks with confirmation/unblocks, verifies list enrichment and checks outbox processing and the social-graph exchange.
+Tests cover domain transitions, private participant-only access, decline/cancel authorization, reverse auto-accept, friendship removal, block/unblock and pending cancellation, blocked interaction denial, target status/outage fail-closed behavior, transactional rollback, concurrent reverse-request and block races, relationship batch shape/validation, real Identity service credentials and status lookup, and real RabbitMQ retry/confirmed envelope publication. They also cover the internal relationship/block authorization contract (state in both block directions, service policy/scope/client restrictions, batch shape), outbox replay without state change, retention pruning and backlog snapshots, and machine-readable event contract fixtures validated against events emitted by real operations. Profiles directory tests cover authenticated search ranking/case-insensitivity/wildcard escaping/self and inactive exclusion plus bounded minimal summaries. The Docker browser scenario searches by `@handle` and display name, adds/cancels a request, blocks with confirmation/unblocks, verifies list enrichment and checks outbox processing and the social-graph exchange.
 
 ## Configuration and operational notes
 
@@ -137,7 +160,7 @@ Current behavior on account changes: suspended/deletion-requested accounts fail 
 
 - Relationship lists/search now use Profiles directory enrichment; future work can add linked public profile routes/actions on result rows once public profile integration is decided.
 - Add list pagination/limits and per-route rate-limit/idempotency policy; current list endpoints return all caller rows and search is capped at 10 results (50 candidates) with no general `Idempotency-Key` handling.
-- Add outbox replay/pruning/monitoring and machine-readable event/API contract fixtures when downstream services consume the exchange.
-- Add feed/messaging consumer queues and inbox processing when those services exist.
-- Extend the combined relationship/block authorization contract for messaging/realtime consistency before implementing messaging.
+- Machine-readable event fixtures exist; generated OpenAPI and a checked API contract publication remain open.
+- Add feed/messaging consumer queues and inbox processing when those services exist; the first bound consumer also decides mandatory publishing.
+- The read-only service authorization contract is implemented; messaging still needs a stronger send-time consistency rule covering concurrent block/send and real-time reconnect before that service is built.
 - Define account-suspension/deletion handling for graph rows (retain/anonymize/erase) under the pending erasure, retention and cancellation policy; this increment does not claim permanent erasure.

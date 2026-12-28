@@ -1,8 +1,13 @@
 # Project structure
 
-Status: updated 2026-12-18. This document maps the vertical-slice organization inside the existing
+Status: updated 2026-12-28. This document maps the vertical-slice organization inside the existing
 repository layout. Deployable boundaries, .NET projects, public routes, databases, migrations and
-runtime contracts are unchanged.
+runtime contracts are unchanged. `contracts/social-graph/events/` and `contracts/content/events/` contain
+the machine-readable event fixtures. `services/content` currently contains the `Posts` core and bounded media
+processing/worker protocol files across Domain/Application/Infrastructure/API (plus `Media` garbage collection in
+the API); moderation/reports (C3) slices are added to the same projects following the convention in
+[CONTENT.md](CONTENT.md). The runtime worker has `media` mode under `runtime/worker/src/media/`; the BFF relays it
+through its `Posts` slice and the trusted frontend renders/uploads through its `posts` slice.
 
 ## Repository map
 
@@ -11,8 +16,10 @@ services/
   identity/        ASP.NET Core Identity, OpenIddict and account lifecycle service
   profiles/        Profiles service: profile, content, revisions, builds, publication, moderation, avatars
   social-graph/    Friend requests, friendships and blocks
+  content/         Posts, audiences and (staged) media/moderation: Domain/Application/Infrastructure/Api slices
   bff/             Trusted browser session and service-routing adapter
   shared/          Transport/hosting conventions only (no shared domain model)
+contracts/           Service-owned machine-readable event/API contract fixtures
 frontend/          Trusted Next.js static-export UI embedded in the BFF
 runtime/           Dependency-layered profile contracts, authoring, validation, renderer, artifacts and worker
 tests/             Unit and PostgreSQL HTTP integration tests
@@ -51,9 +58,9 @@ The API `Program.cs` is the composition root. Endpoint registration lives with e
 
 ### BFF slices
 
-The BFF routes browser-session calls to Profiles and Social Graph; it owns no social domain data.
-Its API is grouped into `Account`, `Profiles`, `Content`, `Revisions`, `Builds`, `Generation`,
-`Publication`, `Moderation`, `Avatars`, `Artifacts`, `SocialGraph`, `Security` and `Shared`.
+The BFF routes browser-session calls to Profiles, Social Graph and Content; it owns no social domain data.
+Its API is grouped into `Account`, `Profiles`, `Content` (profile content), `Revisions`, `Builds`, `Generation`,
+`Publication`, `Moderation`, `Avatars`, `Artifacts`, `SocialGraph`, `Posts` (content service posts), `Security` and `Shared`.
 `Program.cs` contains only configuration, middleware and the composition calls; route mappings,
 endpoint helpers, eligibility filters and SPA fallback each live in their slice file. Existing
 `ProfilesBackend`, `SocialGraphBackend`, token and session types keep their public names.
@@ -64,6 +71,8 @@ Test projects keep their existing names and namespaces. Test files are grouped b
 with cross-feature fixtures and fakes under `Support/`:
 
 - `tests/OurSpace.Profiles.UnitTests/<Slice>/`
+- `tests/OurSpace.SocialGraph.UnitTests/`
+- `tests/OurSpace.Content.UnitTests/`
 - `tests/OurSpace.Backend.IntegrationTests/<Slice>/`
 - `tests/OurSpace.Backend.IntegrationTests/Support/`
 
@@ -85,6 +94,7 @@ localized text, API paths and CSRF/If-Match semantics are unchanged. Shared plum
 | `design`         | Source/code workspace (`/design`)                                                                       |
 | `moderation`     | Moderation queue and decisions (`/moderation`)                                                          |
 | `friends`        | Social graph search, relationship lists, actions and feature API (`/friends`)                           |
+| `posts`          | Trusted content-service UI (`/posts`): create/edit/delete posts with audience selection and pagination  |
 | `public-profile` | Public profile route (`/p`)                                                                             |
 
 Shared code contains only cross-feature UI primitives, HTTP/CSRF helpers, i18n provider with

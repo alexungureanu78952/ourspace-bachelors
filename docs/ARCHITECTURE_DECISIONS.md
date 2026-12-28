@@ -207,4 +207,39 @@ Status: baseline rules approved by the user; initial implementation completed 20
 - Authorization: caller eligibility and account version are checked live against Identity; request targets must be Active and confirmed. Authority outages deny access with 503.
 - Writes and events: state and outbox rows commit atomically; pair-scoped operations serialize with PostgreSQL advisory locks. The service publishes versioned relationship events with confirmed outbox delivery to its own topic exchange. Feed/messaging consumers remain future work.
 - Trusted UI only: BFF routes and the `/friends` page own browser access; generated profile runtime never receives social credentials.
-- Current limits: no downstream graph event consumers, outbox replay/pruning, list pagination or general per-route rate-limit/idempotency policy yet; account suspension/deletion retention for graph rows remains under the pending erasure/retention policy.
+- Current limits: no downstream graph event consumers, list pagination or general per-route rate-limit/idempotency policy yet; account suspension/deletion retention for graph rows remains under the pending erasure/retention policy. Outbox replay, processed-row pruning and machine-readable event schemas are implemented; service-to-service relationship/block decisions use `POST /internal/v1/social-graph/authorization/relationships`.
+
+## ADR-020: Content service, post audiences, media and reports
+
+Status: product and architecture baseline approved by the user on 2026-12-28; C0 contract groundwork, C1 content
+service core (text posts/audiences/edits/deletes/idempotent creation/internal authorization/events/BFF/UI/deployment)
+and C2 media pipeline (bounded image/audio/video normalization via media worker, attachments, content-origin
+delivery, GC/purge) implemented 2026-12-28. Reports/moderation (C3) and feed/messaging (C4) remain staged in
+[CONTENT.md](CONTENT.md); the lifecycle projection consumer is deferred.
+
+- Separate service and database: posts, audiences, media and moderation reports belong to `services/content` with its
+  own PostgreSQL store, migrations, runtime role, outbox and inbox. It never joins or writes another service's tables.
+- Audiences: `public` (any active, confirmed signed-in account), `friends` (accepted friendship, no block either way)
+  and `private` (author only). Mixed/group audiences and anonymous post access are not in the baseline. A block in
+  either direction denies visibility for every audience, including `public`.
+- Editing: the owner edits title, body and audience in place; every change increments a per-post version and emits a
+  minimal update event. No edit-history storage in the baseline. Author delete is an idempotent tombstone.
+- Media: up to four attachments per post of image, audio or video (at most one audio and one video) under strict
+  `media-policy-v1` format/size/duration allowlists. Uploaded bytes are never served; a bounded content worker
+  re-encodes to metadata-free normalized outputs (image WebP full/thumb, audio MP3, video MP4 + poster). Media is
+  served from the cookie-free content origin under `/post-media/*` with opaque capability IDs and is hidden/deleted
+  with its post. GIF/SVG/HTML and unlisted formats are rejected in the baseline.
+- Moderation: deterministic write-time validation; any viewer who can see a post may report it with a category and
+  note. Reports aggregate into per-post moderation cases reviewed by an `admin`; human decisions remove/restore/dismiss
+  with append-only audit. AI triage over post text is advisory only in the baseline and never inspects media or
+  autonomously removes a post.
+- Authorization and consistency: live Identity eligibility checks plus the Social Graph authoritative
+  relationship/block contract. Content exposes an internal batch authorization/summary endpoint; Feed must re-check
+  current visibility through it at serve time, never relying solely on projections. Concurrent block/send semantics
+  for messaging remain to be specified with that service.
+- Lifecycle: posts by suspended/deletion-requested accounts are retained and hidden; permanent erasure remains under
+  the pending cross-service erasure/retention policy. Posts never enter public profile artifacts; social UI stays in
+  the trusted application.
+- Integration: content events use exchange `ourspace.content` with minimal payloads and monotonic aggregate versions;
+  machine-readable fixtures live under `contracts/content/events/` once implemented. Delivery order is content core
+  (C1), media pipeline (C2), reports/moderation (C3), then feed and messaging (C4).

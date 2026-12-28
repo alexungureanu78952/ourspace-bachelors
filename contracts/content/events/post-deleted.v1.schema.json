@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ourspace.local/contracts/content/events/post-deleted.v1.schema.json",
+  "x-eventType": "content.post-deleted.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["postId", "authorId"],
+  "properties": {
+    "postId": { "type": "string", "format": "uuid" },
+    "authorId": { "type": "string", "format": "uuid" }
+  }
+}

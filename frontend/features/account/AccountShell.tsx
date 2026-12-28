@@ -190,6 +190,14 @@ export function Shell({
             </span>
           )}
         </Link>
+        <Link
+          href="/posts"
+          className="os-drawer-link"
+          aria-current={pathname === '/posts' ? 'page' : undefined}
+          onClick={() => setMenuOpen(false)}
+        >
+          {t.shell.posts}
+        </Link>
         {moderator && (
           <Link
             href="/moderation"

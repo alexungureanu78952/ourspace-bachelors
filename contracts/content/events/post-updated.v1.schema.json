@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ourspace.local/contracts/content/events/post-updated.v1.schema.json",
+  "x-eventType": "content.post-updated.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["postId", "authorId", "audience"],
+  "properties": {
+    "postId": { "type": "string", "format": "uuid" },
+    "authorId": { "type": "string", "format": "uuid" },
+    "audience": { "type": "string", "enum": ["public", "friends", "private"] }
+  }
+}

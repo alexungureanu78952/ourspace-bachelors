@@ -112,6 +112,14 @@ internal sealed class SocialGraphApiFactory(
         client.DefaultRequestHeaders.Add("X-Test-Account-Version", accountVersion.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return client;
     }
+
+    internal HttpClient ServiceClientFor(string clientId, string scope)
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Client", clientId);
+        client.DefaultRequestHeaders.Add("X-Test-Scope", scope);
+        return client;
+    }
 }
 
 internal sealed class FixedCurrentUser(Guid? userId, long? accountVersion) : ICurrentUser

@@ -1,12 +1,12 @@
 # OurSpace
 
-OurSpace is a social platform with customizable AI-assisted profiles, friendships, posts/feed and private messaging. Development starts with the profile runtime; the first identity/profile backend foundation is now implemented, while the complete application and social services remain in development.
+OurSpace is a social platform with customizable AI-assisted profiles, friendships, posts/feed and private messaging. The constrained profile runtime, profiles/publication pipeline, authentication and account lifecycle, social graph service, and the content service C1 core (text posts with public/friends/private audiences, editable/deletable posts, trusted `/posts` UI) plus C2 bounded image/audio/video media attachments are implemented. Reports/moderation remain staged; feed and messaging are future services.
 
 ## Current implementation
 
-The constrained runtime-v1 accepts declarative JSX and limited CSS, validates them into a versioned profile tree and renders through trusted React code. It supports display name, bio and controlled profile sections. Supplied JavaScript is never executed.
+The constrained runtime-v1 accepts declarative JSX and limited CSS, validates them into a versioned profile tree and renders through trusted React code. It supports display name, bio and controlled profile sections. Supplied JavaScript is never executed. The visual document editor, AI generation through the validated pipeline, publication/moderation/rollback and public `/p/{handle}` pages are implemented; authentication, account lifecycle, and friend requests/friendships/blocks run as separate services.
 
-See the [runtime contract](docs/RUNTIME_V1_CONTRACT.md), [profile style catalog](docs/PROFILE_STYLE_CATALOG.md), [implementation roadmap](docs/IMPLEMENTATION_ROADMAP.md) and [social service architecture](docs/SOCIAL_PLATFORM_ARCHITECTURE.md).
+See the [runtime contract](docs/RUNTIME_V1_CONTRACT.md), [profile style catalog](docs/PROFILE_STYLE_CATALOG.md), [implementation roadmap](docs/IMPLEMENTATION_ROADMAP.md), [content service design](docs/CONTENT.md) and [social service architecture](docs/SOCIAL_PLATFORM_ARCHITECTURE.md).
 
 ## Requirements and commands
 

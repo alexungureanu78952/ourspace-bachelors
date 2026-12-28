@@ -21,6 +21,17 @@ public sealed record RelationshipResponse(
     Guid UserId, bool IsFriend, bool PendingIncoming, bool PendingOutgoing, bool BlockedByMe,
     Guid? PendingRequestId);
 
+/// <summary>
+/// Authoritative service-to-service relationship decision. <see cref="CanInteract"/> is true only for an accepted
+/// friendship with no block in either direction. Unlike caller-visible responses, service callers receive
+/// <see cref="BlockedEitherWay"/> so they can enforce blocking without disclosing it to end users.
+/// </summary>
+public sealed record RelationshipAuthorizationItem(
+    Guid TargetId, bool IsFriend, bool BlockedEitherWay, bool CanInteract);
+
+public sealed record RelationshipAuthorizationResponse(
+    Guid ViewerId, IReadOnlyList<RelationshipAuthorizationItem> Items);
+
 public static class SocialGraphEventTypes
 {
     public const string Exchange = "ourspace.social-graph";

@@ -93,6 +93,13 @@ export const avatarFallback: CSSProperties = {
 
 export const personText: CSSProperties = { display: 'grid', minWidth: 0 };
 
+export const personLink: CSSProperties = {
+  display: 'grid',
+  minWidth: 0,
+  color: 'inherit',
+  textDecoration: 'none',
+};
+
 export const name: CSSProperties = {
   fontSize: 14,
   overflow: 'hidden',

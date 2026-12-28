@@ -1,6 +1,6 @@
 # OurSpace AI: MVP specification
 
-Status: initial requirement baseline, 2026-10-13; current implementation status is tracked in [README.md](README.md). Profiles, authentication/account lifecycle and the social graph service are implemented; content, feed and private messaging remain next social services. These requirements guide implementation; they do not claim that the design or security controls have been experimentally verified.
+Status: initial requirement baseline, 2026-10-13; current implementation status is tracked in [README.md](README.md). Profiles, authentication/account lifecycle, the social graph service and the content service C1 core (text posts/audiences/edits/deletes) are implemented; content media/moderation, feed and private messaging remain next social services. These requirements guide implementation; they do not claim that the design or security controls have been experimentally verified.
 Source: ../PLAN_LUCRARE_LICENTA.md.
 
 ## Product outcome

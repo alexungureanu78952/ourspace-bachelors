@@ -8,6 +8,8 @@ COPY runtime/ ./runtime/
 RUN node_modules/.bin/tsc
 
 FROM node:24-alpine
+# ffmpeg/ffprobe decode and normalize post audio/video in media mode; avatars/images use sharp.
+RUN apk add --no-cache ffmpeg
 WORKDIR /app
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules

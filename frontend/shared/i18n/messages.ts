@@ -6,6 +6,7 @@ import { friendsMessages } from '@/features/friends/messages';
 import { homeMessages } from '@/features/home/messages';
 import { onboardingMessages } from '@/features/onboarding/messages';
 import { profileMessages } from '@/features/profile/messages';
+import { postsMessages } from '@/features/posts/messages';
 import { generationMessages } from '@/shared/generation/messages';
 
 export type Locale = 'en' | 'ro';
@@ -17,6 +18,7 @@ const en = {
   edit: contentMessages.en.edit,
   shell: accountMessages.en.shell,
   friends: friendsMessages.en.friends,
+  posts: postsMessages.en.posts,
   editor: editorMessages.en.editor,
   generation: generationMessages.en.generation,
   design: designMessages.en.design,
@@ -31,6 +33,7 @@ const ro: Translations = {
   edit: contentMessages.ro.edit,
   shell: accountMessages.ro.shell,
   friends: friendsMessages.ro.friends,
+  posts: postsMessages.ro.posts,
   editor: editorMessages.ro.editor,
   generation: generationMessages.ro.generation,
   design: designMessages.ro.design,

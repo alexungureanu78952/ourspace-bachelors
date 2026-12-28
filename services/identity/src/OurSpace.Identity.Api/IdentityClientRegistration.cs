@@ -28,6 +28,7 @@ public sealed class IdentityClientRegistration(IServiceProvider services) : IHos
             Permissions.ResponseTypes.Code, Permissions.Scopes.Profile,
             Permissions.Prefixes.Scope + IdentityProtocolSettings.ProfilesScope,
             Permissions.Prefixes.Scope + ServiceAuthentication.SocialGraphScope,
+            Permissions.Prefixes.Scope + ServiceAuthentication.ContentScope,
         ]);
         descriptor.Requirements.Add(Requirements.Features.ProofKeyForCodeExchange);
         await UpsertAsync(manager, descriptor, cancellationToken);
@@ -43,6 +44,7 @@ public sealed class IdentityClientRegistration(IServiceProvider services) : IHos
         worker.Permissions.UnionWith([
             Permissions.Endpoints.Token, Permissions.GrantTypes.ClientCredentials,
             Permissions.Prefixes.Scope + IdentityProtocolSettings.WorkerScope,
+            Permissions.Prefixes.Scope + ServiceAuthentication.ContentWorkerScope,
         ]);
         await UpsertAsync(manager, worker, cancellationToken);
 
@@ -60,6 +62,20 @@ public sealed class IdentityClientRegistration(IServiceProvider services) : IHos
             ServiceAuthentication.SocialGraphServiceClientId,
             settings.SocialGraphServiceClientSecret,
             "OurSpace social-graph service"), cancellationToken);
+
+        var content = new OpenIddictApplicationDescriptor
+        {
+            ClientId = ServiceAuthentication.ContentServiceClientId,
+            ClientSecret = settings.ContentServiceClientSecret,
+            ClientType = ClientTypes.Confidential,
+            DisplayName = "OurSpace content service",
+        };
+        content.Permissions.UnionWith([
+            Permissions.Endpoints.Token, Permissions.GrantTypes.ClientCredentials,
+            Permissions.Prefixes.Scope + ServiceAuthentication.EligibilityScope,
+            Permissions.Prefixes.Scope + ServiceAuthentication.SocialGraphAuthorizationScope,
+        ]);
+        await UpsertAsync(manager, content, cancellationToken);
     }
 
     private static OpenIddictApplicationDescriptor EligibilityClient(string clientId, string secret, string displayName)

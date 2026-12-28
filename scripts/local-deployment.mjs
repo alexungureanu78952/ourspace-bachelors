@@ -26,9 +26,9 @@ if (action === 'up') {
 } else if (action === 'backup') {
   const directory = resolve('.local/backups/' + new Date().toISOString().replaceAll(':', '-'));
   mkdirSync(directory, { recursive: true, mode: 0o700 });
-  docker('stop', 'bff', 'identity', 'profiles', 'social-graph', 'rabbitmq');
+  docker('stop', 'bff', 'identity', 'profiles', 'social-graph', 'content', 'media', 'rabbitmq');
   try {
-    for (const service of ['profiles', 'identity', 'bff', 'social-graph']) {
+    for (const service of ['profiles', 'identity', 'bff', 'social-graph', 'content']) {
       const data = run(
         'docker',
         [
@@ -92,9 +92,9 @@ if (action === 'up') {
       directory + '/manifest.json',
       JSON.stringify(
         {
-          version: 3,
+          version: 4,
           createdAt: new Date().toISOString(),
-          services: ['profiles', 'identity', 'bff', 'social-graph', 'rabbitmq'],
+          services: ['profiles', 'identity', 'bff', 'social-graph', 'content', 'rabbitmq'],
         },
         null,
         2,
@@ -113,6 +113,8 @@ if (action === 'up') {
       'identity',
       'profiles',
       'social-graph',
+      'content',
+      'media',
       'bff',
     );
   }
@@ -122,15 +124,16 @@ if (action === 'up') {
   if (!(directory.replaceAll('\\', '/') + '/').startsWith(root.replaceAll('\\', '/')))
     throw new Error('Choose a backup under .local/backups.');
   const manifest = JSON.parse(readFileSync(directory + '/manifest.json', 'utf8'));
-  if (manifest.version !== 3) throw new Error('Unsupported backup version.');
+  if (manifest.version !== 4) throw new Error('Unsupported backup version.');
   if (!manifest.services?.includes('rabbitmq'))
     throw new Error('Backup is missing RabbitMQ state.');
   if (!manifest.services?.includes('social-graph'))
     throw new Error('Backup is missing social-graph state.');
+  if (!manifest.services?.includes('content')) throw new Error('Backup is missing content state.');
   const brokerEntries = gunzipSync(readFileSync(directory + '/rabbitmq-data.tar.gz'));
   if (!brokerEntries.includes('mnesia'))
     throw new Error('RabbitMQ archive does not contain broker state.');
-  for (const service of ['profiles', 'identity', 'bff', 'social-graph']) {
+  for (const service of ['profiles', 'identity', 'bff', 'social-graph', 'content']) {
     const name = 'ourspace_restore_' + crypto.randomUUID().replaceAll('-', '');
     if (!/^ourspace_restore_[a-f0-9]{32}$/.test(name)) throw new Error('Invalid scratch database.');
     docker('exec', '-T', service + '-db', 'createdb', '-U', databaseName(service), name);
@@ -162,6 +165,7 @@ if (action === 'up') {
         identity: 'AspNetUsers',
         bff: 'BffSessions',
         'social-graph': 'FriendRequests',
+        content: 'Posts',
       }[service];
       docker(
         'exec',
@@ -182,13 +186,13 @@ if (action === 'up') {
     }
   }
   console.log(
-    'All four dumps restored and queried in isolated scratch databases, RabbitMQ archive verified; running databases were untouched.',
+    'All five dumps restored and queried in isolated scratch databases, RabbitMQ archive verified; running databases were untouched.',
   );
 } else if (action === 'rebuild') {
   const services = process.argv.slice(3);
   if (services.length === 0)
     throw new Error(
-      'Specify one or more services: npm run local:rebuild bff identity profiles social-graph',
+      'Specify one or more services: npm run local:rebuild bff identity profiles social-graph content media',
     );
   docker('up', '-d', '--build', '--no-deps', '--wait', '--wait-timeout', '180', ...services);
   console.log('Rebuilt: ' + services.join(', '));

@@ -16,6 +16,14 @@ public static class ServiceAuthentication
     public const string BffClientId = "ourspace-bff-service";
     public const string SocialGraphServiceClientId = "ourspace-social-graph-service";
     public const string SocialGraphScope = "ourspace.social-graph";
+    public const string SocialGraphAuthorizationScope = "ourspace.social-graph-authorization";
+    public const string ContentServiceClientId = "ourspace-content-service";
+    public const string FeedServiceClientId = "ourspace-feed-service";
+    public const string MessagingServiceClientId = "ourspace-messaging-service";
+    public const string ContentScope = "ourspace.content";
+    public const string ContentFeedScope = "ourspace.content-feed";
+    public const string ContentWorkerScope = "ourspace.content-worker";
+    public const string WorkerClientId = "ourspace-worker";
     public const string AccountVersionClaim = "ourspace:account_version";
 }
 

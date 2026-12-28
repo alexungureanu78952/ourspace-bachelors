@@ -18,6 +18,9 @@ public sealed class IdentityProtocolSettings
     /// <summary>Secret of the social-graph service's client-credentials client (account eligibility only).</summary>
     public string SocialGraphServiceClientSecret { get; set; } = string.Empty;
 
+    /// <summary>Secret of the content service's client-credentials client (eligibility and graph authorization).</summary>
+    public string ContentServiceClientSecret { get; set; } = string.Empty;
+
     public const string ClientId = "ourspace-bff";
     public const string WorkerClientId = "ourspace-worker";
     public const string ProfilesScope = "ourspace.profiles";

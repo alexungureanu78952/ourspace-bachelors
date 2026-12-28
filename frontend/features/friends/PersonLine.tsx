@@ -1,8 +1,18 @@
 'use client';
 
+import Link from 'next/link';
 import { assetUrl } from '@/shared/api/assets';
 import type { ProfileSummary } from './api';
-import { avatar, avatarFallback, handleText, metaText, name, person, personText } from './styles';
+import {
+  avatar,
+  avatarFallback,
+  handleText,
+  metaText,
+  name,
+  person,
+  personLink,
+  personText,
+} from './styles';
 
 export function PersonLine({
   profile,
@@ -25,8 +35,18 @@ export function PersonLine({
         </span>
       )}
       <div style={personText}>
-        <strong style={name}>{displayName}</strong>
-        {profile && <span style={handleText}>@{profile.handle}</span>}
+        {profile ? (
+          <Link
+            href={`/p/${encodeURIComponent(profile.handle)}`}
+            className="os-person-link"
+            style={personLink}
+          >
+            <strong style={name}>{displayName}</strong>
+            <span style={handleText}>@{profile.handle}</span>
+          </Link>
+        ) : (
+          <strong style={name}>{displayName}</strong>
+        )}
         {meta && <span style={metaText}>{meta}</span>}
       </div>
     </div>

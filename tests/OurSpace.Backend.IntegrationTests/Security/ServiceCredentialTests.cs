@@ -30,6 +30,7 @@ public sealed class ServiceCredentialTests(PostgresFixture postgres) : IClassFix
     private const string ProfilesServiceSecret = "test-only-profiles-service-secret-not-for-deployment";
     private const string BffServiceSecret = "test-only-bff-service-client-secret-not-for-deployment";
     private const string SocialGraphServiceSecret = "test-only-social-graph-service-secret-not-for-deployment";
+    private const string ContentServiceSecret = "test-only-content-service-secret-not-for-deployment";
 
     [Fact]
     public async Task ServiceTokensAreScopedAndEligibilityEndpointIsAuthoritative()
@@ -47,6 +48,14 @@ public sealed class ServiceCredentialTests(PostgresFixture postgres) : IClassFix
         Assert.NotEqual(HttpStatusCode.OK, workerEligibility.StatusCode);
         using var workerProfiles = await TokenAsync(identityClient, "ourspace-worker", WorkerSecret, "ourspace.profiles");
         Assert.NotEqual(HttpStatusCode.OK, workerProfiles.StatusCode);
+        using var workerContent = await TokenAsync(identityClient, "ourspace-worker", WorkerSecret, ServiceAuthentication.ContentScope);
+        Assert.NotEqual(HttpStatusCode.OK, workerContent.StatusCode);
+        var contentWorkerToken = await IssueTokenAsync(identityClient, ServiceAuthentication.WorkerClientId,
+            WorkerSecret, ServiceAuthentication.ContentWorkerScope);
+        Assert.False(string.IsNullOrEmpty(contentWorkerToken));
+        using var workerBothScopes = await TokenAsync(identityClient, ServiceAuthentication.WorkerClientId, WorkerSecret,
+            "ourspace.worker " + ServiceAuthentication.ContentWorkerScope);
+        Assert.NotEqual(HttpStatusCode.OK, workerBothScopes.StatusCode);
         using var profilesWorker = await TokenAsync(identityClient, ServiceAuthentication.ProfilesClientId, ProfilesServiceSecret, "ourspace.worker");
         Assert.NotEqual(HttpStatusCode.OK, profilesWorker.StatusCode);
         using var profilesScope = await TokenAsync(identityClient, ServiceAuthentication.ProfilesClientId, ProfilesServiceSecret, "ourspace.profiles");
@@ -70,6 +79,26 @@ public sealed class ServiceCredentialTests(PostgresFixture postgres) : IClassFix
         var socialGraphToken = await IssueTokenAsync(identityClient,
             ServiceAuthentication.SocialGraphServiceClientId, SocialGraphServiceSecret, ServiceAuthentication.EligibilityScope);
         var workerToken = await IssueTokenAsync(identityClient, "ourspace-worker", WorkerSecret, "ourspace.worker");
+        var contentToken = await IssueTokenAsync(identityClient,
+            ServiceAuthentication.ContentServiceClientId, ContentServiceSecret, ServiceAuthentication.EligibilityScope);
+        var contentGraphToken = await IssueTokenAsync(identityClient,
+            ServiceAuthentication.ContentServiceClientId, ContentServiceSecret, ServiceAuthentication.SocialGraphAuthorizationScope);
+        foreach (var rejected in new[]
+                 {
+                     await TokenAsync(identityClient, ServiceAuthentication.ContentServiceClientId, ContentServiceSecret, "ourspace.content"),
+                     await TokenAsync(identityClient, ServiceAuthentication.ContentServiceClientId, ContentServiceSecret, "ourspace.profiles"),
+                     await TokenAsync(identityClient, ServiceAuthentication.ContentServiceClientId, ServiceAuthentication.ContentServiceClientId, ServiceAuthentication.EligibilityScope),
+                     await TokenAsync(identityClient, ServiceAuthentication.ProfilesClientId, ProfilesServiceSecret, ServiceAuthentication.SocialGraphAuthorizationScope),
+                     await TokenAsync(identityClient, ServiceAuthentication.SocialGraphServiceClientId, SocialGraphServiceSecret, ServiceAuthentication.SocialGraphAuthorizationScope),
+                 })
+        {
+            using (rejected) Assert.NotEqual(HttpStatusCode.OK, rejected.StatusCode);
+        }
+
+        using (var contentEligibility = await identityClient.SendAsync(Request(contentToken, $"/internal/v1/accounts/{Guid.NewGuid()}/eligibility?accountVersion=1")))
+            Assert.Equal(HttpStatusCode.NotFound, contentEligibility.StatusCode);
+        using (var contentGraphRejected = await identityClient.SendAsync(Request(contentGraphToken, $"/internal/v1/accounts/{Guid.NewGuid()}/eligibility?accountVersion=1")))
+            Assert.Contains(contentGraphRejected.StatusCode, new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden });
 
         var email = "eligibility-" + Guid.NewGuid().ToString("N") + "@example.test";
         var accountId = await SeedAccountAsync(email, AccountStatus.Active, emailConfirmed: true);
@@ -157,6 +186,50 @@ public sealed class ServiceCredentialTests(PostgresFixture postgres) : IClassFix
     }
 
     [Fact]
+    public async Task ContentServiceCredentialCallsSocialGraphAuthorizationWithRealToken()
+    {
+        await using var identity = IdentityFactory(postgres);
+        using var identityClient = identity.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri(Issuer) });
+        var contentGraphToken = await IssueTokenAsync(identityClient,
+            ServiceAuthentication.ContentServiceClientId, ContentServiceSecret,
+            ServiceAuthentication.SocialGraphAuthorizationScope);
+
+        var graphConnection = Pg.Test(await postgres.CreateDatabaseAsync());
+        await using (var database = new SocialGraphDbContext(new DbContextOptionsBuilder<SocialGraphDbContext>()
+            .UseNpgsql(graphConnection).Options))
+        {
+            await database.Database.MigrateAsync();
+        }
+
+        await using var graph = new SocialGraphApiFactory(graphConnection, fakeAuthentication: false);
+        await using var graphHost = graph.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["Authentication:Authority"] = Issuer,
+                    ["Eligibility:Authority"] = Issuer,
+                }));
+            builder.ConfigureTestServices(services =>
+                services.Configure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme,
+                    options => options.BackchannelHttpHandler = identity.Server.CreateHandler()));
+        });
+        using var graphClient = graphHost.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            "/internal/v1/social-graph/authorization/relationships");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", contentGraphToken);
+        request.Content = JsonContent.Create(new
+        {
+            viewerId = Guid.NewGuid(),
+            targetIds = new[] { Guid.NewGuid() },
+        });
+        using var response = await graphClient.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(1, json.RootElement.GetProperty("items").GetArrayLength());
+    }
+
+    [Fact]
     public async Task InternalServiceEndpointsAreExemptFromThePublicPerIpRateLimit()
     {
         await using var identity = IdentityFactory(postgres);
@@ -221,6 +294,7 @@ public sealed class ServiceCredentialTests(PostgresFixture postgres) : IClassFix
                 ["Bff:ProfilesOrigin"] = "https://profiles.example.test",
                 ["Bff:SocialGraphOrigin"] = "https://graph.example.test",
                 ["Bff:ContentOrigin"] = "https://content.example.test",
+                ["Bff:ContentServiceOrigin"] = "https://content-api.example.test",
                 ["Eligibility:Authority"] = Issuer,
                 ["Eligibility:ClientId"] = ServiceAuthentication.BffClientId,
                 ["Eligibility:ClientSecret"] = BffServiceSecret,
@@ -292,6 +366,7 @@ public sealed class ServiceCredentialTests(PostgresFixture postgres) : IClassFix
                 ["Identity:ProfilesServiceClientSecret"] = ProfilesServiceSecret,
                 ["Identity:BffServiceClientSecret"] = BffServiceSecret,
                 ["Identity:SocialGraphServiceClientSecret"] = SocialGraphServiceSecret,
+                ["Identity:ContentServiceClientSecret"] = ContentServiceSecret,
             }.Concat(TestBrokerConfiguration.Settings)));
             builder.ConfigureTestServices(services =>
             {

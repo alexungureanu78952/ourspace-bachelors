@@ -37,6 +37,13 @@ public interface IGraphStore
 
     Task<bool> IsBlockedEitherWayAsync(Guid userA, Guid userB, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Evaluates friendship and two-way block state for one viewer and distinct targets in request order from a
+    /// single read-consistent snapshot.
+    /// </summary>
+    Task<IReadOnlyList<RelationshipAuthorizationItem>> EvaluateRelationshipsAsync(
+        Guid viewerId, IReadOnlyCollection<Guid> targetIds, CancellationToken cancellationToken);
+
     void AddFriendRequest(FriendRequest request);
 
     void UpdateFriendRequest(FriendRequest request);

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ourspace.local/contracts/social-graph/events/envelope.v1.schema.json",
+  "title": "Social graph integration event envelope v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "producer",
+    "aggregateId",
+    "aggregateVersion",
+    "occurredAt",
+    "correlationId",
+    "causationId",
+    "payload"
+  ],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": {
+      "type": "string",
+      "enum": [
+        "social-graph.friend-request-created.v1",
+        "social-graph.friend-request-declined.v1",
+        "social-graph.friend-request-cancelled.v1",
+        "social-graph.friendship-established.v1",
+        "social-graph.friendship-removed.v1",
+        "social-graph.user-blocked.v1",
+        "social-graph.user-unblocked.v1"
+      ]
+    },
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "producer": { "type": "string", "const": "social-graph" },
+    "aggregateId": { "type": "string", "format": "uuid" },
+    "aggregateVersion": { "type": "integer", "minimum": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "correlationId": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "causationId": { "type": ["string", "null"], "maxLength": 100 },
+    "payload": { "type": "object" }
+  }
+}

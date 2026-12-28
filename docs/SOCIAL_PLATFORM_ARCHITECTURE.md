@@ -1,6 +1,6 @@
 # Social platform scope and service integration
 
-Status: product baseline 2026-10-13; implementation status updated 2026-12-17. This document is normative for service boundaries. The [social graph](SOCIAL_GRAPH.md) service (ADR-019) is implemented; content, feed and messaging remain future service boundaries with decisions still open below.
+Status: product baseline 2026-10-13; implementation status updated 2026-12-28. This document is normative for service boundaries. The [social graph](SOCIAL_GRAPH.md) service (ADR-019) and its internal relationship/block authorization contract are implemented; the [content service](CONTENT.md) C1 core (text posts, audiences, edits, deletes, internal authorization, events, BFF/UI) and C2 media pipeline (bounded image/audio/video processing, attachments, content-origin delivery, GC) are implemented with reports/moderation (C3) staged; feed and messaging remain future service boundaries.
 
 ## Product and delivery scope
 
@@ -46,9 +46,9 @@ Candidate event families:
 - AccountStatusChanged / AccountDeletionRequested.
 - ProfilePublished / ProfileVisibilityChanged.
 - FriendRequestCreated / FriendshipEstablished / FriendshipRemoved / UserBlocked / UserUnblocked.
-- PostCreated / PostAudienceChanged / PostDeleted.
+- Content post lifecycle (`content.post-created.v1`, `content.post-updated.v1`, `content.post-deleted.v1`, `content.post-moderated.v1`; see [CONTENT.md](CONTENT.md)).
 
-Names and payloads are provisional; schema review must define aggregate ordering and authorization implications. Message content must not be broadcast through these events.
+Names and payloads must be reviewed through the service's contract fixtures before implementation; aggregate ordering and authorization implications are recorded with each contract. Message content must not be broadcast through these events.
 
 Typed clients use service authentication, scoped authorization, correlation IDs, deadlines and bounded retries for safe/idempotent operations. Avoid forwarding user tokens indiscriminately. A service authenticates both the caller and any user context relevant to the operation.
 
@@ -81,10 +81,20 @@ Recorded in [SOCIAL_GRAPH.md](SOCIAL_GRAPH.md) and ADR-019:
 
 - One pending request per unordered pair; reverse pending auto-accepts; participant-only visibility; active+confirmed target requirement.
 - Blocking stored one-directionally/enforced both ways, removes friendship/cancels pending requests, unblocking does not restore; pair-scoped advisory-lock transactions resolve request/accept/block races.
-- Outbox/broker transport and topology use RabbitMQ TLS vhost/exchange `ourspace.social-graph` with confirmed publisher delivery; versioned event types/aggregate versions are fixed; outbox replay/pruning and downstream inbox queues are deferred with feed/messaging.
-- Service authentication uses `ourspace-social-graph-service` client credentials + live Identity eligibility/status checks; browser tokens carry `ourspace.social-graph`; trusted `/friends` UI and BFF fixed route forwarding are implemented.
+- Outbox/broker transport and topology use RabbitMQ TLS vhost/exchange `ourspace.social-graph` with confirmed publisher delivery; versioned event types/aggregate versions are fixed; machine-readable event fixtures live under `contracts/social-graph/events/`; outbox replay (`--replay-outbox`), processed-row pruning/backlog logging are implemented. No downstream queue consumer exists yet; feed/messaging add durable queues and inboxes.
+- Service authentication uses `ourspace-social-graph-service` client credentials + live Identity eligibility/status checks; browser tokens carry `ourspace.social-graph`; trusted `/friends` UI and BFF fixed route forwarding are implemented. Trusted internal services use `POST /internal/v1/social-graph/authorization/relationships` with reserved service clients and scope `ourspace.social-graph-authorization`.
 - Account deletion/erasure policy, permanent retention of graph rows, list pagination/rate limits and latency targets remain open for the retention/erasure decision and future service work.
 
-## Decisions still open for content, feed and messaging
+## Decisions resolved for content
 
-Define post audiences and editing semantics, post deletion/audience-change event compatibility, account deletion/history retention, message size/rate limits, pagination guarantees for feed/messaging, concrete latency/availability targets and the combined relationship/block consistency point for messaging/realtime (including concurrent block/send). Content/feed/messaging must define their own event contracts, inbox/dedupe and projection rebuild behavior before implementation. Baseline private messaging is required; end-to-end encryption remains a separately evaluated extension. Profile widgets/social slots remain trusted-app-only until an explicit validated host protocol is approved.
+Recorded in [CONTENT.md](CONTENT.md) and ADR-020 (approved 2026-12-28; C0 and C1 delivered, C2/C3 staged):
+
+- Posts have explicit `public`/`friends`/`private` audiences, in-place owner edits with monotonic post versions and minimal lifecycle events (`PostCreated`, `PostUpdated`, `PostDeleted`, `PostModerated`), and idempotent owned deletes/lists.
+- Up to four attachments per post of image/audio/video under a versioned media policy: bounded uploads, server-side re-encoding to metadata-free normalized outputs, bounded media worker, opaque content-origin delivery, and hidden/deleted media with the post.
+- Reporting by any viewer who can currently see the post aggregates into per-post moderation cases reviewed by admins; AI triage over text is advisory only and never removes content or inspects media autonomously.
+- Authorization checks Identity live and uses the Social Graph authoritative relationship/block contract; Content exposes the implemented batch internal authorization/summary contract (`POST /internal/v1/content/posts/authorize`, scope `ourspace.content-feed`) and Feed must re-check current visibility at serve time.
+- Suspended/deletion-requested authors' posts are retained and hidden; permanent erasure remains pending. Posts never enter public profile artifacts; social UI stays in the trusted application.
+
+## Decisions still open for feed and messaging
+
+Define feed ordering/cursor guarantees and durable projection rebuild/checkpoint/retention behavior, message size/rate limits and attachment policy, the combined relationship/block send-time consistency point for messaging/realtime (including concurrent block/send and reconnect), concrete latency/availability targets, and the shared permanent account erasure/retention policy. Feed/messaging must define and review their own event contracts, inbox/dedupe and projection rebuild behavior before implementation. Baseline private messaging is required; end-to-end encryption remains a separately evaluated extension. Profile widgets/social slots remain trusted-app-only until an explicit validated host protocol is approved.

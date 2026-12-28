@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ourspace.local/contracts/social-graph/events/friendship-removed.v1.schema.json",
+  "x-eventType": "social-graph.friendship-removed.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["friendshipId", "userId", "friendId"],
+  "properties": {
+    "friendshipId": { "type": "string", "format": "uuid" },
+    "userId": { "type": "string", "format": "uuid" },
+    "friendId": { "type": "string", "format": "uuid" }
+  }
+}

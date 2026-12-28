@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ourspace.local/contracts/social-graph/events/friend-request-cancelled.v1.schema.json",
+  "x-eventType": "social-graph.friend-request-cancelled.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["requestId", "requesterId", "addresseeId"],
+  "properties": {
+    "requestId": { "type": "string", "format": "uuid" },
+    "requesterId": { "type": "string", "format": "uuid" },
+    "addresseeId": { "type": "string", "format": "uuid" },
+    "reason": { "type": "string", "enum": ["blocked"] }
+  }
+}

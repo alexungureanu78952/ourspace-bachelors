@@ -1,6 +1,6 @@
 # Configuration reference
 
-Status: current for the local deployment as of 2026-12-17. This page is the central reference for service configuration, defaults and validation. See [LOCAL_DEPLOYMENT.md](LOCAL_DEPLOYMENT.md) for generated local files, secrets, ports and deployment workflow.
+Status: current for the local deployment as of 2026-12-28. This page is the central reference for service configuration, defaults and validation. See [LOCAL_DEPLOYMENT.md](LOCAL_DEPLOYMENT.md) for generated local files, secrets, ports and deployment workflow.
 
 ## Loading and precedence
 
@@ -27,7 +27,7 @@ For Identity and BFF (and any service using persistent keys):
 
 ### Broker connection settings
 
-Used by Identity, Profiles, BFF (account lifecycle) and Social Graph (event publishing). Identity/Profiles/BFF bind `BrokerSettings`; Social Graph binds `SocialGraphBrokerSettings`.
+Used by Identity, Profiles, BFF (account lifecycle), Social Graph and Content (event publishing). Identity/Profiles/BFF bind `BrokerSettings`; Social Graph binds `SocialGraphBrokerSettings`; Content binds `ContentBrokerSettings`.
 
 | Setting                               | Default                                                                    | Validation / notes                                 |
 | ------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------- |
@@ -45,16 +45,17 @@ Used by Identity, Profiles, BFF (account lifecycle) and Social Graph (event publ
 | `Broker:RetryDelayMilliseconds`       | `1000`                                                                     | 10–60000 ms                                        |
 | `Broker:PrefetchCount`                | `10`                                                                       | 1–1000                                             |
 
-Local broker topology is provisioned by the migration job: Identity publishes only `ourspace.account-lifecycle`; Social Graph publishes only `ourspace.social-graph`; Profiles/BFF consume only their own queue, retry queue and dead-letter queue. The broker admin user is only in `rabbitmq.conf`/`broker-admin.json` for the broker and migration job.
+Local broker topology is provisioned by the migration job: Identity publishes only `ourspace.account-lifecycle`; Social Graph publishes only `ourspace.social-graph`; Content publishes only `ourspace.content`; Profiles/BFF consume only their own queue, retry queue and dead-letter queue. The broker admin user is only in `rabbitmq.conf`/`broker-admin.json` for the broker and migration job.
 
 ### Outbox dispatch settings
 
-Identity `Outbox` and Social Graph `Outbox` bind:
+Identity, Social Graph and Content bind `Outbox`:
 
 - `Outbox:PollIntervalMilliseconds`: default `1000`, valid 10–600000.
 - `Outbox:BatchSize`: default `50`, valid 1–1000.
+- Social Graph and Content: `Outbox:ProcessedRetentionDays` default `30` (valid 0–3650; 0 disables pruning) and `Outbox:PruneIntervalMinutes` default `60` (valid 1–1440).
 
-Identity dispatch is at-least-once with publisher confirms, retry metadata and `--replay-outbox`. Social Graph dispatches confirmed events to `ourspace.social-graph` but currently has no replay CLI; see [SOCIAL_GRAPH.md](SOCIAL_GRAPH.md).
+Identity dispatch is at-least-once with publisher confirms, retry metadata and `--replay-outbox`. Social Graph and Content dispatch confirmed events to their own exchanges, support `--replay-outbox`, prune dispatched rows past `ProcessedRetentionDays` in bounded batches and log the pending backlog when non-zero; see [SOCIAL_GRAPH.md](SOCIAL_GRAPH.md) and [CONTENT.md](CONTENT.md).
 
 ## Identity
 
@@ -70,6 +71,7 @@ Configuration section `Identity` and `Email`:
 | `Identity:ProfilesServiceClientSecret`                             | ≥32 characters, distinct     | `ourspace-profiles-service`, eligibility scope only                                   |
 | `Identity:BffServiceClientSecret`                                  | ≥32 characters, distinct     | `ourspace-bff-service`, eligibility scope only                                        |
 | `Identity:SocialGraphServiceClientSecret`                          | ≥32 characters, distinct     | `ourspace-social-graph-service`, eligibility scope only                               |
+| `Identity:ContentServiceClientSecret`                              | ≥32 characters, distinct     | `ourspace-content-service`, eligibility + social-graph authorization scopes           |
 | `Identity:SigningCertificate` / `SigningCertificatePassword`       | required outside Development | PFX signing key; Development can use ephemeral development certificates if unset      |
 | `Identity:EncryptionCertificate` / `EncryptionCertificatePassword` | required outside Development | PFX token encryption key                                                              |
 | `Email:Host` / `Email:Port` / `Email:From`                         | required for email flows     | local `mailpit`, `1025`, `accounts@ourspace.test`                                     |
@@ -82,7 +84,7 @@ Configuration section `Identity` and `Email`:
 
 Identity behavior notes:
 
-- OpenIddict scopes: `openid`, `profile`, `offline_access`, `ourspace.profiles`, `ourspace.worker`, `ourspace.social-graph`, `ourspace.account-eligibility`. Browser client can request profile/social scopes; worker client can request only `ourspace.worker`; service clients can request only `ourspace.account-eligibility`.
+- OpenIddict scopes: `openid`, `profile`, `offline_access`, `ourspace.profiles`, `ourspace.worker`, `ourspace.content-worker`, `ourspace.social-graph`, `ourspace.content`, `ourspace.social-graph-authorization`, `ourspace.account-eligibility`. Browser client can request profile/social/content scopes; worker client requests `ourspace.worker` (audience `ourspace.profiles`) or `ourspace.content-worker` (audience `ourspace.content`); Profiles/BFF/Social Graph service clients only `ourspace.account-eligibility`; content service client requests `ourspace.account-eligibility` (audience `ourspace.identity`) or `ourspace.social-graph-authorization` (audience `ourspace.social-graph`), never `ourspace.content` or `ourspace.worker`.
 - Access/ID tokens last 5 minutes; refresh tokens and browser/Identity sessions last 30 minutes; sliding refresh/session extension is disabled.
 - Global fixed-window rate limit on public requests: 100 requests/minute per remote IP (no queue), returning 429. `/internal/*` authenticated service calls and `/health/*` are excluded. It is per identity process, not distributed.
 - Identity account routes: `/account/register`, `/confirm`, `/login`, `/forgot`, `/reset`, `/delete` (GET forms and POST with antiforgery); OIDC endpoints `/connect/authorize`, `/connect/token`, `/connect/logout`; health `/health/live`, `/health/ready`. Internal account endpoints are `/internal/v1/accounts/{accountId}/eligibility?accountVersion=N` and `/internal/v1/accounts/{accountId}/status`.
@@ -91,21 +93,22 @@ Identity behavior notes:
 
 Configuration section `Bff` plus `ConnectionStrings` and `Eligibility`:
 
-| Setting                    | Required/default                                | Notes                                                      |
-| -------------------------- | ----------------------------------------------- | ---------------------------------------------------------- |
-| `ConnectionStrings:Bff`    | required                                        | BFF-owned PostgreSQL database for sessions and projections |
-| `Bff:Authority`            | required HTTPS origin                           | Identity issuer origin                                     |
-| `Bff:ClientSecret`         | same ≥32-char secret as `Identity:ClientSecret` | OIDC confidential client                                   |
-| `Bff:ProfilesOrigin`       | required exact HTTPS origin                     | internal Profiles API origin                               |
-| `Bff:SocialGraphOrigin`    | required exact HTTPS origin                     | internal Social Graph API origin                           |
-| `Bff:ContentOrigin`        | required exact HTTPS origin                     | preview/public artifact origin; sole allowed `frame-src`   |
-| `Eligibility:Authority`    | required HTTPS origin                           | Identity issuer for service token/eligibility              |
-| `Eligibility:ClientId`     | `ourspace-bff-service`                          | validated exact client ID                                  |
-| `Eligibility:ClientSecret` | ≥32 characters                                  | matching BFF service secret                                |
-| `Broker:*`                 | see broker table                                | account lifecycle consumer queue                           |
-| `DataProtection:*`         | required outside Development/Testing            | encrypted persistent session tickets                       |
+| Setting                    | Required/default                                | Notes                                                              |
+| -------------------------- | ----------------------------------------------- | ------------------------------------------------------------------ |
+| `ConnectionStrings:Bff`    | required                                        | BFF-owned PostgreSQL database for sessions and projections         |
+| `Bff:Authority`            | required HTTPS origin                           | Identity issuer origin                                             |
+| `Bff:ClientSecret`         | same ≥32-char secret as `Identity:ClientSecret` | OIDC confidential client                                           |
+| `Bff:ProfilesOrigin`       | required exact HTTPS origin                     | internal Profiles API origin                                       |
+| `Bff:SocialGraphOrigin`    | required exact HTTPS origin                     | internal Social Graph API origin                                   |
+| `Bff:ContentServiceOrigin` | required exact HTTPS origin                     | internal Content API origin (`https://content-api.localhost:7443`) |
+| `Bff:ContentOrigin`        | required exact HTTPS origin                     | preview/public artifact origin; sole allowed `frame-src`           |
+| `Eligibility:Authority`    | required HTTPS origin                           | Identity issuer for service token/eligibility                      |
+| `Eligibility:ClientId`     | `ourspace-bff-service`                          | validated exact client ID                                          |
+| `Eligibility:ClientSecret` | ≥32 characters                                  | matching BFF service secret                                        |
+| `Broker:*`                 | see broker table                                | account lifecycle consumer queue                                   |
+| `DataProtection:*`         | required outside Development/Testing            | encrypted persistent session tickets                               |
 
-BFF behavior notes: session cookie `__Host-OurSpace.Bff` is HttpOnly/Secure/SameSite=Lax; expired sessions are deleted every five minutes; deleted/maintenance failures log warnings. OIDC scopes requested: `openid profile offline_access ourspace.profiles ourspace.social-graph`. BFF forwards user tokens only to fixed, server-built Profiles/Social-Graph paths; it never exposes access/refresh tokens to the browser. Mutations require `X-CSRF-TOKEN`; private routes enforce live eligibility and remove ineligible sessions (503 preserves the session on authority outage). Public static/asset routes are anonymous. CSP is set centrally in `Program.cs` with `frame-src` restricted to `Bff:ContentOrigin`.
+BFF behavior notes: session cookie `__Host-OurSpace.Bff` is HttpOnly/Secure/SameSite=Lax; expired sessions are deleted every five minutes; deleted/maintenance failures log warnings. OIDC scopes requested: `openid profile offline_access ourspace.profiles ourspace.social-graph ourspace.content`. BFF forwards user tokens only to fixed, server-built Profiles/Social-Graph/Content paths; it never exposes access/refresh tokens to the browser. Mutations require `X-CSRF-TOKEN`; private routes enforce live eligibility and remove ineligible sessions (503 preserves the session on authority outage). Public static/asset routes are anonymous. CSP is set centrally in `Program.cs` with `frame-src` restricted to `Bff:ContentOrigin`.
 
 ## Profiles
 
@@ -151,22 +154,49 @@ Configuration sections `SocialGraph`, `Authentication`, `Eligibility`, `Broker`,
 | `Broker:Host/Port/VirtualHost/Username/Password/Tls/CaCertificatePath/Exchange` | local as generated              | TLS required outside Testing; `Exchange` defaults to `ourspace.social-graph` |
 | `Outbox:PollIntervalMilliseconds`                                               | `1000`                          | 10–600000                                                                    |
 | `Outbox:BatchSize`                                                              | `50`                            | 1–1000                                                                       |
+| `Outbox:ProcessedRetentionDays`                                                 | `30`                            | 0–3650; 0 disables pruning of dispatched rows                                |
+| `Outbox:PruneIntervalMinutes`                                                   | `60`                            | 1–1440; also logs pending backlog when non-zero                              |
 
-Social Graph routes/events are in [SOCIAL_GRAPH.md](SOCIAL_GRAPH.md). Its broker user can publish only `ourspace.social-graph`; no consumer queues exist yet.
+Social Graph routes/events are in [SOCIAL_GRAPH.md](SOCIAL_GRAPH.md). Its broker user can publish only `ourspace.social-graph`; no consumer queues exist yet. Internal service callers use audience `ourspace.social-graph` plus scope `ourspace.social-graph-authorization`; reserved service clients are `ourspace-content-service`, `ourspace-feed-service` and `ourspace-messaging-service` (Identity client registration is added with each service).
+
+## Content
+
+Configuration sections `Content` (`ConnectionStrings:Content`), `Authentication`, `Eligibility`, `SocialGraph`, `Broker`, `Outbox`:
+
+| Setting                                                                         | Required/default            | Validation / notes                                                         |
+| ------------------------------------------------------------------------------- | --------------------------- | -------------------------------------------------------------------------- |
+| `ConnectionStrings:Content`                                                     | required                    | service-owned PostgreSQL database (`ourspace_content` locally, port 15436) |
+| `Authentication:Authority`                                                      | required HTTPS issuer       | Identity issuer                                                            |
+| `Authentication:Audience`                                                       | `ourspace.content`          | must equal `ourspace.content`                                              |
+| `Eligibility:Authority`                                                         | required HTTPS issuer       | Identity issuer for live eligibility/status checks                         |
+| `Eligibility:ClientId`                                                          | `ourspace-content-service`  | must equal this service client ID                                          |
+| `Eligibility:ClientSecret`                                                      | ≥32 characters              | matching content service client secret                                     |
+| `SocialGraph:Authority`                                                         | required HTTPS issuer       | Identity issuer used for the content service client-credentials token      |
+| `SocialGraph:Origin`                                                            | required exact HTTPS origin | Social Graph API origin (`https://social-graph.localhost:7443`)            |
+| `SocialGraph:ClientId`                                                          | `ourspace-content-service`  | must equal this service client ID                                          |
+| `SocialGraph:ClientSecret`                                                      | ≥32 characters              | matching content service client secret                                     |
+| `Broker:Host/Port/VirtualHost/Username/Password/Tls/CaCertificatePath/Exchange` | local as generated          | TLS required outside Testing; `Exchange` defaults to `ourspace.content`    |
+| `Outbox:PollIntervalMilliseconds` / `Outbox:BatchSize`                          | `1000` / `50`               | 10–600000 ms / 1–1000                                                      |
+| `Outbox:ProcessedRetentionDays` / `Outbox:PruneIntervalMinutes`                 | `30` / `60`                 | 0–3650 days (0 disables pruning) / 1–1440 minutes                          |
+| `Media:RetentionHours` / `Media:IntervalMinutes`                                | `24` / `60`                 | 1–8760 hours / 1–1440 minutes; GC of purged and unattached media           |
+
+Content routes/events are in [CONTENT.md](CONTENT.md). Its broker user can publish only `ourspace.content`; no consumer queues exist yet. Internal `POST /internal/v1/content/posts/authorize` is a service-only contract using reserved service clients and scope `ourspace.content-feed`; media worker endpoints under `/internal/v1/media-jobs` use client `ourspace-worker` with scope `ourspace.content-worker`; browser tokens are refused.
 
 ## Node workers
 
 `runtime/worker` runs as one image with `WORKER_MODE` selecting behavior:
 
-- `WORKER_MODE`: `build` (default), `generation`, `moderation`, or `assets`. Any other value fails startup.
+- `WORKER_MODE`: `build` (default), `generation`, `moderation`, `assets` or `media`. Any other value fails startup.
 - `WORKER_IDENTITY_ORIGIN`: exact HTTPS origin; token endpoint is `<origin>/connect/token`.
-- `WORKER_PROFILES_ORIGIN`: exact HTTPS origin for Profiles internal API.
+- `WORKER_PROFILES_ORIGIN`: exact HTTPS origin for Profiles internal API (non-media modes).
+- `WORKER_CONTENT_ORIGIN`: exact HTTPS origin for Content internal API (`media` mode only; local `https://content-api.localhost:7443`).
 - `WORKER_CLIENT_SECRET_FILE`: required path whose content is the worker client secret (never passed in the process environment).
 - `WORKER_CLIENT_ID`: default `ourspace-worker`.
 - `WORKER_ID`: default hostname; identifies build worker claims.
-- `WORKER_FRAMING_ORIGIN`: required exact HTTPS origin for build-mode artifact framing (local `https://app.localhost:7443`); not required by generation/moderation/assets modes.
+- `WORKER_FRAMING_ORIGIN`: required exact HTTPS origin for build-mode artifact framing (local `https://app.localhost:7443`); not required by generation/moderation/assets/media modes.
+- `WORKER_FFMPEG_PATH` / `WORKER_FFPROBE_PATH`: optional overrides for media-mode ffmpeg/ffprobe binaries (default `ffmpeg`/`ffprobe`; the worker image and CI install ffmpeg).
 
-Worker roles: `build` uses the internal-only Docker network and cannot reach the internet; `generation` and `moderation` need provider access and use `llm.env`; `assets` decodes/re-encodes avatars without provider access. Generation/moderation provider configuration (`runtime/worker/src/llm/config.ts`):
+Worker roles: `build` uses the internal-only Docker network and cannot reach the internet; `generation` and `moderation` need provider access and use `llm.env`; `assets` decodes/re-encodes avatars without provider access using the `ourspace.worker` scope; `media` normalizes post images/audio/video with sharp + ffmpeg on the internal-only worker network using the `ourspace.content-worker` scope (separate token audience `ourspace.content`). Generation/moderation provider configuration (`runtime/worker/src/llm/config.ts`):
 
 - `LLM_PROVIDER`: `none`/empty (disabled), `anthropic`, or `openai-compatible`.
 - `LLM_API_KEY_FILE`: path to the provider key; required for Anthropic, optional for local OpenAI-compatible servers.

@@ -6,6 +6,8 @@ import type {
   GenerationClaim,
   GenerationReport,
   Lease,
+  MediaClaim,
+  MediaCompletion,
   ModerationClaim,
   ModerationReport,
 } from './protocol.js';
@@ -168,6 +170,30 @@ export class ProfilesWorkerClient {
     const response = await this.post(
       `/internal/v1/moderation-reviews/${encodeURIComponent(reviewId)}/completion`,
       report,
+    );
+    await this.ensureOk(response);
+  }
+
+  async claimMedia(): Promise<MediaClaim | undefined> {
+    const response = await this.post('/internal/v1/media-jobs/claim', {});
+    if (response.status === 204) return undefined;
+    await this.ensureOk(response);
+    return (await response.json()) as MediaClaim;
+  }
+
+  async heartbeatMedia(jobId: string, fencingToken: number): Promise<Lease> {
+    const response = await this.post(
+      `/internal/v1/media-jobs/${encodeURIComponent(jobId)}/heartbeat`,
+      { fencingToken },
+    );
+    await this.ensureOk(response);
+    return (await response.json()) as Lease;
+  }
+
+  async completeMedia(jobId: string, completion: MediaCompletion): Promise<void> {
+    const response = await this.post(
+      `/internal/v1/media-jobs/${encodeURIComponent(jobId)}/completion`,
+      completion,
     );
     await this.ensureOk(response);
   }

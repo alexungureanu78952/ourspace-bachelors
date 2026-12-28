@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "producer": "social-graph",
+  "exchange": "ourspace.social-graph",
+  "schemaVersion": 1,
+  "envelope": "envelope.v1.schema.json",
+  "events": {
+    "social-graph.friend-request-created.v1": {
+      "schema": "friend-request-created.v1.schema.json",
+      "aggregate": "friend-request",
+      "aggregateVersion": 1
+    },
+    "social-graph.friend-request-declined.v1": {
+      "schema": "friend-request-declined.v1.schema.json",
+      "aggregate": "friend-request",
+      "aggregateVersion": 2
+    },
+    "social-graph.friend-request-cancelled.v1": {
+      "schema": "friend-request-cancelled.v1.schema.json",
+      "aggregate": "friend-request",
+      "aggregateVersion": 2
+    },
+    "social-graph.friendship-established.v1": {
+      "schema": "friendship-established.v1.schema.json",
+      "aggregate": "friendship",
+      "aggregateVersion": 1
+    },
+    "social-graph.friendship-removed.v1": {
+      "schema": "friendship-removed.v1.schema.json",
+      "aggregate": "friendship",
+      "aggregateVersion": 2
+    },
+    "social-graph.user-blocked.v1": {
+      "schema": "user-blocked.v1.schema.json",
+      "aggregate": "block",
+      "aggregateVersion": 1
+    },
+    "social-graph.user-unblocked.v1": {
+      "schema": "user-unblocked.v1.schema.json",
+      "aggregate": "block",
+      "aggregateVersion": 2
+    }
+  }
+}

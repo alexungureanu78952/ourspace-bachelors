@@ -58,6 +58,8 @@ public sealed class ProtocolController(
             resources.Add(IdentityProtocolSettings.ProfilesScope);
         if (requestedScopes.Contains(ServiceAuthentication.SocialGraphScope, StringComparer.Ordinal))
             resources.Add(ServiceAuthentication.SocialGraphScope);
+        if (requestedScopes.Contains(ServiceAuthentication.ContentScope, StringComparer.Ordinal))
+            resources.Add(ServiceAuthentication.ContentScope);
         if (resources.Count == 0) resources.Add(IdentityProtocolSettings.ProfilesScope);
         principal.SetScopes(requestedScopes);
         principal.SetResources(resources.ToArray());
@@ -87,14 +89,46 @@ public sealed class ProtocolController(
             string audience;
             if (request.ClientId == IdentityProtocolSettings.WorkerClientId)
             {
-                allowedScopes = [IdentityProtocolSettings.WorkerScope];
-                audience = IdentityProtocolSettings.ProfilesScope;
+                var requested = request.GetScopes().ToArray();
+                if (requested.Length != 1) return Deny(Errors.InvalidScope);
+                if (requested[0] == IdentityProtocolSettings.WorkerScope)
+                {
+                    allowedScopes = [IdentityProtocolSettings.WorkerScope];
+                    audience = IdentityProtocolSettings.ProfilesScope;
+                }
+                else if (requested[0] == ServiceAuthentication.ContentWorkerScope)
+                {
+                    allowedScopes = [ServiceAuthentication.ContentWorkerScope];
+                    audience = ServiceAuthentication.ContentScope;
+                }
+                else
+                {
+                    return Deny(Errors.InvalidScope);
+                }
             }
             else if (request.ClientId is ServiceAuthentication.ProfilesClientId or ServiceAuthentication.BffClientId
                      or ServiceAuthentication.SocialGraphServiceClientId)
             {
                 allowedScopes = [ServiceAuthentication.EligibilityScope];
                 audience = ServiceAuthentication.EligibilityAudience;
+            }
+            else if (request.ClientId == ServiceAuthentication.ContentServiceClientId)
+            {
+                var requested = request.GetScopes().ToArray();
+                if (requested.Length == 1 && requested[0] == ServiceAuthentication.EligibilityScope)
+                {
+                    allowedScopes = [ServiceAuthentication.EligibilityScope];
+                    audience = ServiceAuthentication.EligibilityAudience;
+                }
+                else if (requested.Length == 1 && requested[0] == ServiceAuthentication.SocialGraphAuthorizationScope)
+                {
+                    allowedScopes = [ServiceAuthentication.SocialGraphAuthorizationScope];
+                    audience = ServiceAuthentication.SocialGraphScope;
+                }
+                else
+                {
+                    return Deny(Errors.InvalidScope);
+                }
             }
             else return Deny(Errors.UnauthorizedClient);
 

@@ -34,15 +34,15 @@ builder.Services.AddOptions<IdentityProtocolSettings>().BindConfiguration("Ident
         {
             settings.ClientSecret, settings.WorkerClientSecret,
             settings.ProfilesServiceClientSecret, settings.BffServiceClientSecret,
-            settings.SocialGraphServiceClientSecret,
+            settings.SocialGraphServiceClientSecret, settings.ContentServiceClientSecret,
         }.All(secret => secret.Length >= 32) &&
         new[]
         {
             settings.ClientSecret, settings.WorkerClientSecret,
             settings.ProfilesServiceClientSecret, settings.BffServiceClientSecret,
-            settings.SocialGraphServiceClientSecret,
-        }.Distinct(StringComparer.Ordinal).Count() == 5,
-        "Distinct browser, worker, Profiles, BFF and social-graph client secrets of at least 32 characters are required.")
+            settings.SocialGraphServiceClientSecret, settings.ContentServiceClientSecret,
+        }.Distinct(StringComparer.Ordinal).Count() == 6,
+        "Distinct browser, worker, Profiles, BFF, social-graph and content client secrets of at least 32 characters are required.")
     .ValidateOnStart();
 builder.Services.AddIdentityFoundation((services, options) =>
 {
@@ -71,7 +71,7 @@ builder.Services.AddAuthorization(options => options.AddPolicy(InternalAccountEl
             var scopes = context.User.FindAll("scope")
                 .SelectMany(claim => claim.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries));
             return clientId is ServiceAuthentication.ProfilesClientId or ServiceAuthentication.BffClientId
-                    or ServiceAuthentication.SocialGraphServiceClientId &&
+                    or ServiceAuthentication.SocialGraphServiceClientId or ServiceAuthentication.ContentServiceClientId &&
                 context.User.FindFirst("sub")?.Value == clientId &&
                 scopes.Contains(ServiceAuthentication.EligibilityScope, StringComparer.Ordinal);
         })));
@@ -112,6 +112,8 @@ builder.Services.AddOpenIddict()
         options.RequireProofKeyForCodeExchange();
         options.RegisterScopes("openid", "profile", "offline_access", IdentityProtocolSettings.ProfilesScope,
             IdentityProtocolSettings.WorkerScope, ServiceAuthentication.SocialGraphScope,
+            ServiceAuthentication.ContentScope, ServiceAuthentication.ContentWorkerScope,
+            ServiceAuthentication.SocialGraphAuthorizationScope,
             ServiceAuthentication.EligibilityScope);
         options.DisableAccessTokenEncryption();
         options.SetAccessTokenLifetime(TimeSpan.FromMinutes(5));

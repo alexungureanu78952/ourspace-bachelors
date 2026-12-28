@@ -16,6 +16,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
 builder.Services.AddScoped<IGraphStore, EfGraphStore>();
 builder.Services.AddScoped<GraphOperations>();
+builder.Services.AddScoped<GraphAuthorizationOperations>();
 builder.Services.AddSingleton<IAccountEligibilityTransport, AccountEligibilityTransport>();
 builder.Services.AddScoped<IIdentityAccountClient, IdentityAccountClient>();
 builder.Services.AddOptions<AuthenticationSettings>()
@@ -42,14 +43,18 @@ builder.Services.AddOptions<SocialGraphBrokerSettings>().BindConfiguration("Brok
         !string.IsNullOrWhiteSpace(settings.Exchange), BrokerSettingsValidation.Description)
     .ValidateOnStart();
 builder.Services.AddOptions<GraphOutboxDispatchSettings>().BindConfiguration("Outbox")
-    .Validate(settings => settings.PollIntervalMilliseconds is >= 10 and <= 600000 && settings.BatchSize is >= 1 and <= 1000,
-        "Outbox poll interval must be 10-600000 ms and batch size 1-1000.")
+    .Validate(settings => settings.PollIntervalMilliseconds is >= 10 and <= 600000 && settings.BatchSize is >= 1 and <= 1000 &&
+        settings.ProcessedRetentionDays is >= 0 and <= 3650 && settings.PruneIntervalMinutes is >= 1 and <= 1440,
+        "Outbox poll interval must be 10-600000 ms, batch size 1-1000, processed retention 0-3650 days " +
+        "and prune interval 1-1440 minutes.")
     .ValidateOnStart();
 builder.Services.AddHttpClient("eligibility", client => client.Timeout = TimeSpan.FromSeconds(5))
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<ISocialGraphEventPublisher, RabbitMqSocialGraphEventPublisher>();
 builder.Services.AddScoped<GraphOutboxDispatcher>();
 builder.Services.AddHostedService<GraphOutboxDispatcherService>();
+builder.Services.AddScoped<GraphOutboxPruner>();
+builder.Services.AddHostedService<GraphOutboxPrunerService>();
 builder.Services.AddDbContext<SocialGraphDbContext>((services, options) =>
 {
     var connection = services.GetRequiredService<IConfiguration>().GetConnectionString("SocialGraph");
@@ -76,7 +81,9 @@ builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser().Build())
     .AddPolicy("StableUser", policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
-        Guid.TryParse(context.User.FindFirst("sub")?.Value, out var id) && id != Guid.Empty));
+        Guid.TryParse(context.User.FindFirst("sub")?.Value, out var id) && id != Guid.Empty))
+    .AddPolicy(ServiceAuthorizationPolicy.Name, policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
+        ServiceAuthorizationPolicy.IsServiceClient(context.User)));
 
 var app = builder.Build();
 app.UseForwardedHeaders();
@@ -167,6 +174,54 @@ graph.MapPost("/relationships/batch", async (
 
     return Results.Ok(await operations.GetRelationshipsAsync(request.AccountIds, cancellationToken));
 });
+
+app.MapPost("/internal/v1/social-graph/authorization/relationships", async (
+    RelationshipAuthorizationRequest request, GraphAuthorizationOperations operations, CancellationToken cancellationToken) =>
+{
+    if (request.ViewerId is not { } viewerId || viewerId == Guid.Empty)
+    {
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["viewerId"] = ["A viewer account ID is required."],
+        });
+    }
+
+    if (request.TargetIds is null)
+    {
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["targetIds"] = ["targetIds is required."],
+        });
+    }
+
+    if (request.TargetIds.Count > GraphAuthorizationOperations.MaxAuthorizationBatchSize)
+    {
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["targetIds"] = [$"At most {GraphAuthorizationOperations.MaxAuthorizationBatchSize} target IDs can be evaluated at once."],
+        });
+    }
+
+    if (request.TargetIds.Any(id => id == Guid.Empty))
+    {
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["targetIds"] = ["Target account IDs must be nonempty."],
+        });
+    }
+
+    return Results.Ok(await operations.EvaluateRelationshipsAsync(viewerId, request.TargetIds, cancellationToken));
+}).RequireAuthorization(ServiceAuthorizationPolicy.Name);
+
+if (args.Contains("--replay-outbox", StringComparer.Ordinal))
+{
+    await using var replayScope = app.Services.CreateAsyncScope();
+    var replayDispatcher = replayScope.ServiceProvider.GetRequiredService<GraphOutboxDispatcher>();
+    var replayed = await replayDispatcher.ReplayAllAsync(CancellationToken.None);
+    Console.WriteLine($"Replayed {replayed} social-graph outbox event(s).");
+    return;
+}
+
 app.Run();
 
 #pragma warning disable CA1050 // Top-level entry-point hook for the ASP.NET Core test host.

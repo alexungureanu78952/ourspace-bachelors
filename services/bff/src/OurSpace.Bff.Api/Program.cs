@@ -14,6 +14,8 @@ using static OurSpace.Bff.Api.BffEndpointHelpers;
 if (await Deployment.TryHealthCheckAsync(args)) return;
 var builder = WebApplication.CreateBuilder(args);
 builder.AddDeploymentConfiguration();
+// Media uploads are streamed with tighter per-route limits; keep server headroom above the 50 MiB video cap.
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 55 * 1024 * 1024);
 builder.AddPersistentKeys("OurSpace.Bff");
 builder.Services.AddProblemDetails();
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
@@ -22,6 +24,7 @@ builder.Services.AddOptions<BffSettings>().BindConfiguration("Bff")
     .Validate(settings => SecureOrigin(settings.Authority), "Bff:Authority must be an HTTPS origin.")
     .Validate(settings => SecureOrigin(settings.ProfilesOrigin), "Bff:ProfilesOrigin must be an HTTPS origin.")
     .Validate(settings => SecureOrigin(settings.SocialGraphOrigin), "Bff:SocialGraphOrigin must be an HTTPS origin.")
+    .Validate(settings => SecureOrigin(settings.ContentServiceOrigin), "Bff:ContentServiceOrigin must be an HTTPS origin.")
     .Validate(settings => SecureOrigin(settings.ContentOrigin), "Bff:ContentOrigin must be an HTTPS origin.")
     .Validate(settings => settings.ClientSecret.Length >= 32, "Bff:ClientSecret must contain at least 32 characters.").ValidateOnStart();
 builder.Services.AddOptions<AccountEligibilitySettings>()
@@ -45,6 +48,7 @@ builder.Services.AddSingleton<ITicketStore>(services => services.GetRequiredServ
 builder.Services.AddScoped<BackendTokens>();
 builder.Services.AddScoped<ProfilesBackend>();
 builder.Services.AddScoped<SocialGraphBackend>();
+builder.Services.AddScoped<ContentServiceBackend>();
 builder.Services.AddScoped<BffAccountLifecycleHandler>();
 builder.Services.AddHostedService<SessionMaintenance>();
 builder.Services.AddHttpClient("identity", client => client.Timeout = TimeSpan.FromSeconds(10))
@@ -52,6 +56,8 @@ builder.Services.AddHttpClient("identity", client => client.Timeout = TimeSpan.F
 builder.Services.AddHttpClient("profiles", client => client.Timeout = TimeSpan.FromSeconds(10))
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient("socialgraph", client => client.Timeout = TimeSpan.FromSeconds(10))
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient("contentservice", client => client.Timeout = TimeSpan.FromSeconds(10))
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient("eligibility", client => client.Timeout = TimeSpan.FromSeconds(5))
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
@@ -100,6 +106,7 @@ builder.Services.AddOptions<OpenIdConnectOptions>(OpenIdConnectDefaults.Authenti
         options.Scope.Add("offline_access");
         options.Scope.Add("ourspace.profiles");
         options.Scope.Add(ServiceAuthentication.SocialGraphScope);
+        options.Scope.Add(ServiceAuthentication.ContentScope);
         options.Events.OnRedirectToIdentityProvider = context =>
         {
             // AuthenticationProperties.Parameters are not forwarded to the OIDC redirect
@@ -137,7 +144,7 @@ app.Use(async (context, next) =>
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     var bffSettings = context.RequestServices.GetRequiredService<IOptions<BffSettings>>().Value;
-    context.Response.Headers.ContentSecurityPolicy = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; frame-src " + bffSettings.ContentOrigin + "; form-action 'self' " + bffSettings.Authority + "; frame-ancestors 'none'; base-uri 'none'";
+    context.Response.Headers.ContentSecurityPolicy = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: " + bffSettings.ContentOrigin + "; media-src 'self' " + bffSettings.ContentOrigin + "; font-src 'self'; frame-src " + bffSettings.ContentOrigin + "; form-action 'self' " + bffSettings.Authority + "; frame-ancestors 'none'; base-uri 'none'";
     await next(context);
 });
 app.UseDefaultFiles();
@@ -147,6 +154,7 @@ app.UseAuthorization();
 app.UseAntiforgery();
 app.MapBffPublicAccountEndpoints();
 app.MapBffPublicProfileEndpoints();
+app.MapBffPublicMediaEndpoints();
 var api = app.MapGroup("/bff").RequireAuthorization();
 api.AddBffApiFilters();
 api.MapBffAccountEndpoints();
@@ -160,6 +168,7 @@ api.MapModerationEndpoints();
 api.MapAvatarEndpoints();
 api.MapArtifactEndpoints();
 api.MapSocialGraphEndpoints();
+api.MapPostEndpoints();
 app.MapSpaFallback();
 app.Run();
 

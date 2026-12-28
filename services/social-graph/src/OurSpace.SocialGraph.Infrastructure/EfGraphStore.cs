@@ -1,3 +1,4 @@
+using System.Data;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -73,6 +74,39 @@ public sealed class EfGraphStore(SocialGraphDbContext database) : IGraphStore
         return await database.UserBlocks.AsNoTracking()
             .Where(block => block.BlockerId == blockerId && ids.Contains(block.BlockedId))
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<RelationshipAuthorizationItem>> EvaluateRelationshipsAsync(
+        Guid viewerId, IReadOnlyCollection<Guid> targetIds, CancellationToken cancellationToken)
+    {
+        var ids = targetIds.ToArray();
+        if (ids.Length == 0) return [];
+        await using var transaction = await database.Database.BeginTransactionAsync(
+            IsolationLevel.RepeatableRead, cancellationToken);
+        var friendships = await database.Friendships.AsNoTracking()
+            .Where(friendship =>
+                (friendship.UserLowId == viewerId && ids.Contains(friendship.UserHighId)) ||
+                (friendship.UserHighId == viewerId && ids.Contains(friendship.UserLowId)))
+            .ToListAsync(cancellationToken);
+        var blocks = await database.UserBlocks.AsNoTracking()
+            .Where(block =>
+                (block.BlockerId == viewerId && ids.Contains(block.BlockedId)) ||
+                (block.BlockedId == viewerId && ids.Contains(block.BlockerId)))
+            .ToListAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        var friendIds = friendships.Select(friendship => friendship.FriendId(viewerId)).ToHashSet();
+        var blockedIds = blocks
+            .Select(block => block.BlockerId == viewerId ? block.BlockedId : block.BlockerId)
+            .ToHashSet();
+        return ids.Select(targetId =>
+        {
+            if (targetId == viewerId) return new RelationshipAuthorizationItem(targetId, false, false, false);
+            var isFriend = friendIds.Contains(targetId);
+            var blockedEitherWay = blockedIds.Contains(targetId);
+            return new RelationshipAuthorizationItem(
+                targetId, isFriend, blockedEitherWay, isFriend && !blockedEitherWay);
+        }).ToList();
     }
 
     public async Task<IGraphTransaction> BeginPairTransactionAsync(

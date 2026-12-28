@@ -15,6 +15,7 @@ const en = {
     language: 'Language',
     deleteAccount: 'Delete account',
     friends: 'Friends',
+    posts: 'Posts',
     pendingFriendRequests: 'Pending friend requests',
   },
 };
@@ -36,6 +37,7 @@ const ro: typeof en = {
     language: 'Limbă',
     deleteAccount: 'Șterge contul',
     friends: 'Prieteni',
+    posts: 'Postări',
     pendingFriendRequests: 'Cereri de prietenie în așteptare',
   },
 };
